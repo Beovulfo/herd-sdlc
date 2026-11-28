@@ -298,10 +298,6 @@ class TestHiddenBus(Base):
         self.assertEqual(len(want), len(names))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TestPython(Base):
     def test_old_python_is_refused_with_a_tag(self):
         env = {**self.env, "PATH": f"{self.fake_python(self.tmp / 'old', 'False')}{os.pathsep}{self.env['PATH']}"}
@@ -346,3 +342,7 @@ class TestPython(Base):
         with mock.patch.object(rl.subprocess, "Popen") as popen:
             rl.start(["true"], self.tmp, self.tmp / "l", self.tmp / "e", self.env)
         self.assertEqual(popen.call_args.kwargs["env"]["CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"], "0")
+
+
+if __name__ == "__main__":
+    unittest.main()

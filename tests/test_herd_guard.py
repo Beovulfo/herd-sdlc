@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from scripts import herd
-from tests.test_herd_cli import stub_first_verify_refusal
+from tests.test_herd_cli import committed_repo, stub_first_verify_refusal
 
 HOOKS = Path(herd.__file__).resolve().parent.parent / "hooks" / "hooks.json"
 STATE = ("evidence.json", "notes.jsonl", "start.json", "red.json", "frozen.json", "green.json", "fails.json",
@@ -52,12 +52,7 @@ class Base(unittest.TestCase):
         stub_first_verify_refusal(self)
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name).resolve()
-        git(self.root, "init", "-q")
-        git(self.root, "config", "user.email", "t@example.com")
-        git(self.root, "config", "user.name", "t")
-        (self.root / "README.md").write_text("x")
-        git(self.root, "add", "-A")
-        git(self.root, "commit", "-q", "-m", "init")
+        committed_repo(self.root)
         herd.init_task(self.root, "t1", "a task", request="a task")
 
     def tearDown(self):

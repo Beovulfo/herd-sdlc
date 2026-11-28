@@ -9,14 +9,15 @@ import tempfile
 import unittest
 from pathlib import Path
 
-HERD = Path(__file__).resolve().parent.parent / "plugin" / "scripts" / "herd.py"
+from tests.test_herd_cli import run_herd
+
 NAMES = ("bad-input", "collision", "one-bad-part", "recount", "refusal", "other-reading")
 MAY_BE_COVERED = ("recount", "refusal", "other-reading")
 PASS, FAIL = 'python3 -c "import json"', 'python3 -c "import no_such_module"'
 
 
 def herd(root, *args):
-    return subprocess.run([sys.executable, str(HERD), *args], cwd=root, capture_output=True, text=True, timeout=60)
+    return run_herd(root, *args)  # the same command line, in this process (the approach of #48)
 
 
 def write_task(root, criteria):
@@ -151,15 +152,28 @@ class Refusal(Repo):
 
 
 class OtherReading(Repo):
-    def test_every_reading_of_an_id_and_of_passing_is_served(self):
-        rng = random.Random(8500)
-        ids = ["C3", "AC-2", "red first", "3", "é-1", f"X{rng.randint(10, 999)}"]
-        checks = [PASS, FAIL, "true", 'python3 -c "print(\'Ran 0 tests\')"']
-        repo(self.root, [(cid, PASS) for cid in ids])
+    IDS = ["C3", "AC-2", "red first", "3", "é-1", f"X{random.Random(8500).randint(10, 999)}"]
+
+    def served(self, ids):
+        repo(self.root, [(cid, PASS) for cid in self.IDS])
         for cid in ids:  # the id as written, and with stray spaces
             for given in (cid, f" {cid} "):
                 self.assertEqual(self.note("recount", "--covered-by", given).returncode, 0, given)
                 self.assertEqual(evidence(self.root)["attacks"][-1]["status"], "passing", given)
+
+    def test_the_two_parts_cover_all_six_ids(self):
+        self.assertEqual(self.IDS[:3] + self.IDS[3:], self.IDS)
+        self.assertEqual(len(self.IDS), 6)
+
+    def test_every_reading_of_the_first_three_ids_is_served(self):
+        self.served(self.IDS[:3])
+
+    def test_every_reading_of_the_last_three_ids_is_served(self):
+        self.served(self.IDS[3:])
+
+    def test_every_reading_of_passing_is_served(self):
+        checks = [PASS, FAIL, "true", 'python3 -c "print(\'Ran 0 tests\')"']
+        repo(self.root, [(cid, PASS) for cid in self.IDS])
         for check in checks:  # "passing": the latest verify's result; no tests or no project code never counts
             write_task(self.root, [("C3", check)])
             self.assertEqual(self.note("recount", "--covered-by", "C3").returncode, 0)

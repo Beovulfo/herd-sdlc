@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 from scripts import herd
-from tests.test_herd_cli import git, run_herd
+from tests.test_herd_cli import committed_repo, run_herd
 
 BRIEF = ("Challenge your own understanding of the request and its business context: do not assume you already know "
          "everything. Write ANSWERS.md, saying what you first assumed and what you decided after thinking it through. "
@@ -43,12 +43,7 @@ class Repo(unittest.TestCase):
         self.root, self.logs = Path(tmp.name) / "repo", Path(tmp.name) / "logs"
         self.root.mkdir()
         self.logs.mkdir()
-        git(self.root, "init", "-q")
-        git(self.root, "config", "user.email", "t@example.com")
-        git(self.root, "config", "user.name", "t")
-        (self.root / "README.md").write_text("x")
-        git(self.root, "add", "-A")
-        git(self.root, "commit", "-q", "-m", "init")
+        committed_repo(self.root)
         self.main = self.logs / "s1.jsonl"
 
     def session(self, *models, command="herd.py status"):

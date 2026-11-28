@@ -11,7 +11,7 @@ from pathlib import Path
 from scripts import herd
 from tests.test_herd_cli import PROGRAMS, run_herd, stub_first_verify_refusal
 
-OK = "python3 -c \"import json\""  # an attack command that passes and is not vacuous
+OK = "printf ok"  # an attack command that passes and is not vacuous; a shell builtin, no interpreter to start
 REQUEST = "Add f() to app.py. It must return 1 for any call."
 APP_CHECK = "python3 -c \"import app; assert app.f() == 1\""
 TASK = f'''goal = "Add f() to app.py"

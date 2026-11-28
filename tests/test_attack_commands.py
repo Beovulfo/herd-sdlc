@@ -47,9 +47,13 @@ class TestRefuses(Attacks):
             p = self.cli("note", "--tried", "--attack", attack, "--check", OK, "--refuses", REFUSES, "x")
             self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual([n["refuses"] for n in herd.load_notes(self.root, "t1")], [REFUSES, REFUSES])
-        states = herd._attack_states(herd.verify(self.root, "t1")["attacks"])
+        ev = herd.verify(self.root, "t1")
+        states = herd._attack_states(ev["attacks"])
         self.assertEqual([states[a][0] for a in PLACE["refuses"]], ["passing", "passing"])
-        self.assertIn(REFUSES, states["bad-input"][1])
+        self.assertEqual(states["bad-input"][1], f"check {OK}; refuses {REFUSES}")  # each command on its own
+        self.assertIn(f"bad-input passing (check `{OK}`, refuses `{REFUSES}`)", herd.report(ev))
+        verbose = self.cli("verify", "--verbose").stdout
+        self.assertIn(f"attack bad-input passing: check {OK}; refuses {REFUSES}\n", verbose)
 
     def only_a_real_refusal_passes(self, cases):
         self.built()
@@ -77,8 +81,7 @@ class TestRefuses(Attacks):
         self.state("python3 prog.py milk")
         ev = herd.verify(self.root, "t1")
         what = herd._attack_states(ev["attacks"])["one-bad-part"][1]
-        self.assertIn("--refuses python3 prog.py milk", what)
-        self.assertIn("exit 0", what)
+        self.assertEqual(what, f"check {OK}; refuses python3 prog.py milk: exit 0, needs 1 to 125")
 
     def test_a_failing_check_still_fails(self):
         self.built()
@@ -122,7 +125,10 @@ class TestExample(Attacks):
                      "--expect-changed", "logged after red", "x")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(herd.load_notes(self.root, "t1")[0]["example"], EXAMPLE)
-        self.assertEqual(herd._attack_states(herd.verify(self.root, "t1")["attacks"])["other-reading"][0], "passing")
+        ev = herd.verify(self.root, "t1")
+        self.assertEqual(herd._attack_states(ev["attacks"])["other-reading"],
+                         ("passing", f"check {OK}; example {EXAMPLE}; expect aisle 3"))
+        self.assertIn(f"other-reading passing (check `{OK}`, example `{EXAMPLE}`, expect `aisle 3`)", herd.report(ev))
         self.assertEqual(self.state("python3 prog.py 'two milk'"), "failing")
         self.assertEqual(self.state("python3 -c \"import sys; print('warn', file=sys.stderr)\""), "failing")
 

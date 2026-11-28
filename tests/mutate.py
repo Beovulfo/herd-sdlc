@@ -1,6 +1,6 @@
 """Mutation testing of Herd's rule-enforcing code, local and opt-in (issue #157). Not a test module, not in CI.
 
-    python3 tests/mutate.py GROUP [WORKDIR]      GROUP: gate, guard, done, verify or triage
+    python3 tests/mutate.py GROUP [WORKDIR [MUTANT ...]]      GROUP: gate, guard, done, verify or triage
 
 mutmut (run through `uvx`, never a dependency) has no setting that limits it to some functions, and mutating all of
 herd.py makes a 45 MB file that takes minutes to compile in every test process. So this copies the repository to
@@ -24,7 +24,7 @@ GROUPS = {  # group: (herd.py functions to mutate, the test modules mutmut picks
              ["test_herd_cli", "test_harness_rules", "test_herd_quality", "test_gate_mutants"]),
     "guard": (["guard", "_deny", "guard_root", "guard_config", "_shell_text", "_segments", "_target_hit", "_has",
                "_rule_hit", "_written", "_protected"],
-              ["test_herd_guard", "test_guard_agent", "test_designer"]),
+              ["test_herd_guard", "test_guard_agent", "test_designer", "test_guard_mutants"]),
     "done": (["problems", "attack_problems", "missing_programs"],
              ["test_herd_cli", "test_attack_commands", "test_example_expect", "test_content_fresh",
               "test_other_reading", "test_harness_rules", "test_herd_quality"]),
@@ -112,7 +112,7 @@ def main(argv):
                                     + "pytest_add_cli_args_test_selection =\n"
                                     + "".join(f"    tests/{t}.py\n" for t in tests))
     print(f"workdir: {work}", flush=True)
-    subprocess.run(MUTMUT + ["run"], cwd=work, check=False)
+    subprocess.run(MUTMUT + ["run", *argv[2:]], cwd=work, check=False)  # mutant names or globs: only those
     report(work)
     return 0
 

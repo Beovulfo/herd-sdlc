@@ -83,20 +83,25 @@ All settings: [Settings](https://github.com/Beovulfo/herd-sdlc/wiki/Settings).
 A green suite shows the tests pass, not that they would fail on a bug. Mutation testing changes the code (flips a comparison, drops a branch, swaps a string) and reports each change no test catches. It is local and opt-in, not in CI: a run takes minutes per group.
 
 ```sh
-python3 tests/mutate.py gate      # or guard, done, verify, triage
+python3 tests/mutate.py gate                  # or guard, done, verify, triage
+python3 tests/mutate.py gate DIR NAME ...     # only these mutants, in DIR (names as printed)
 ```
 
 It runs [mutmut](https://github.com/boxed/mutmut) 3.9.0 through `uvx` (`uvx --with pytest mutmut==3.9.0`), so nothing is added to the project. The script copies the repository to a temporary folder, limits mutation to the group's functions and test modules, runs `mutmut run`, and prints a summary and one line per surviving mutant with its line in the source tree. The source tree is never changed.
 
 | Group | Functions mutated | Test modules |
 | --- | --- | --- |
-| `gate` | `herd.py`: `gate`, `_gate_no_task`, `_other_session`, `_owned_by`, `_count`, `_skipped_init` | `test_herd_cli`, `test_harness_rules`, `test_herd_quality` |
-| `guard` | `herd.py`: `guard`, `_deny`, `guard_root`, `guard_config`, `_shell_text`, `_segments`, `_target_hit`, `_has`, `_rule_hit`, `_written`, `_protected` | `test_herd_guard`, `test_guard_agent`, `test_designer` |
-| `done` | `herd.py`: `problems`, `attack_problems`, `missing_programs` (what `herd done` refuses on) | `test_herd_cli`, `test_attack_commands`, `test_example_expect`, `test_content_fresh`, `test_other_reading`, `test_harness_rules`, `test_herd_quality` |
+| `gate` | `herd.py`: `gate`, `_gate_no_task`, `_other_session`, `_owned_by`, `_count`, `_skipped_init` | `test_herd_cli`, `test_harness_rules`, `test_herd_quality`, `test_gate_mutants` |
+| `guard` | `herd.py`: `guard`, `_deny`, `guard_root`, `guard_config`, `_shell_text`, `_segments`, `_target_hit`, `_has`, `_rule_hit`, `_written`, `_protected` | `test_herd_guard`, `test_guard_agent`, `test_designer`, `test_guard_mutants` |
+| `done` | `herd.py`: `problems`, `attack_problems`, `missing_programs` (what `herd done` refuses on) | `test_herd_cli`, `test_attack_commands`, `test_example_expect`, `test_content_fresh`, `test_other_reading`, `test_harness_rules`, `test_herd_quality`, `test_done_mutants` |
 | `verify` | `herd.py`: `verify`, `verify_only`, `_verify_inputs`, `unchanged_evidence` | `test_herd_cli`, `test_verify_cache`, `test_attack_commands` |
 | `triage` | all of `herd_triage.py` | `test_herd_triage` |
 
 Why a script and not only mutmut's own settings: mutmut has no setting that limits it to some functions, and mutating all of `herd.py` makes a 45 MB module that takes minutes to compile in every test process. The script wraps every other top-level block of `herd.py` in `# pragma: no mutate start` / `end` in the copy only. mutmut also names a module by its path, so the copy moves `plugin/` to the top (the tests import `scripts.herd`).
+
+`test_herd_guard`'s `test_guard_is_fast` is left out: mutmut's own overhead breaks its time limit.
+
+Measured on 2026-11-28 (10-core Mac): triage 50 s, gate 7 min, guard 11 min, done 29 min; verify (1174 mutants) did not finish in 90 min, so its results are a sample.
 
 Limits: mutmut runs, for each mutant, only the tests that called the mutated function in its own process. A test that reaches the function only through a `herd.py` subprocess still sees the mutant but is not picked for it, so a mutant counted "no tests" may be caught by a subprocess test.
 

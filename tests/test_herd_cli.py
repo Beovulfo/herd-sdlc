@@ -1209,6 +1209,31 @@ class TestCli(Base):
         self.assertTrue((self.root / ".herd/tasks/t1/evidence.md").exists())
         self.assertIn("done: evidence is fresh and passing", out)
 
+    def red_task(self, check="test -f greet.txt"):
+        self.run_cli("init", "t1", "Add a greeting")
+        no_design(self.root)
+        (self.root / ".herd/tasks/t1/task.toml").write_text(TASK.replace("test -f greet.txt", check))
+        for a in herd.ATTACKS:
+            flags = dict(PROGRAMS.get(a, {}))
+            flags.update(flags.pop("extra", {}))
+            programs = [x for k, v in flags.items() for x in (f"--{k}", v)]
+            self.run_cli("note", "--tried", "--attack", a, "--check", OK, *programs, f"{a} attack")
+
+    def test_red_flag_exits_0_only_when_every_check_fails(self):  # issue #118; one task for all cases, for speed
+        self.red_task()
+        rc, out, _ = self.run_cli("verify", "--red")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("1 of 1 criteria failing, as expected before the build", out)
+        (self.root / "greet.txt").write_text("hello")
+        rc, out, _ = self.run_cli("verify", "--red")
+        self.assertEqual(rc, 1)
+        self.assertIn("red first not met: C1 already passes", out)
+        task = self.root / ".herd/tasks/t1/task.toml"
+        task.write_text(task.read_text().replace("test -f greet.txt", "printf 'Ran 0 tests'; exit 5"))
+        rc, out, _ = self.run_cli("verify", "--red")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("red first not met: C1 ran zero tests", out)
+
     def test_done_without_review_at_medium_and_high_risk(self):
         for risk in ("medium", "high"):
             with self.subTest(risk=risk):

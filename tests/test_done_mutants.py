@@ -75,6 +75,18 @@ class TestAttackProblems(Done):
                          ["attack commands were logged after the last verify and have not run: run `herd verify`"])
         self.assertEqual(self.problems(evidence(route="standard"), notes=[{**note, "at": "x"}])[0], [])
 
+    def test_any_changed_part_of_a_note_must_run(self):  # each key the comparison reads
+        ran = {"attack": "other-reading", "status": "passing", "at": "x", "text": "t", "check": "c",
+               "covered_by": None, "expect": "x", "example": "e", "refuses": None}
+        attacks = [a for a in ATTACKS_OK if a["attack"] != "other-reading"] + [ran]
+        same = {**ran, "kind": "tried"}
+        self.assertEqual(self.problems(evidence(route="standard", attacks=attacks), notes=[same])[0], [])
+        for key in ("text", "check", "covered_by", "expect"):
+            with self.subTest(key=key):
+                out = self.problems(evidence(route="standard", attacks=attacks), notes=[{**same, key: "changed"}])[0]
+                self.assertIn("attack commands were logged after the last verify and have not run: run `herd verify`",
+                              out)
+
     def test_missing_attacks_message(self):
         ev = evidence(route="standard", attacks=[a for a in ATTACKS_OK if a["attack"] != "collision"])
         self.assertEqual(self.problems(ev)[0], [

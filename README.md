@@ -14,6 +14,7 @@
   <a href="LICENSE"><img alt="license: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-blue.svg"></a>
   <img alt="python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-blue.svg">
   <img alt="Claude Code plugin" src="https://img.shields.io/badge/Claude%20Code-plugin-2e7d32.svg">
+  <img alt="stars" src="https://img.shields.io/github/stars/Beovulfo/herd-sdlc">
 </p>
 
 <p align="center">
@@ -99,9 +100,11 @@ New here? Try a [good first issue](https://github.com/Beovulfo/herd-sdlc/labels/
 
 ## Status
 
-Version 0.14.13 (see the [changelog](CHANGELOG.md)). The local autopilot works; CI runs its unit tests on Python 3.11, 3.12 and 3.13.
+Version 0.14.13 ([changelog](CHANGELOG.md)). The local autopilot works; CI tests Python 3.11, 3.12 and 3.13.
 Not yet done: many live runs across project types, and issue-to-pull-request automation on GitHub.
 Checks run as shell commands with your permissions: read a task file as you read code.
+
+[![Star History](https://api.star-history.com/svg?repos=Beovulfo/herd-sdlc&type=Date)](https://star-history.com/#Beovulfo/herd-sdlc)
 
 ## License
 

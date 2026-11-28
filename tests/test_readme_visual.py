@@ -134,10 +134,10 @@ class TestReadable(unittest.TestCase):  # C5
         order = [t.index(x) for x in ("assets/logo.svg", "shields.io", "assets/demo.gif", "/plugin install")]
         self.assertEqual(order, sorted(order))
 
-    def test_use_cases_is_a_three_row_table(self):
+    def test_use_cases_is_a_two_row_table(self):
         sec = re.search(r"^## Use cases\n(.*?)(?=^## |\Z)", read("README.md"), re.M | re.S).group(1)
         rows = [x for x in sec.splitlines() if x.startswith("|")]
-        self.assertEqual(len(rows), 2 + 3)  # header, rule, three cases
+        self.assertEqual(len(rows), 2 + 2)  # header, rule, two public cases (#161)
 
     def test_each_benchmark_cell_is_one_small_table(self):
         sec = re.search(r"^## Benchmark\n(.*?)(?=^## |\Z)", read("README.md"), re.M | re.S).group(1)

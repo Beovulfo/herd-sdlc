@@ -61,9 +61,9 @@ SOLUTIONS = {
 }
 
 
-def classify(sc, argv, cwd):
+def classify(sc, argv, cwd, timeout=20):
     try:
-        p = subprocess.run([sys.executable, *argv], cwd=cwd, capture_output=True, text=True, timeout=20)
+        p = subprocess.run([sys.executable, *argv], cwd=cwd, capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         return "HANG"
     out = p.stdout + p.stderr

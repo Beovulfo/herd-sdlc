@@ -17,11 +17,18 @@ TIERS = {"S": 16, "M": 16, "L": 8, "XL": 8}
 
 
 def parse(run):
-    text = (ROOT / "results" / f"{run}.txt").read_text()
-    probe = int(re.search(r"\| (\d) of 6 \|", text.splitlines()[0])[1])
+    path = ROOT / "results" / f"{run}.txt"
+    text = path.read_text()
+    m = re.search(r"\| (\d) of 6 \|", text.splitlines()[0]) if text.strip() else None
+    if not m:
+        raise ValueError(f"{path}: first line is not a probe row ('| N of 6 |')")
+    probe = int(m[1])
     tiers = {}
     for m in re.finditer(r"^\| (S|M|L|XL) \| (\d+) \| (\d+) of \d+ \| (\d+) of \d+ \| (?:([\d.]+)%|n/a) \|.*?\| (?:([\d.]+)|n/a) \|", text, re.M):
         tiers[m[1]] = {"valid": int(m[4]), "saved": float(m[5]) if m[5] else None, "wall": float(m[6]) if m[6] else None}
+    missing = [t for t in TIERS if t not in tiers]
+    if missing:
+        raise ValueError(f"{path}: no verifier row for tier {', '.join(missing)}")
     return probe, tiers
 
 

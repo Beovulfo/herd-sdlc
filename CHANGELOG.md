@@ -10,6 +10,12 @@ A check, attack command, `--refuses` or `--example` that was only `printf ...` c
 - **Changed:** the test fixtures that used `printf` as a passing attack command now run `expr` and `ls`.
 - **Known limits:** the rule is a short list of command shapes: `sh -c 'printf ok'` or `cat file` runs no project code and is not refused. Not tried in a live session.
 
+The attack lines in `herd verify` and `evidence.md` joined an attack's check and its `--refuses` or `--example` command into one string, `python3 -m unittest t.BadInput --refuses python3 -m textutil`, so a reader could not copy either command on its own (issue #142).
+
+- **Changed:** each part of an attack is a labelled field. `herd verify` prints `attack bad-input failing: check python3 -m unittest t.BadInput; refuses python3 -m textutil: exit 0, needs 1 to 125`, with why a part failed after that part. `evidence.md` and the PR body print ``bad-input passing (check `python3 -m unittest t.BadInput`, refuses `python3 -m textutil`)``, each command in its own backticks. `--example` and `--expect` show as `example` and `expect` fields the same way.
+- **Changed:** a `--covered-by` attack shows `covered by C1`, plain text, since a criterion id is not a command. A collision `--refuses "n/a: <reason>"` shows its reason without backticks.
+- **Known limits:** output format only; no benchmark leg was run. The wiki page Example.md still shows the old format: refreshing it needs a new paid run.
+
 Red first, the `herd verify` before any code, exited 1 when it went as planned: every check failing is the expected result, but the agent and the demo GIF (#116) saw "Error: Exit code 1" (issue #118).
 
 - **Added:** `herd verify --red` exits 0 and prints "N of N criteria failing, as expected before the build" when every criterion with a check fails. It exits 1 with "red first not met: C1 already passes" (or "C1 ran zero tests", or "no criterion has a check") otherwise. Attack results do not change its exit code: attacks may fail before the code too. Without `--red`, `herd verify` exits as before.

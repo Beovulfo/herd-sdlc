@@ -1461,14 +1461,15 @@ def _run_programs(root, note, a, ran):
         a["vacuous"] = a.get("vacuous") or vacuous_program(cmd)
         if why:
             a["status"], a["output_tail"], a["zero_tests"] = "failing", out, False
-            a["program_fault"] = f"--{kind} {cmd}: {why}"
+            a["program_fault"], a[f"{kind}_fault"] = f"--{kind} {cmd}: {why}", why
 
 
 def _covered(a, cid, results):
     """Give the attack entry `a` the result of criterion `cid` from this verify: its check is not run again."""
     r = results.get(cid)
     if r is None:
-        a["status"], a["program_fault"] = "failing", f"--covered-by {cid}: no such criterion in task.toml"
+        a["status"], a["covered_by_fault"] = "failing", "no such criterion in task.toml"
+        a["program_fault"] = f"--covered-by {cid}: {a['covered_by_fault']}"
         return
     a["status"] = "nocheck" if r["status"] == "unchecked" else r["status"]
     a["exit_code"], a["output_tail"], a["zero_tests"] = r["exit_code"], r["output_tail"], r["zero_tests"]
@@ -1912,11 +1913,20 @@ def _attack_state(a):
     return "vacuous" if a.get("vacuous") else "zero" if a.get("zero_tests") else a["status"]
 
 
-def _attack_what(a):
-    """The attack's commands, or the one that failed and why; the text of an attack without a command."""
-    programs = [f"--{k} {a[k]}" for k in PROGRAM_FLAGS if a.get(k)]
-    covered = a.get("covered_by") and f"--covered-by {a['covered_by']}"
-    return a.get("program_fault") or " ".join([a.get("check") or covered or a["text"], *programs])
+def _attack_what(a, md=False):
+    """The attack's parts as labelled fields, each command on its own so it can be copied, with why one failed:
+    `check CMD; refuses CMD: exit 0, needs 1 to 125`. md: for evidence.md, each command in its own backticks.
+    covered-by names a criterion and n/a a reason, not commands; an attack without either shows its text."""
+    if not (a.get("check") or a.get("covered_by")):
+        return a["text"]
+    parts = []
+    for key in ("check", "covered_by", "refuses", "example", "expect"):
+        v = a.get(key) if key != "expect" or a.get("example") else None
+        if v:
+            plain = key == "covered_by" or v.lower().startswith("n/a:") or not md
+            why = a.get(f"{key}_fault")
+            parts.append(f"{key.replace('_', ' ')} {v if plain else f'`{v}`'}" + (f": {why}" if why else ""))
+    return (", " if md else "; ").join(parts)
 
 
 def _attack_states(attacks):
@@ -1938,9 +1948,10 @@ def _attack_line(notes, attacks):
     if not tried:
         return None
     best = _attack_states(attacks)
+    attacks_by = {a["attack"]: a for a in attacks or []}  # the latest note per attack, as _attack_states
     words = {"passing": "passing", "failing": "failing", "zero": "ran zero tests", "vacuous": "runs no project code"}
     parts = [f"{a} {best[a][1]}" if best[a][0] == "na" else f"{a} has no command" if best[a][0] == "nocheck"
-             else f"{a} {words[best[a][0]]} (`{best[a][1]}`)" for a in ATTACKS if a in best]
+             else f"{a} {words[best[a][0]]} ({_attack_what(attacks_by[a], md=True)})" for a in ATTACKS if a in best]
     missing = [a for a in ATTACKS if a not in best]
     return (f"Adversarial pass: {len(tried)} attempt{'s' if len(tried) != 1 else ''} recorded"
             + (f"; {'; '.join(parts)}" if parts else "") + (f"; missing: {', '.join(missing)}" if missing else ""))
@@ -2180,7 +2191,7 @@ def pr_body(root, slug):  # noqa: C901
         best = _attack_states(ev.get("attacks"))
         gaps += [f"- Attack {a} marked {best[a][1]}" for a in ATTACKS if best.get(a, ("",))[0] == "na"]
         gaps += [f"- {line}" for line in _refusals_not_run(ev)]
-        gaps += [f"- Earlier {s['attack']} command now fails: `{_attack_what(s)}`" for s in _superseded_failing(ev.get("attacks"))]
+        gaps += [f"- Earlier {s['attack']} command now fails: {_attack_what(s, md=True)}" for s in _superseded_failing(ev.get("attacks"))]
         bad = [a + ("" if a not in best else {"failing": " (command fails)", "zero": " (command ran zero tests)",
                                               "nocheck": " (no command)", "vacuous": " (command runs no project code)"}
                     .get(best[a][0], "")) for a in ATTACKS if best.get(a, ("none",))[0] not in ("passing", "na")]

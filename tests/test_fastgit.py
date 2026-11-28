@@ -51,3 +51,15 @@ class TestFastGit(unittest.TestCase):
         (self.root / "a.txt").write_text("3")
         git(self.root, "stash", "push", "-q")
         self.assertIn(b"WIP", herd._git(self.root, "stash", "list"))
+
+    def test_where_the_repository_is_is_cached_by_layout_and_follows_a_new_repository(self):
+        sub = self.root / "sub"
+        sub.mkdir()
+        (self.root / "a.txt").write_text("changed")  # a new state, the same layout
+        top = herd._git(sub, "rev-parse", "--show-toplevel")
+        with mock.patch("subprocess.run", side_effect=AssertionError("git started")):
+            self.assertEqual(herd._git(sub, "rev-parse", "--show-toplevel"), top)
+        self.assertEqual(herd._git(sub, "rev-parse", "--show-prefix").strip(), b"sub/")
+        git(sub, "init", "-q")  # sub is now its own repository: a new layout, a real git call
+        self.assertEqual(herd._git(sub, "rev-parse", "--show-prefix").strip(), b"")
+        self.assertNotEqual(herd._git(sub, "rev-parse", "--show-toplevel"), top)

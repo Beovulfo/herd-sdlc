@@ -27,6 +27,21 @@ def should_pass(code, out, expect):
     return code == 0 and out.split() != [] and out.find(expect.strip()) >= 0
 
 
+
+def generated_outputs():
+    rng = random.Random(930)
+    words = ("a", "A", " ", "\n", ".*", "é", "3", "[x]")
+    cases = []
+    for _ in range(60):
+        out = "".join(rng.choices(words, k=rng.randrange(6)))
+        expect = "".join(rng.choices(words, k=rng.randrange(1, 4))).strip() or "a"
+        cases.append((rng.choice((0, 0, 0, 1)), out, expect))
+    return cases
+
+
+OUTPUTS = generated_outputs()
+
+
 class Case(Base):
     def setUp(self):
         super().setUp()
@@ -247,19 +262,23 @@ class TestRecount(Case):
 
 
 class TestRefusal(Case):
-    def test_refusal_generated_outputs_match_the_rule(self):
-        rng = random.Random(930)
-        words = ("a", "A", " ", "\n", ".*", "é", "3", "[x]")
-        cases = []
-        for _ in range(60):
-            out = "".join(rng.choices(words, k=rng.randrange(6)))
-            expect = "".join(rng.choices(words, k=rng.randrange(1, 4))).strip() or "a"
-            cases.append((rng.choice((0, 0, 0, 1)), out, expect))
+    def generated_outputs_match(self, cases):
         for code, out, expect in cases:
             self.logged(example=cmd(code, out), expect=expect)
         got = [a["status"] == "passing" for a in herd.verify(self.root, "t1")["attacks"]]
         self.assertEqual(got, [should_pass(*c) for c in cases])
-        self.assertTrue(any(got) and not all(got))
+
+    # the 60 outputs of seed 930, in two parts so no one test runs long
+    def test_refusal_generated_outputs_match_the_rule(self):
+        self.generated_outputs_match(OUTPUTS[:30])
+
+    def test_refusal_generated_outputs_31_to_60_match_the_rule(self):
+        self.generated_outputs_match(OUTPUTS[30:])
+
+    def test_the_generated_outputs_hold_both_kinds(self):
+        self.assertEqual(len(OUTPUTS), 60)
+        want = [should_pass(*c) for c in OUTPUTS]
+        self.assertTrue(any(want) and not all(want))
 
     def test_refusal_of_changes_matches_the_rule(self):
         rng = random.Random(931)

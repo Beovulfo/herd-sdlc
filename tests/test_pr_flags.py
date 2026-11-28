@@ -17,8 +17,8 @@ from pathlib import Path
 from unittest import mock
 
 from scripts import herd
+from tests.test_herd_cli import run_herd
 
-HERD = Path(herd.__file__).resolve()
 ROOT = Path(__file__).resolve().parent.parent
 URL = "https://example.invalid/pull/1"
 GH = f"""#!{sys.executable}
@@ -75,17 +75,21 @@ class Repo:
         return subprocess.run(["git", *args], cwd=self.work, check=True, capture_output=True, text=True).stdout
 
     def herd(self, *args, **env):
-        return subprocess.run([sys.executable, str(HERD), *args], cwd=self.work, env={**self.env, **env},
-                              capture_output=True, text=True)
+        """`herd` in this process (as #48 did for tests.test_herd_cli): the fake `gh` and git still run as processes."""
+        with mock.patch.dict(os.environ, {**self.env, **env}, clear=True):
+            return run_herd(self.work, *args)
 
     def reset(self):
         """Forget the push and the gh calls, so one repository serves many cases."""
         self.log.unlink(missing_ok=True)
-        if self.pushed():
-            self.git("push", "-q", "origin", "--delete", "herd/t")
+        if self.pushed():  # what `git push origin --delete herd/t` does, without a push
+            self.git("--git-dir", str(self.origin), "update-ref", "-d", "refs/heads/herd/t")
+            self.git("update-ref", "-d", "refs/remotes/origin/herd/t")
 
     def pushed(self):
-        return bool(self.git("ls-remote", "--heads", str(self.origin), "herd/t"))
+        """The bare origin has the branch: read from its refs, which is what `git ls-remote` reports."""
+        return subprocess.run(["git", "--git-dir", str(self.origin), "rev-parse", "--verify", "-q", "refs/heads/herd/t"],
+                              capture_output=True).returncode == 0
 
     def calls(self):
         return [json.loads(line) for line in self.log.read_text().splitlines()] if self.log.exists() else []
@@ -213,22 +217,38 @@ def oracle(args):
     return draft, next(iter(names), None)
 
 
+def random_argument_lists():
+    """The 60 argument lists of seed 125, drawn once and checked in three parts so no one test runs long."""
+    rng = random.Random(125)
+    words = ["t", "--draft", "--milestone", "A", "B c", "--yes", "--nope", ""]
+    return [["--yes", *rng.choices(words, [3, 3, 4, 2, 1, 1, 1, 1], k=rng.randint(0, 4))] for _ in range(60)]
+
+
 class TestRefusal(Base):
-    def test_random_argument_lists(self):
-        rng = random.Random(125)
-        words = ["t", "--draft", "--milestone", "A", "B c", "--yes", "--nope", ""]
-        seen = set()
-        for _ in range(60):
-            args = ["--yes", *rng.choices(words, [3, 3, 4, 2, 1, 1, 1, 1], k=rng.randint(0, 4))]
+    CASES = random_argument_lists()
+
+    def check(self, cases):
+        for args in cases:
             want = oracle(args)
-            seen.add(want is None)
             if want is None:
                 self.refused(*args)
                 continue
             self.ok(*args)
             create = self.repo.call("create")
             self.assertEqual(("--draft" in create, milestone_of(create)), want, args)
-        self.assertEqual(seen, {True, False})
+
+    def test_random_argument_lists_1_to_20(self):
+        self.check(self.CASES[:20])
+
+    def test_random_argument_lists_21_to_40(self):
+        self.check(self.CASES[20:40])
+
+    def test_random_argument_lists_41_to_60(self):
+        self.check(self.CASES[40:])
+
+    def test_the_lists_hold_both_kinds(self):
+        self.assertEqual(len(self.CASES), 60)
+        self.assertEqual({oracle(args) is None for args in self.CASES}, {True, False})
 
 
 def record(repo, value=URL + "\n", slug="t"):
@@ -377,21 +397,34 @@ def recordable(value):
     return len(words) == 1 and any(words[0].startswith(s) and words[0] != s for s in ("http://", "https://"))
 
 
+def random_records():
+    """The 60 records of seed 1370, drawn once and checked in two parts so no one test runs long."""
+    rng = random.Random(1370)
+    parts = ["https://", "http://", "h.invalid/pull/1", " ", "\n", "-x", "ftp://"]
+    return ["".join(rng.choices(parts, [4, 2, 4, 1, 2, 1, 1], k=rng.randint(0, 4))) for _ in range(60)]
+
+
 class TestRefreshRefusal(Refresh):
-    def test_random_records(self):
-        rng = random.Random(1370)
-        parts = ["https://", "http://", "h.invalid/pull/1", " ", "\n", "-x", "ftp://"]
-        seen = set()
-        for _ in range(60):
-            value = "".join(rng.choices(parts, [4, 2, 4, 1, 2, 1, 1], k=rng.randint(0, 4)))
+    CASES = random_records()
+
+    def check(self, cases):
+        for value in cases:
             record(self.repo, value)
             p = self.verify()
             ok = recordable(value)
-            seen.add(ok)
             self.assertEqual(self.repo.call("edit"), ["pr", "edit", value.strip(), "--body-file", "-"] if ok else None,
                              repr(value))
             self.assertEqual("not refreshed" in p.stderr, not ok, repr(value))
-        self.assertEqual(seen, {True, False})
+
+    def test_random_records_1_to_30(self):
+        self.check(self.CASES[:30])
+
+    def test_random_records_31_to_60(self):
+        self.check(self.CASES[30:])
+
+    def test_the_records_hold_both_kinds(self):
+        self.assertEqual(len(self.CASES), 60)
+        self.assertEqual({recordable(value) for value in self.CASES}, {True, False})
 
 
 class TestRefreshOtherReading(Refresh):

@@ -1,7 +1,9 @@
 """Attacks on the one-status-call git state (issue #46): generated repositories, checked against plain git commands."""
+import atexit
 import json
 import os
 import random
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -17,22 +19,38 @@ def git(cwd, *args):
     return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout
 
 
+_TEMPLATES = {}
+
+
+def _committed(sub):
+    """The committed repository every generated one starts from, built once per `sub` and copied (git init and the
+    first commit are not under test; the edits after it are)."""
+    if sub not in _TEMPLATES:
+        tmp = tempfile.TemporaryDirectory()
+        atexit.register(tmp.cleanup)
+        base = tmp.name
+        git(base, "init", "-q")
+        git(base, "config", "user.email", "t@example.com")
+        git(base, "config", "user.name", "t")
+        root = Path(base) / sub
+        root.mkdir(parents=True, exist_ok=True)
+        (Path(base) / ".gitignore").write_text("*.log\n")
+        for n in NAMES:
+            (root / n).parent.mkdir(parents=True, exist_ok=True)
+            (root / n).write_text("same" if n.startswith("same") else f"v1 {n}")
+        git(base, "add", "-A")
+        git(base, "commit", "-q", "-m", "init")
+        _TEMPLATES[sub] = base, git(base, "rev-parse", "HEAD").strip()
+    return _TEMPLATES[sub]
+
+
 def make_repo(base, seed, sub="", edits=True):  # noqa: C901
     """A repository with committed files (under `sub`), then random edits: modify, delete, rename, add, stage, ignore,
     chmod, commit. Returns (project root, start commit)."""
     rnd = random.Random(seed)
-    git(base, "init", "-q")
-    git(base, "config", "user.email", "t@example.com")
-    git(base, "config", "user.name", "t")
+    template, start = _committed(sub)
+    shutil.copytree(template, base, symlinks=True, dirs_exist_ok=True)
     root = Path(base) / sub
-    root.mkdir(parents=True, exist_ok=True)
-    (Path(base) / ".gitignore").write_text("*.log\n")
-    for n in NAMES:
-        (root / n).parent.mkdir(parents=True, exist_ok=True)
-        (root / n).write_text("same" if n.startswith("same") else f"v1 {n}")
-    git(base, "add", "-A")
-    git(base, "commit", "-q", "-m", "init")
-    start = git(base, "rev-parse", "HEAD").strip()
     for step in range(rnd.randint(1, 8) if edits else 0):
         pick = rnd.choice(NAMES)
         op = rnd.choice(["modify", "delete", "rename", "add", "log", "stage", "chmod", "commit", "undo"])
@@ -67,24 +85,32 @@ def plain_changed(root, start):
 
 
 class Generated(unittest.TestCase):
-    def check_seeds(self, sub):
-        for seed in range(25):
+    def check_seeds(self, sub, seeds):
+        for seed in seeds:
             with tempfile.TemporaryDirectory() as base:
                 root, start = make_repo(base, seed, sub)
                 with self.subTest(seed=seed, sub=sub):
                     snap = herd._read_status(root)
                     self.assertEqual(herd.changed_since(root, start, snap), plain_changed(root, start))
-                    self.assertEqual(snap["oid"], git(root, "rev-parse", "HEAD").strip())
-                    self.assertEqual(snap["branch"], git(root, "rev-parse", "--abbrev-ref", "HEAD").strip())
+                    oid, branch = git(root, "rev-parse", "HEAD", "--abbrev-ref", "HEAD").split()  # one git call
+                    self.assertEqual(snap["oid"], oid)
+                    self.assertEqual(snap["branch"], branch)
                     self.assertEqual(bool(snap["entries"]), bool(git(root, "status", "--porcelain", "--", ".").strip()))
 
 
 class TestRecount(Generated):
+    # 25 seeds each, in two parts so no one test runs long
     def test_changed_files_dirty_flag_head_and_branch_match_plain_git(self):
-        self.check_seeds("")
+        self.check_seeds("", range(13))
+
+    def test_changed_files_dirty_flag_head_and_branch_match_plain_git_seeds_13_to_24(self):
+        self.check_seeds("", range(13, 25))
 
     def test_the_same_in_a_project_subfolder(self):
-        self.check_seeds("pkg")
+        self.check_seeds("pkg", range(13))
+
+    def test_the_same_in_a_project_subfolder_seeds_13_to_24(self):
+        self.check_seeds("pkg", range(13, 25))
 
 
 class TestCollision(unittest.TestCase):

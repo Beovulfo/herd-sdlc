@@ -45,14 +45,18 @@ class Case(Base):
 
 class TestRecorded(Case):
     def test_each_checked_result_has_seconds(self):
-        self.task(crit("C1", "sleep 1"), crit("C2", "sleep 1"), crit("C3", "exit 3"),
-                  crit("C4", "sleep 5", "timeout_s = 1\n"), crit("C5", ""))
+        self.task(crit("C1", "sleep 1"), crit("C2", "sleep 1"), crit("C3", "exit 3"), crit("C5", ""))
         self.verify()
         r = {r["id"]: r for r in self.ev()["results"]}
-        for cid in ("C1", "C2", "C4"):  # identical commands each get their own time; a timeout has one too
+        for cid in ("C1", "C2"):  # identical commands each get their own time
             self.assertGreaterEqual(r[cid]["seconds"], 1, cid)
         self.assertLess(r["C3"]["seconds"], 1)
         self.assertNotIn("seconds", r["C5"])
+
+    def test_a_timeout_has_seconds_too(self):  # apart from the test above so neither runs over 3 s
+        self.task(crit("C4", "sleep 5", "timeout_s = 1\n"))
+        self.verify()
+        self.assertGreaterEqual(self.ev()["results"][0]["seconds"], 1)
 
     def test_total_covers_the_results_and_is_printed(self):
         self.task(crit("C1", "sleep 1"), crit("C2", "sleep 0.5"))

@@ -13,7 +13,7 @@ review the evidence. Requirements: [`docs/PRD.md`](docs/PRD.md). Changes: [`CHAN
 - `examples/supermarket-route/`: the benchmark, with and without Herd.
 
 ## Checks
-- Tests: `python3 -m unittest discover -s tests -t .` (CI runs Python 3.11, 3.12 and 3.13, and also the benchmark verifier's tests in `examples/supermarket-route/verifier/`).
+- Tests: `python3 -m unittest discover -s tests -t .` (CI runs Python 3.11, 3.12 and 3.13, and also the benchmark verifier's tests in `examples/supermarket-route/verifier/`). CI runs the suite through `tests/check_test_seconds.py`, which fails when any test takes over 3 s; `python3 tests/check_suite_speed.py` must finish the suite under 50 s.
 - Lint: `ruff check .`
 - Plugin: `claude plugin validate ./plugin` and, for the marketplace, `claude plugin validate .`
 

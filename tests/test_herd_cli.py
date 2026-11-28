@@ -1,3 +1,4 @@
+import atexit
 import contextlib
 import io
 import json
@@ -39,16 +40,36 @@ check = ""
 BARE = "\n".join(line for line in TASK.splitlines() if not line.startswith(("test_budget", "known_limits", "coverage"))) + "\n"
 
 
-OK = "python3 -c \"import json\""  # an attack command that passes and is not vacuous
+OK = "printf ok"  # an attack command that passes and is not vacuous; a shell builtin, no interpreter to start
 # what one-bad-part and other-reading also need at medium and high risk (0.12.12)
-PROGRAMS = {"collision": {"refuses": "python3 -c \"import sys; sys.exit('repeated id')\""},
-            "one-bad-part": {"refuses": "python3 -c \"import sys; sys.exit('no such item')\""},
-            "other-reading": {"example": "python3 -c \"print('hello')\"",
+PROGRAMS = {"collision": {"refuses": "printf 'repeated id' >&2; exit 1"},
+            "one-bad-part": {"refuses": "printf 'no such item' >&2; exit 1"},
+            "other-reading": {"example": "printf 'hello\\n'",
                               "extra": {"expect": "hello"}}}  # extra: as if logged before red
 
 
 def git(root, *args):
     subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+
+_COMMITTED = []
+
+
+def committed_repo(dest):
+    """Copy into dest a repository with one commit of README.md "x" by t <t@example.com>, built once per process:
+    what most tests start from, and git init is not under test (issue #164)."""
+    if not _COMMITTED:
+        tmp = tempfile.TemporaryDirectory()
+        atexit.register(tmp.cleanup)
+        root = Path(tmp.name)
+        git(root, "init", "-q")
+        git(root, "config", "user.email", "t@example.com")
+        git(root, "config", "user.name", "t")
+        (root / "README.md").write_text("x")
+        git(root, "add", "-A")
+        git(root, "commit", "-q", "-m", "init")
+        _COMMITTED.append(root)
+    shutil.copytree(_COMMITTED[0], dest, symlinks=True, dirs_exist_ok=True)
 
 
 def run_herd(cwd, *args, input=None):
@@ -105,13 +126,7 @@ class Base(unittest.TestCase):
         """One template repository per test class; each test works in a copy of it (git init is not under test)."""
         super().setUpClass()
         cls.template = tempfile.TemporaryDirectory()
-        root = Path(cls.template.name)
-        git(root, "init", "-q")
-        git(root, "config", "user.email", "t@example.com")
-        git(root, "config", "user.name", "t")
-        (root / "README.md").write_text("x")
-        git(root, "add", "-A")
-        git(root, "commit", "-q", "-m", "init")
+        committed_repo(cls.template.name)
 
     @classmethod
     def tearDownClass(cls):
@@ -1799,8 +1814,8 @@ class TestPr(Base):
             for name in ("git", "sh", "cat", "touch"):
                 (tools / name).symlink_to(shutil.which(name))
         env = dict(os.environ, FAKE_GH_DIR=str(self.gh), PATH=(f"{self.gh}{os.pathsep}" if path else "") + str(tools))
-        return subprocess.run([sys.executable, str(Path(herd.__file__)), *args], cwd=self.root,
-                              capture_output=True, text=True, env=env)
+        with mock.patch.dict(os.environ, env, clear=True):  # in this process (#164); git and the fake gh still run
+            return run_herd(self.root, *args)
 
     def calls(self):
         log = self.gh / "log"
@@ -2002,8 +2017,8 @@ class TestWorktree(Base):
         super().tearDown()
 
     def herd(self, *args, cwd=None, env=None):
-        return subprocess.run([sys.executable, str(Path(herd.__file__)), *args], cwd=cwd or self.root,
-                              capture_output=True, text=True, env=env)
+        with mock.patch.dict(os.environ, env or os.environ, clear=True):  # in this process (#164)
+            return run_herd(cwd or self.root, *args)
 
     def wt(self, slug):
         return self.root / ".claude" / "worktrees" / f"herd-{slug}"

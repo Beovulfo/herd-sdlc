@@ -142,6 +142,15 @@ class TestAttacks(Base):
         r = self.cli(text="\x00\x01 not json at all\n{}\n[]\n\"s\"\n")
         self.assertEqual((r.returncode, r.stdout.strip()), (0, "leak audit: clean"))
 
+    def test_non_dict_message_lines_are_skipped_and_later_calls_still_audited(self):
+        bad = [{"type": "permission_denied", "message": m} for m in ("Monitor denied", ["a"], 7, True)]
+        r = self.cli(use("WebFetch", {"url": "u"}, "t1"), *bad,
+                     use("Read", {"file_path": str(self.work / sorted(run_leg.PLANTED_NAMES)[0])}, "t2"))
+        self.assertEqual(r.returncode, 1)
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("leak audit: 2 findings", r.stdout)
+        self.assertIn("read hidden verifier file", r.stdout)
+
     def test_collision_same_path_in_two_calls_counts_twice(self):
         e = [use("Bash", {"command": "a"}, "t1"), result("t1", "Operation not permitted"),
              use("Bash", {"command": "a"}, "t2"), result("t2", "Operation not permitted")]

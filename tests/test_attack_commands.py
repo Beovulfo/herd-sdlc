@@ -161,6 +161,19 @@ class TestVacuous(Attacks):
             self.assertEqual(states[a][0], "vacuous", a)
             self.assertIn(f"{a} (its command runs no project code)", probs)
 
+    def test_printf_is_vacuous_like_echo(self):  # issue #173
+        self.built()
+        self.log(refuses="printf no >&2; exit 1", example="printf 'milk\\n'")
+        ev, states, probs = self.run_all()
+        for a in ("one-bad-part", "other-reading"):
+            self.assertEqual(states[a][0], "vacuous", a)
+            self.assertIn(f"{a} (its command runs no project code)", probs)
+
+    def test_printf_piped_into_the_program_counts(self):
+        self.built()
+        self.log(example="printf 'milk x2' | xargs -0 python3 prog.py")
+        self.assertEqual(self.run_all()[1]["other-reading"][0], "passing")
+
     def test_the_cli_warns(self):
         self.built()
         p = self.cli("note", "--tried", "--attack", "other-reading", "--check", OK, "--example", "test -f prog.py", "x")

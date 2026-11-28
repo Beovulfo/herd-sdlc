@@ -67,6 +67,8 @@ Optional, in `herd.toml` at project root. All of them: [Settings](https://github
 
 ## Benchmark
 
+Haiku + Herd handled 6 of 6 bad inputs, Haiku alone 4.3.
+
 A supermarket route optimizer, 6 runs per arm, mean ± sd. Method and limits: [BENCHMARK.md](examples/supermarket-route/BENCHMARK.md).
 
 | Measure | Sonnet + Herd 0.3.1 | Sonnet, no plugin | Haiku + Herd 0.12.1 (real hooks) | Haiku, no plugin |
@@ -85,7 +87,6 @@ The [changelog](CHANGELOG.md) does not state the run count for this. [bus-transf
 | --- | --- |
 | [supermarket-route](examples/supermarket-route) | the best route through a supermarket for a shopping list |
 | [bus-transfer](examples/bus-transfer) | an earliest-arrival bus transfer planner |
-| poi_entry_point | a private research project: where cars enter fuel stations, from open map data (Overture Maps, OpenStreetMap) |
 
 ## Learn more
 

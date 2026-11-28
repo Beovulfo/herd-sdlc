@@ -27,6 +27,15 @@ def should_refuse(code, out, err):
     return code in range(1, 126) and err.split() != [] and "Traceback" not in out and "Traceback" not in err
 
 
+def generated():
+    rng = random.Random(66)
+    cases = [(c, rng.choice(OUTS), rng.choice(ERRS)) for c in CODES]
+    return cases + [(rng.choice(CODES), rng.choice(OUTS), rng.choice(ERRS)) for _ in range(30)]
+
+
+BEHAVIOURS = generated()
+
+
 class Gen(Base):
     def setUp(self):
         super().setUp()
@@ -44,10 +53,7 @@ class Gen(Base):
 class TestRefusal(Gen):
     """Everything Herd refuses to count is confirmed by separate code, on random behaviours."""
 
-    def test_generated_behaviours(self):
-        rng = random.Random(66)
-        cases = [(c, rng.choice(OUTS), rng.choice(ERRS)) for c in CODES]
-        cases += [(rng.choice(CODES), rng.choice(OUTS), rng.choice(ERRS)) for _ in range(30)]
+    def check(self, cases):
         for c in cases:
             self.note("bad-input", refuses=cmd(c))
             self.note("other-reading", example=cmd(c), extra={"expect": "ok"})  # as if logged before red
@@ -55,7 +61,18 @@ class TestRefusal(Gen):
         got = [a["status"] == "passing" for a in ran]
         want = [w for c in cases for w in (should_refuse(*c), c[0] == 0 and "ok" in c[1].split())]
         self.assertEqual(got, want)
-        self.assertTrue(any(want[0::2]) and not all(want[0::2]))
+
+    # the 40 behaviours of seed 66, in two parts so no one test runs long
+    def test_generated_behaviours(self):
+        self.check(BEHAVIOURS[:20])
+
+    def test_generated_behaviours_21_to_40(self):
+        self.check(BEHAVIOURS[20:])
+
+    def test_the_behaviours_hold_both_kinds(self):
+        self.assertEqual(len(BEHAVIOURS), 40)
+        want = [should_refuse(*c) for c in BEHAVIOURS]
+        self.assertTrue(any(want) and not all(want))
 
     def test_a_flag_is_refused_exactly_where_it_does_not_belong(self):
         allowed = {("refuses", "bad-input"), ("refuses", "collision"), ("refuses", "one-bad-part"), ("example", "other-reading")}

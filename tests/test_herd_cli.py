@@ -40,11 +40,13 @@ check = ""
 BARE = "\n".join(line for line in TASK.splitlines() if not line.startswith(("test_budget", "known_limits", "coverage"))) + "\n"
 
 
-OK = "python3 -S -c pass"  # an attack command that passes and is not vacuous; -S skips site for a faster start
+# Attack commands that pass (OK) or refuse, and are not vacuous: small external programs, since these
+# fixtures test the attack plumbing, not the vacuity rule. A Python start costs ~40 ms each (#168, #173).
+OK = "expr 1 + 1"
 # what one-bad-part and other-reading also need at medium and high risk (0.12.12)
-PROGRAMS = {"collision": {"refuses": "python3 -S -c \"import sys; sys.exit('repeated id')\""},
-            "one-bad-part": {"refuses": "python3 -S -c \"import sys; sys.exit('no such item')\""},
-            "other-reading": {"example": "python3 -S -c \"print('hello')\"",
+PROGRAMS = {"collision": {"refuses": "ls no-such-repeated-id"},
+            "one-bad-part": {"refuses": "ls no-such-item"},
+            "other-reading": {"example": "expr hello",
                               "extra": {"expect": "hello"}}}  # extra: as if logged before red
 
 

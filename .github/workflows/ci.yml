@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - run: python -m unittest discover -s tests -t .
+      - run: python tests/check_test_seconds.py  # the suite, and no test over 3 s (issue #164)
       - run: python examples/supermarket-route/verifier/test_verify_general.py
       - run: python -m unittest test_run_leg test_leak_audit test_scoring
         working-directory: examples/supermarket-route/verifier

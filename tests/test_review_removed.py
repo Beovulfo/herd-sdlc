@@ -1,16 +1,18 @@
 """0.13.0 removed the review. These tests build their tasks through the CLI and hand-written JSON, with no
-Herd function, and run `herd` as a subprocess. `python3 -m tests.test_review_removed example` runs `herd done`
+Herd function, and run the `herd` command line in this process (`run_herd`). `python3 -m tests.test_review_removed example` runs `herd done`
 on a task that holds 0.12.x review notes."""
+import atexit
 import json
 import random
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent
-HERD = REPO / "plugin" / "scripts" / "herd.py"
+from tests.test_herd_cli import run_herd
+
 REMOVED = ("review", "review-brief", "review-hook")
 CHECK = "python3 -m unittest tests.test_app"
 GOAL = "Add a greeting; old tasks that hold review notes still finish"
@@ -28,7 +30,7 @@ check = "{CHECK}"
 
 
 def run(root, *args, stdin=""):
-    return subprocess.run([sys.executable, str(HERD), *args], cwd=root, input=stdin, capture_output=True, text=True)
+    return run_herd(root, *args, input=stdin)  # the same command line, in this process (the approach of #48)
 
 
 def git(root, *args):
@@ -41,8 +43,21 @@ def ok(p):
     return p
 
 
+_BUILT = {}
+
+
 def build(root, risk="medium", toml=""):
-    """A task whose checks and attacks pass, with no review."""
+    """A task whose checks and attacks pass, with no review: built once per (risk, toml) and copied, since the build
+    is the same every time and only what each test does after it is under test."""
+    if (risk, toml) not in _BUILT:
+        tmp = tempfile.TemporaryDirectory()
+        atexit.register(tmp.cleanup)
+        _build(Path(tmp.name), risk, toml)
+        _BUILT[risk, toml] = tmp.name
+    shutil.copytree(_BUILT[risk, toml], root, symlinks=True, dirs_exist_ok=True)
+
+
+def _build(root, risk, toml):
     git(root, "init", "-q")
     git(root, "config", "user.email", "t@example.com")
     git(root, "config", "user.name", "t")

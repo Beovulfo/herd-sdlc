@@ -110,7 +110,7 @@ class TestLayout(unittest.TestCase):
 
     def test_hidden_files_are_named_in_run_leg_and_the_reference_is_not_imported_by_runs(self):
         self.assertEqual(run_leg.HIDDEN["bus-transfer"],
-                         {"bus_verify.py", "bus_probe.py", "bus_reference.py", "test_bus_verify.py"})
+                         {"bus_verify.py", "bus_probe.py", "bus_reference.py", "test_bus_verify.py", "test_bus_probe.py"})
         for f in (TASK / "verifier").glob("*.py"):
             self.assertIn(f.name, run_leg.HIDDEN["bus-transfer"])
 

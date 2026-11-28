@@ -10,11 +10,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tests.test_herd_cli import run_herd
+
 HERD = Path(__file__).resolve().parent.parent / "plugin" / "scripts" / "herd.py"
 
 
 def herd(root, *args):
-    return subprocess.run([sys.executable, str(HERD), *args], cwd=root, capture_output=True, text=True, timeout=60)
+    return run_herd(root, *args)  # the same command line, in this process (the approach of #48)
 
 
 def repo(root):

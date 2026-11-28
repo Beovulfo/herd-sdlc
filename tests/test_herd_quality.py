@@ -350,13 +350,14 @@ class TestCorrections(Base):
         self.assertIn("human criterion C2 changed after the first verify", " ".join(probs))  # not a quote
         ev, probs = self.change(*self.FIRST, ("C4", "Errors print one line", "human", FAST))
         self.assertEqual((ev["added_after_red"], ev["human_corrected"]), (["C4"], []))  # a new id stays "added"
-        self.tearDown()
-        self.setUp()
+
+    # the same rule, two more cases, in their own tests so no one test runs over 3 s
+    def test_a_removed_non_quote_keeps_todays_rules(self):
         self.ready(("C1", "f returns one", "human", APP_CHECK), ("C2", "It must be fast", "human", FAST), self.FIRST[2])
         _, probs = self.change(self.FIRST[1], self.FIRST[2])
         self.assertIn("human criterion C1 was removed", " ".join(probs))  # a non-quote removed: its meaning may be lost
-        self.tearDown()
-        self.setUp()
+
+    def test_no_request_keeps_todays_rules(self):
         self.ready(*self.FIRST, request=False)
         _, probs = self.change(("C1", "It must return 1 for any call. It must be fast", "human", APP_CHECK),
                                ("C2", "Errors print one line", "human", FAST), self.FIRST[2])

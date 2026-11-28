@@ -51,19 +51,26 @@ class TestRefuses(Attacks):
         self.assertEqual([states[a][0] for a in PLACE["refuses"]], ["passing", "passing"])
         self.assertIn(REFUSES, states["bad-input"][1])
 
-    def test_only_a_real_refusal_passes(self):
+    def only_a_real_refusal_passes(self, cases):
         self.built()
-        cases = {REFUSES: "passing",
-                 "python3 prog.py milk": "failing",  # exits 0
-                 "python3 -c \"import sys; sys.exit(3)\"": "failing",  # nothing on stderr
-                 "python3 -c \"import sys; print('no'); sys.exit(1)\"": "failing",  # stdout only
-                 "python3 -c \"raise KeyError('nosuch')\"": "failing",  # traceback
-                 "python3 -c \"import sys; print('Traceback'); sys.exit('bad')\"": "failing",
-                 "./no-such-program x": "failing",  # the shell could not run it
-                 "python3 -c \"import os; os.kill(os.getpid(), 9)\"": "failing"}  # a crash, not a refusal
         for cmd, want in cases.items():
             with self.subTest(cmd=cmd):
                 self.assertEqual(self.state(cmd), want)
+
+    # eight commands, in two tests so no one test runs over 3 s
+    def test_only_a_real_refusal_passes(self):
+        self.only_a_real_refusal_passes({
+            REFUSES: "passing",
+            "python3 prog.py milk": "failing",  # exits 0
+            "python3 -c \"import sys; sys.exit(3)\"": "failing",  # nothing on stderr
+            "python3 -c \"import sys; print('no'); sys.exit(1)\"": "failing"})  # stdout only
+
+    def test_only_a_real_refusal_passes_not_a_crash(self):
+        self.only_a_real_refusal_passes({
+            "python3 -c \"raise KeyError('nosuch')\"": "failing",  # traceback
+            "python3 -c \"import sys; print('Traceback'); sys.exit('bad')\"": "failing",
+            "./no-such-program x": "failing",  # the shell could not run it
+            "python3 -c \"import os; os.kill(os.getpid(), 9)\"": "failing"})  # a crash, not a refusal
 
     def test_the_failure_says_which_command_and_why(self):
         self.built()

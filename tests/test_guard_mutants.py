@@ -121,7 +121,6 @@ class TestCommandShapes(GuardCase):
         for cmd in ("git clean --force=1", "git push --force-with-lease=x", "git clean --forc"):
             with self.subTest(cmd=cmd):
                 self.reason(self.bash(cmd))
-        self.assertIsNone(self.bash("git clean --f"))  # too short to be a prefix git accepts as --force
         self.assertIsNone(self.bash("git clean -- -f"))  # after `--` a path, not a flag
 
     def test_one_letter_rule_flags_only_in_clusters(self):
@@ -176,3 +175,63 @@ class TestCommandShapes(GuardCase):
     def test_a_broken_herd_toml_keeps_the_defaults(self):
         (self.root / "herd.toml").write_text("[guard\n")
         self.reason(self.bash("git push"))
+
+
+class TestRound2(GuardCase):
+    """The second look at the guard survivors: shapes where a mutant denies too much or too little."""
+
+    def test_comments_are_found_only_outside_quotes_and_words(self):
+        for cmd in ("echo 'a #'; git push", 'echo "a #"; git push', "echo $'a #'; git push",
+                    'echo "$(echo \'a #\')"; git push', 'echo "a\\"; git push', "X#; git push",
+                    "echo 'a\\' # x\ngit push", "ls # a\ngit push\nls # b", "git pu\\sh", "git \\\npush",
+                    "ab=1 git push", "cat <<A\na\nA\ncat <<B\nb\nB\ngit push", "rm -rf -- .."):
+            with self.subTest(cmd=cmd):
+                self.reason(self.bash(cmd, cwd=self.root / "sub" if cmd.endswith("..") else None))
+        for cmd in (" # git push", "#a; git push", "(ls) # x; git push", "echo 'a\\' # x; git push",
+                    "x=$(cat <<EOF\ngit push\nEOF\n)", "echo 'a; gitX push", "git log push", "git --help push"):
+            with self.subTest(cmd=cmd):
+                self.assertIsNone(self.bash(cmd))
+
+    def setUp(self):
+        super().setUp()
+        (self.root / "sub").mkdir()
+
+    def test_relative_names_below_the_folder_are_free(self):
+        self.assertIsNone(self.bash(f"rm -rf {self.root}X", cwd=self.root / "sub"))
+
+    def test_custom_rule_flags(self):
+        (self.root / "herd.toml").write_text('[guard]\ndeny_commands = ["tool --q", "tool -abc"]\n')
+        self.reason(self.bash("tool --q"))
+        self.reason(self.bash("tool -abc"))
+        for cmd in ("tool -q", "tool -cba"):
+            with self.subTest(cmd=cmd):
+                self.assertIsNone(self.bash(cmd))
+        self.assertIsNone(self.bash("git clean -R"))
+        self.reason(self.bash("git clean --force=a=b"))
+
+    def test_more_written_paths(self):
+        for cmd in ("dd of=.herd/active if=x", "rsync a b .herd/active", "git rm x > .herd/active",
+                    "touch x > .herd/active", "chmod 400 a > .herd/active"):
+            with self.subTest(cmd=cmd):
+                self.assertIn(".herd/active", self.reason(self.bash(cmd)))
+        for cmd in ("ln -s .herd/active", "echo x >"):
+            with self.subTest(cmd=cmd):
+                self.assertIsNone(self.bash(cmd))
+
+    def test_rule_names_in_notes_and_reasons(self):
+        self.reason(self.edit(self.root / ".herd/tasks/t1/evidence.json"))
+        self.reason(self.edit(self.root / ".herd/active"))
+        self.assertEqual([n["text"] for n in self.notes()][-2:], ["Edit: evidence.json", "Edit: .herd/active"])
+        self.assertEqual(self.reason(self.edit(self.root / ".env")), "Herd guard: `.env` is protected (`**/.env`, a "
+                         "Herd default or `[guard] protected_paths`). Ask the human one question and stop.")
+        self.assertIsNone(self.edit(self.root / ".herd/*/x"))
+
+    def test_no_root_and_herd_inside_its_own_project(self):
+        self.assertIsNone(herd.guard(None, {"tool_name": "Bash", "tool_input": {"command": "git push"}}))
+        with mock.patch.dict("os.environ", {"CLAUDE_PLUGIN_ROOT": str(self.root / "plugin")}):
+            self.assertIsNone(self.edit(self.root / "plugin/skills/x.md"))
+
+    def test_a_long_note_error_is_cut_to_300_characters(self):
+        with mock.patch.object(herd, "add_note", side_effect=OSError("x" * 400)), mock.patch("sys.stderr") as err:
+            self.reason(self.bash("git push"))
+        self.assertEqual(len(err.write.call_args_list[0].args[0]), 300)

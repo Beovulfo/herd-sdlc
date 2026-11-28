@@ -11,9 +11,10 @@ review the evidence. Requirements: [`docs/PRD.md`](docs/PRD.md). Changes: [`CHAN
 - `tests/`: `test_*.py` files, by module or by feature.
 - `docs/designs/`: specs, written with the Elephant-Goldfish Model (Herd dogfoods its own method). `docs/spikes/`: experiments. `docs/backlog.md`: deferred ideas. `docs/how-it-works.md`: the detail behind the README (run steps, models, settings, benchmark notes).
 - `examples/supermarket-route/`: the benchmark, with and without Herd.
+- `examples/bus-transfer/`: the second benchmark; CI runs its verifier tests `test_bus_verify` and `test_bus_probe` from `examples/bus-transfer/verifier/`.
 
 ## Checks
-- Tests: `python3 -m unittest discover -s tests -t .` (CI runs Python 3.11, 3.12 and 3.13, and also the benchmark verifier's tests in `examples/supermarket-route/verifier/`).
+- Tests: `python3 -m unittest discover -s tests -t .` (CI runs Python 3.11, 3.12 and 3.13, and also the benchmark verifiers' tests in `examples/supermarket-route/verifier/` and `examples/bus-transfer/verifier/`).
 - Lint: `ruff check .`
 - Plugin: `claude plugin validate ./plugin` and, for the marketplace, `claude plugin validate .`
 - Benchmark scoring: `cd examples/supermarket-route/verifier && python3 -m unittest test_run_leg test_leak_audit test_scoring`. `test_scoring` checks that `aggregate.py`, `probe_runs.py`, `robustness_probe.py` and `score_run.sh` still reproduce the numbers in `BENCHMARK.md`.

@@ -3198,7 +3198,8 @@ USAGE = {
     "note": 'herd note --found|--fixed [--closes N (the open note it resolves)]|--open|--decision|--late-red|--human-change|--tried [--attack bad-input|collision|one-bad-part|recount|refusal|other-reading --check "<command>" [--timeout S] | --covered-by <criterion id> (recount, refusal, other-reading) [--refuses "<command>"] [--example "<command>" --expect "<text>" [--expect-changed "<reason>"]]] "text"',
     "detect": "herd detect",
     "lint": "herd lint [--suggest]   (without --suggest: the PostToolUse hook, reads hook JSON on stdin)",
-    "verify": "herd verify [slug] [--verbose] [--fresh] [--only <id>]   (an unchanged tree runs no check unless --fresh; "
+    "verify": "herd verify [slug] [--verbose] [--fresh] [--red] [--only <id>]   (an unchanged tree runs no check unless --fresh; "
+              "--red: before any code, exit 0 only if every check fails; "
               "--only: run one criterion or attack, write nothing; refreshes the task's PR description)",
     "status": "herd status [slug] [--json]   (--json: the stop record, or null)",
     "design-brief": "herd design-brief   (the second look, answered in the task's ANSWERS.md before the attacks)",
@@ -3333,8 +3334,8 @@ def main(argv):  # noqa: C901
                 ok, lines = verify_only(root, _slug_arg(root, [a for a in args if a not in ("--verbose", "--fresh")]), only)
                 print("\n".join(lines))
                 return 0 if ok else 1
-            verbose, fresh = "--verbose" in args, "--fresh" in args
-            slug = _slug_arg(root, [a for a in args if a not in ("--verbose", "--fresh")])
+            verbose, fresh, red = "--verbose" in args, "--fresh" in args, "--red" in args
+            slug = _slug_arg(root, [a for a in args if a not in ("--verbose", "--fresh", "--red")])
             with git_state_once():  # verify reads git state once; the hints below reuse that read
                 ev = None if fresh else unchanged_evidence(root, slug)
                 kept = bool(ev)
@@ -3365,6 +3366,18 @@ def main(argv):  # noqa: C901
                 for cid in ev.get("escalate") or []:
                     print(f"  {cid} failed {ESCALATE_AFTER} times in a row: ask the human one question (see the run skill)")
                 refresh_pr(root, slug)
+                if red:  # red first, before any code: every check must fail; attacks may fail too, so they do not count
+                    ran = [r for r in ev["results"] if r["status"] != "unchecked"]
+                    # ponytail: a failing check's zero-test line is read from its output tail only
+                    wrong = [f"{r['id']} already passes" for r in ran if r["status"] == "passing" and not r.get("zero_tests")]
+                    wrong += [f"{r['id']} ran zero tests" for r in ran if r.get("zero_tests") or ran_zero_tests(r["output_tail"])]
+                    if not ran:
+                        wrong = ["no criterion has a check"]
+                    if wrong:
+                        print(f"red first not met: {'; '.join(wrong)}: tighten the check or fix its command")
+                        return 1
+                    print(f"{len(ran)} of {len(ran)} criteria failing, as expected before the build")
+                    return 0
                 return 1 if s["failing"] or any(st == "failing" for st, _ in states.values()) else 0
         elif cmd == "status":
             as_json = "--json" in args

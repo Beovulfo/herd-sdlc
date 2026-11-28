@@ -27,7 +27,7 @@ GROUPS = {  # group: (herd.py functions to mutate, the test modules mutmut picks
               ["test_herd_guard", "test_guard_agent", "test_designer", "test_guard_mutants"]),
     "done": (["problems", "attack_problems", "missing_programs"],
              ["test_herd_cli", "test_attack_commands", "test_example_expect", "test_content_fresh",
-              "test_other_reading", "test_harness_rules", "test_herd_quality"]),
+              "test_other_reading", "test_harness_rules", "test_herd_quality", "test_done_mutants"]),
     "verify": (["verify", "verify_only", "_verify_inputs", "unchanged_evidence"],
                ["test_herd_cli", "test_verify_cache", "test_attack_commands"]),
     "triage": ([], ["test_herd_triage"]),  # herd_triage.py is mutated whole

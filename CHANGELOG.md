@@ -16,6 +16,14 @@ The attack lines in `herd verify` and `evidence.md` joined an attack's check and
 - **Changed:** a `--covered-by` attack shows `covered by C1`, plain text, since a criterion id is not a command. A collision `--refuses "n/a: <reason>"` shows its reason without backticks.
 - **Known limits:** output format only; no benchmark leg was run. The wiki page Example.md still shows the old format: refreshing it needs a new paid run.
 
+The guard allowed `(cd sub); git push`, `x=$(date); git push --force`, `x="$(echo ")"; git push)"`, `git clean --f`, `git clean --fo` and `chmod -w .herd/active` during a task. Mutation testing found it (issue #178, part of #157).
+
+- **Fixed:** an operator glued to a parenthesis (`);`, `)&&`, `)|`) splits the command, as `;` alone did: `shlex` returns it as one token. `<(` and `>(` (process substitution) start a new command too.
+- **Fixed:** the body of a `$(...)` is found by a scan that skips quotes and nested parentheses, so a quoted `)` no longer ends it. An unclosed `$(` is checked to the end of the line.
+- **Fixed:** a long flag of 3 or more characters counts as a prefix, so `--f` and `--fo` match `--force`, as git takes them. An ambiguous prefix is denied too; git refuses it anyway.
+- **Fixed:** chmod's mode is the first word after chmod's own options (`-R`, `-f`, `-v`, ...), so a mode such as `-w` or `a-w` no longer hides the path. With `--reference=FILE` every other word is a path.
+- **Known limits:** the guard still reads command text only: `bash -c`, `eval`, scripts and aliases pass (a Non-Goal of the guardrails design). A `$(...)` inside single quotes is checked as if it ran, so it can over-deny. A `case` pattern's unmatched `)` inside `$(...)` ends the body early. Not tried in a live session.
+
 ## 0.14.13
 
 `herd pr` failed when the task started on a branch that was never pushed. An orchestrator that makes each worktree with `git worktree add -b work <path> origin/main` and runs a plain `herd init` there got a recorded base of `work`, so `gh pr create --base work` was refused: the base branch is not on the remote.

@@ -2582,9 +2582,9 @@ WRAPPERS = {"env": ("-u", "-C", "-S", "--unset", "--chdir", "--split-string"),
             "xargs": ("-n", "-I", "-P", "-L", "-d", "-s", "-E", "-a")}
 HERD_AGENTS = ("herd:herd-designer", "herd:herd-builder")  # denied unless run in the foreground
 HOOK_COMMANDS = ("gate", "preinit", "guard", "design-hook")  # Claude Code runs these; the agent never needs to
-SUBST = re.compile(r"\$\(([^()]*)\)|`([^`]*)`")  # command substitution, which runs inside double quotes too
 KEYWORDS = ("if", "then", "do", "else", "elif", "while", "until", "!", "{", "}")
 SEPARATORS = {"&&", "||", ";", ";;", "|", "|&", "&", "(", ")"}
+GLUED = re.compile(r"[();&|]+|[<>]\(")  # shlex glues `);` and `)&&`; `<(`, `>(` start a process substitution
 REDIRECT = re.compile(r"\d*(?:>|>>|>\||&>|&>>)")
 INPUT = ("<", "<<", "<<<")  # the word after one of these is read, not written
 VALUE_FLAGS = ("-m", "-F", "-C", "-c", "--message", "--file", "--author", "--date")  # their value is not a flag
@@ -2685,7 +2685,7 @@ def _segments(command):
         words = [w.strip("\"'") for w in re.sub(r"(&&|\|\||[;|&()])", r" \1 ", text).split()]
     out, cur = [], []
     for w in words + [";"]:
-        if w not in SEPARATORS:
+        if w not in SEPARATORS and not GLUED.fullmatch(w):
             cur.append(w)
             continue
         while cur:
@@ -2702,7 +2702,30 @@ def _segments(command):
         if cur:
             out.append(cur)
         cur = []
-    return out + [seg for m in SUBST.finditer(plain) for seg in _segments(m.group(1) or m.group(2) or "")]
+    return out + [seg for body in _substitutions(plain) for seg in _segments(body)]
+
+
+def _substitutions(text):
+    """The bodies of the outermost `$(...)` in text, which run inside double quotes too, then of backticks. Quotes
+    and nested parentheses inside are skipped, so a quoted `)` does not end the body; an unclosed `$(` runs to the
+    end (fails closed). A `$(` inside single quotes is checked too: over-denies, never under-denies."""
+    out, i, n = [], 0, len(text)
+    while (i := text.find("$(", i)) >= 0:
+        depth, j, quote = 1, i + 2, None
+        while j < n and depth:
+            c = text[j]
+            if c == "\\" and quote != "'":
+                j += 1
+            elif quote:
+                quote = None if c == quote else quote
+            elif c in "'\"":
+                quote = c
+            elif c in "()":
+                depth += 1 if c == "(" else -1
+            j += 1
+        out.append(text[i + 2:j - 1 if not depth else j])
+        i = j
+    return out + re.findall(r"`([^`]*)`", text)
 
 
 def _target_hit(token, arg, cwd):
@@ -2732,7 +2755,7 @@ def _has(token, args, cwd):
         return False
     flags = args[:args.index("--")] if "--" in args else args  # after `--` come paths, not flags
     clusters = [a for a in flags if SHORT.fullmatch(a)]
-    longs = [a.split("=", 1)[0] for a in flags if a.startswith("--") and len(a) > 4]
+    longs = [a.split("=", 1)[0] for a in flags if a.startswith("--") and len(a) > 2]  # git takes --f for --force
 
     def long_hit(name):
         return any(a == name or name.startswith(a) for a in longs)
@@ -2768,11 +2791,15 @@ def _written(words):
     targets = {i + 1 for i, w in enumerate(words) if REDIRECT.fullmatch(w)}
     read = {i + 1 for i, w in enumerate(words) if w in INPUT}
     out = [words[i] for i in sorted(targets) if i < len(words)]
-    args = [w for i, w in enumerate(words) if i and i not in targets | read and not w.startswith("-")
-            and not REDIRECT.fullmatch(w) and w not in INPUT]
+    words_in = [w for i, w in enumerate(words) if i and i not in targets | read and not REDIRECT.fullmatch(w)
+                and w not in INPUT]
+    args = [w for w in words_in if not w.startswith("-")]
     name = Path(words[0]).name
     out += [w[3:] for w in words[1:] if w.startswith("of=")]  # dd
-    if name in ("chmod", "chown", "chgrp"):  # a read-only state file would stop the CLI writing it
+    if name == "chmod":  # a read-only state file would stop the CLI writing it; a mode may start with - (-w)
+        ops = [w for w in words_in if not re.fullmatch(r"-[RfvchHLP]+|--[a-z-]+(=.*)?", w)]
+        out += ops if any(w.startswith("--reference") for w in words_in) else ops[1:]
+    elif name in ("chown", "chgrp"):
         out += args[1:]
     elif name in ("ln", "install", "rsync") and len(args) > 1:
         out.append(args[-1])

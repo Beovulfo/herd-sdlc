@@ -2,6 +2,14 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.14.14
+
+Red first, the `herd verify` before any code, exited 1 when it went as planned: every check failing is the expected result, but the agent and the demo GIF (#116) saw "Error: Exit code 1" (issue #118).
+
+- **Added:** `herd verify --red` exits 0 and prints "N of N criteria failing, as expected before the build" when every criterion with a check fails. It exits 1 with "red first not met: C1 already passes" (or "C1 ran zero tests", or "no criterion has a check") otherwise. Attack results do not change its exit code: attacks may fail before the code too. Without `--red`, `herd verify` exits as before.
+- **Changed:** the run skill (step 4), the quick route and `herd-designer` run `herd verify --red` and drop the "checks must fail, tighten it" text, which the exit code now enforces.
+- **Known limits:** for a failing check, "ran zero tests" is read from the stored output tail only. Not tried in a live session.
+
 ## 0.14.13
 
 `herd pr` failed when the task started on a branch that was never pushed. An orchestrator that makes each worktree with `git worktree add -b work <path> origin/main` and runs a plain `herd init` there got a recorded base of `work`, so `gh pr create --base work` was refused: the base branch is not on the remote.

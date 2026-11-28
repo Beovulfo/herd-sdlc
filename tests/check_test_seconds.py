@@ -32,7 +32,7 @@ def main():
     over = [(name, s) for name, s in slow if s > LIMIT_SECONDS]
     if over:
         print(f"{len(over)} tests over {LIMIT_SECONDS} s: " + ", ".join(f"{n} ({s:.1f} s)" for n, s in over))
-    return 0 if result.wasSuccessful() and not over else 1
+    return 0 if result.wasSuccessful() and result.testsRun and not over else 1
 
 
 if __name__ == "__main__":

@@ -100,17 +100,22 @@ class Generated(unittest.TestCase):
 
 class TestRecount(Generated):
     # 25 seeds each, in two parts so no one test runs long
+    PARTS = (range(13), range(13, 25))
+
+    def test_the_parts_cover_all_25_seeds(self):
+        self.assertEqual([n for part in self.PARTS for n in part], list(range(25)))
+
     def test_changed_files_dirty_flag_head_and_branch_match_plain_git(self):
-        self.check_seeds("", range(13))
+        self.check_seeds("", self.PARTS[0])
 
     def test_changed_files_dirty_flag_head_and_branch_match_plain_git_seeds_13_to_24(self):
-        self.check_seeds("", range(13, 25))
+        self.check_seeds("", self.PARTS[1])
 
     def test_the_same_in_a_project_subfolder(self):
-        self.check_seeds("pkg", range(13))
+        self.check_seeds("pkg", self.PARTS[0])
 
     def test_the_same_in_a_project_subfolder_seeds_13_to_24(self):
-        self.check_seeds("pkg", range(13, 25))
+        self.check_seeds("pkg", self.PARTS[1])
 
 
 class TestCollision(unittest.TestCase):

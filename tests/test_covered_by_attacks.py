@@ -161,6 +161,10 @@ class OtherReading(Repo):
                 self.assertEqual(self.note("recount", "--covered-by", given).returncode, 0, given)
                 self.assertEqual(evidence(self.root)["attacks"][-1]["status"], "passing", given)
 
+    def test_the_two_parts_cover_all_six_ids(self):
+        self.assertEqual(self.IDS[:3] + self.IDS[3:], self.IDS)
+        self.assertEqual(len(self.IDS), 6)
+
     def test_every_reading_of_the_first_three_ids_is_served(self):
         self.served(self.IDS[:3])
 

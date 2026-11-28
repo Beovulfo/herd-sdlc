@@ -125,7 +125,7 @@ source = "agent-proposed"
 check = {check}
 '''
 
-VACUOUS = re.compile(r"(true|:|exit 0|echo\b.*|test -[fe] \S+)")
+VACUOUS = re.compile(r"(true|:|exit 0|(?:echo|printf)\b.*|test -[fe] \S+)")
 PER_FILE_LINT = {
     "python": ('ruff check {file}', '["**/*.py"]'),
     "node": ('npx eslint {file}', '["**/*.js", "**/*.jsx", "**/*.ts", "**/*.tsx"]'),

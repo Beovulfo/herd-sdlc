@@ -4,6 +4,12 @@ All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`
 
 ## 0.14.14
 
+A check, attack command, `--refuses` or `--example` that was only `printf ...` counted as evidence, while the same command with `echo` was refused as running no project code (issue #173).
+
+- **Fixed:** `printf` is vacuous like `echo` for `herd check`, `herd verify`, `herd note` and `herd done`. As with `echo`, a `--refuses` or `--example` command that pipes into a program (`printf 'milk\n' | python3 prog.py`) still counts.
+- **Changed:** the test fixtures that used `printf` as a passing attack command now run `expr` and `ls`.
+- **Known limits:** the rule is a short list of command shapes: `sh -c 'printf ok'` or `cat file` runs no project code and is not refused. Not tried in a live session.
+
 Red first, the `herd verify` before any code, exited 1 when it went as planned: every check failing is the expected result, but the agent and the demo GIF (#116) saw "Error: Exit code 1" (issue #118).
 
 - **Added:** `herd verify --red` exits 0 and prints "N of N criteria failing, as expected before the build" when every criterion with a check fails. It exits 1 with "red first not met: C1 already passes" (or "C1 ran zero tests", or "no criterion has a check") otherwise. Attack results do not change its exit code: attacks may fail before the code too. Without `--red`, `herd verify` exits as before.

@@ -18,9 +18,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 MUTMUT = ["uvx", "--with", "pytest", "mutmut==3.9.0"]
+SLOW = ["tests/test_herd_guard.py::TestGuardAttacks::test_guard_is_fast"]  # a time limit that mutmut's overhead breaks
 GROUPS = {  # group: (herd.py functions to mutate, the test modules mutmut picks from for each mutant)
     "gate": (["gate", "_gate_no_task", "_other_session", "_owned_by", "_count", "_skipped_init"],
-             ["test_herd_cli", "test_harness_rules", "test_herd_quality"]),
+             ["test_herd_cli", "test_harness_rules", "test_herd_quality", "test_gate_mutants"]),
     "guard": (["guard", "_deny", "guard_root", "guard_config", "_shell_text", "_segments", "_target_hit", "_has",
                "_rule_hit", "_written", "_protected"],
               ["test_herd_guard", "test_guard_agent", "test_designer"]),
@@ -107,6 +108,7 @@ def main(argv):
     copy = sorted(p.name for p in work.iterdir() if p.name not in ("scripts", "mutants", "plugin"))
     (work / "setup.cfg").write_text(f"[mutmut]\nsource_paths = scripts\nonly_mutate = {target}\n"
                                     "also_copy =\n" + "".join(f"    {c}\n" for c in copy)
+                                    + "pytest_add_cli_args =\n" + "".join(f"    --deselect\n    {t}\n" for t in SLOW)
                                     + "pytest_add_cli_args_test_selection =\n"
                                     + "".join(f"    tests/{t}.py\n" for t in tests))
     print(f"workdir: {work}", flush=True)

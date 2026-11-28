@@ -2,6 +2,14 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.14.14
+
+A check, attack command, `--refuses` or `--example` that was only `printf ...` counted as evidence, while the same command with `echo` was refused as running no project code (issue #173).
+
+- **Fixed:** `printf` is vacuous like `echo` for `herd check`, `herd verify`, `herd note` and `herd done`. As with `echo`, a `--refuses` or `--example` command that pipes into a program (`printf 'milk\n' | python3 prog.py`) still counts.
+- **Changed:** the test fixtures that used `printf` as a passing attack command now run `python3 -S -c ...`.
+- **Known limits:** the rule is a short list of command shapes: `sh -c 'printf ok'` or `cat file` runs no project code and is not refused. Not tried in a live session.
+
 ## 0.14.13
 
 `herd pr` failed when the task started on a branch that was never pushed. An orchestrator that makes each worktree with `git worktree add -b work <path> origin/main` and runs a plain `herd init` there got a recorded base of `work`, so `gh pr create --base work` was refused: the base branch is not on the remote.

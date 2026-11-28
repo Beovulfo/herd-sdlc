@@ -40,11 +40,11 @@ check = ""
 BARE = "\n".join(line for line in TASK.splitlines() if not line.startswith(("test_budget", "known_limits", "coverage"))) + "\n"
 
 
-OK = "printf ok"  # an attack command that passes and is not vacuous; a shell builtin, no interpreter to start
+OK = "python3 -S -c pass"  # an attack command that passes and is not vacuous; -S skips site for a faster start
 # what one-bad-part and other-reading also need at medium and high risk (0.12.12)
-PROGRAMS = {"collision": {"refuses": "printf 'repeated id' >&2; exit 1"},
-            "one-bad-part": {"refuses": "printf 'no such item' >&2; exit 1"},
-            "other-reading": {"example": "printf 'hello\\n'",
+PROGRAMS = {"collision": {"refuses": "python3 -S -c \"import sys; sys.exit('repeated id')\""},
+            "one-bad-part": {"refuses": "python3 -S -c \"import sys; sys.exit('no such item')\""},
+            "other-reading": {"example": "python3 -S -c \"print('hello')\"",
                               "extra": {"expect": "hello"}}}  # extra: as if logged before red
 
 
@@ -233,7 +233,8 @@ class TestHygiene(Base):
         return herd.check_warnings({"criteria": [{"id": "C1", "check": check}]})
 
     def test_hygiene_flags_vacuous_checks(self):
-        for check in ("true", ":", "exit 0", "echo ok", "test -f greet.txt", "test -e greet.txt"):
+        for check in ("true", ":", "exit 0", "echo ok", "printf ok", "printf 'x\\n'",
+                      "printf '%s' a", "test -f greet.txt", "test -e greet.txt"):
             self.assertEqual(len(self.warn(check)), 1, check)
             self.assertIn("C1", self.warn(check)[0])
 

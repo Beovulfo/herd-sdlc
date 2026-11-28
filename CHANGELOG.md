@@ -10,6 +10,12 @@ A check, attack command, `--refuses` or `--example` that was only `printf ...` c
 - **Changed:** the test fixtures that used `printf` as a passing attack command now run `expr` and `ls`.
 - **Known limits:** the rule is a short list of command shapes: `sh -c 'printf ok'` or `cat file` runs no project code and is not refused. Not tried in a live session.
 
+The attack lines in `herd verify` and `evidence.md` joined an attack's check and its `--refuses` or `--example` command into one string, `python3 -m unittest t.BadInput --refuses python3 -m textutil`, so a reader could not copy either command on its own (issue #142).
+
+- **Changed:** each part of an attack is a labelled field. `herd verify` prints `attack bad-input failing: check python3 -m unittest t.BadInput; refuses python3 -m textutil: exit 0, needs 1 to 125`, with why a part failed after that part. `evidence.md` and the PR body print ``bad-input passing (check `python3 -m unittest t.BadInput`, refuses `python3 -m textutil`)``, each command in its own backticks. `--example` and `--expect` show as `example` and `expect` fields the same way.
+- **Changed:** a `--covered-by` attack shows `covered by C1`, plain text, since a criterion id is not a command. A collision `--refuses "n/a: <reason>"` shows its reason without backticks.
+- **Known limits:** output format only; no benchmark leg was run. The wiki page Example.md still shows the old format: refreshing it needs a new paid run.
+
 ## 0.14.13
 
 `herd pr` failed when the task started on a branch that was never pushed. An orchestrator that makes each worktree with `git worktree add -b work <path> origin/main` and runs a plain `herd init` there got a recorded base of `work`, so `gh pr create --base work` was refused: the base branch is not on the remote.

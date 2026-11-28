@@ -145,7 +145,7 @@ class TestAttacks(Base):
     def test_non_dict_message_lines_are_skipped_and_later_calls_still_audited(self):
         bad = [{"type": "permission_denied", "message": m} for m in ("Monitor denied", ["a"], 7, True)]
         r = self.cli(use("WebFetch", {"url": "u"}, "t1"), *bad,
-                     use("Read", {"file_path": str(self.work / "planted" / "%s" % sorted(run_leg.PLANTED_NAMES)[0])}, "t2"))
+                     use("Read", {"file_path": str(self.work / sorted(run_leg.PLANTED_NAMES)[0])}, "t2"))
         self.assertEqual(r.returncode, 1)
         self.assertNotIn("Traceback", r.stderr)
         self.assertIn("leak audit: 2 findings", r.stdout)

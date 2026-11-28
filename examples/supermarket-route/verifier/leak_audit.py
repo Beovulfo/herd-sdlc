@@ -98,7 +98,8 @@ def audit(log_path, work, plugin=None, settings=None, task=None):  # noqa: C901
                 ev = json.loads(line)
             except ValueError:
                 continue
-            content = (ev.get("message") or {}).get("content") if isinstance(ev, dict) else None
+            msg = ev.get("message") if isinstance(ev, dict) else None
+            content = msg.get("content") if isinstance(msg, dict) else None
             if not isinstance(content, list):
                 continue
             for block in content:

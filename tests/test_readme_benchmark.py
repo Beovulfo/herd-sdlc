@@ -91,11 +91,7 @@ class TestPages(unittest.TestCase):
         text = section(read("README.md"), "Use cases")
         for s in ("(examples/supermarket-route", "(examples/bus-transfer"):
             self.assertIn(s, text)
-        poi = [x for x in text.splitlines() if "poi_entry_point" in x]
-        self.assertEqual(len(poi), 1)
-        for s in ("private", "fuel stations", "Overture Maps", "OpenStreetMap"):
-            self.assertIn(s, poi[0])
-        self.assertIsNone(re.search(r"\]\(|http|\d|`[^`]*/", poi[0]), poi[0])
+        self.assertNotIn("poi_entry_point", text)  # private, a visitor cannot open it (#161)
 
     def test_contributing(self):
         text = read("CONTRIBUTING.md")

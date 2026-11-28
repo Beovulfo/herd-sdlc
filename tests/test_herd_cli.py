@@ -1216,21 +1216,17 @@ class TestCli(Base):
             programs = [x for k, v in flags.items() for x in (f"--{k}", v)]
             self.run_cli("note", "--tried", "--attack", a, "--check", OK, *programs, f"{a} attack")
 
-    def test_red_flag_exits_0_when_every_check_fails(self):  # issue #118
+    def test_red_flag_exits_0_only_when_every_check_fails(self):  # issue #118; one task for all cases, for speed
         self.red_task()
         rc, out, _ = self.run_cli("verify", "--red")
         self.assertEqual(rc, 0, out)
         self.assertIn("1 of 1 criteria failing, as expected before the build", out)
-
-    def test_red_flag_exits_1_when_a_check_already_passes(self):
-        self.red_task()
         (self.root / "greet.txt").write_text("hello")
         rc, out, _ = self.run_cli("verify", "--red")
         self.assertEqual(rc, 1)
         self.assertIn("red first not met: C1 already passes", out)
-
-    def test_red_flag_exits_1_when_a_check_ran_zero_tests(self):
-        self.red_task("printf 'Ran 0 tests'; exit 5")
+        task = self.root / ".herd/tasks/t1/task.toml"
+        task.write_text(task.read_text().replace("test -f greet.txt", "printf 'Ran 0 tests'; exit 5"))
         rc, out, _ = self.run_cli("verify", "--red")
         self.assertEqual(rc, 1, out)
         self.assertIn("red first not met: C1 ran zero tests", out)

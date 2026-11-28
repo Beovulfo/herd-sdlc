@@ -588,7 +588,8 @@ class TestOtherReading(unittest.TestCase):
 
 
 class ProbeClassify(Probe):
-    """Only a clear message with a non-zero exit counts as handled: a signal, silence or a traceback does not."""
+    """A signal on the normal scenario fails it, and a signal or an empty exit costs a probe point.
+    The other outcomes of classify are tested one by one in test_bus_probe.py."""
 
     def run_cli(self, code, sc="unknown_stop"):
         root, _ = self.project()
@@ -598,18 +599,6 @@ class ProbeClassify(Probe):
         code = "import os, signal; os.kill(os.getpid(), signal.SIGTERM)"
         self.assertEqual(self.run_cli(code), "signal")
         self.assertEqual(self.run_cli(code, sc="normal"), "FAILS")
-
-    def test_a_non_zero_exit_with_no_output_is_not_handled(self):
-        self.assertEqual(self.run_cli("import sys; sys.exit(1)"), "no message")
-        self.assertEqual(self.run_cli("import sys; print('  ', file=sys.stderr); sys.exit(1)"), "no message")
-
-    def test_a_traceback_is_a_crash_and_a_clear_message_is_handled(self):
-        self.assertEqual(self.run_cli("raise KeyError('x')"), "CRASH")
-        self.assertEqual(self.run_cli("import sys; print('error: no such stop', file=sys.stderr); sys.exit(1)"),
-                         "clean error")
-
-    def test_a_silent_success_is_not_handled(self):
-        self.assertEqual(self.run_cli("import sys; sys.exit(0)"), "silent")
 
     def test_signal_and_empty_exit_cost_their_probe_point_in_the_count(self):
         root, mod = self.project(unknown="import os, signal; os.kill(os.getpid(), signal.SIGTERM)")

@@ -126,7 +126,7 @@ class TestRuleText(unittest.TestCase):
         plan, red = self.skill.split("3. **Break it**", 1)[1].split("\n4. **Red.**", 1)
         self.assertIn("[adversarial.md](adversarial.md)", plan)
         self.assertIn("all six", plan)
-        self.assertIn("`herd verify` before writing code", red.split("\n5. ", 1)[0])
+        self.assertIn("`herd verify --red` before writing code", red.split("\n5. ", 1)[0])
 
 
 if __name__ == "__main__":

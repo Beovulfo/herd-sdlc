@@ -10,12 +10,6 @@ A check, attack command, `--refuses` or `--example` that was only `printf ...` c
 - **Changed:** the test fixtures that used `printf` as a passing attack command now run `expr` and `ls`.
 - **Known limits:** the rule is a short list of command shapes: `sh -c 'printf ok'` or `cat file` runs no project code and is not refused. Not tried in a live session.
 
-The attack lines in `herd verify` and `evidence.md` joined an attack's check and its `--refuses` or `--example` command into one string, `python3 -m unittest t.BadInput --refuses python3 -m textutil`, so a reader could not copy either command on its own (issue #142).
-
-- **Changed:** each part of an attack is a labelled field. `herd verify` prints `attack bad-input failing: check python3 -m unittest t.BadInput; refuses python3 -m textutil: exit 0, needs 1 to 125`, with why a part failed after that part. `evidence.md` and the PR body print ``bad-input passing (check `python3 -m unittest t.BadInput`, refuses `python3 -m textutil`)``, each command in its own backticks. `--example` and `--expect` show as `example` and `expect` fields the same way.
-- **Changed:** a `--covered-by` attack shows `covered by C1`, plain text, since a criterion id is not a command. A collision `--refuses "n/a: <reason>"` shows its reason without backticks.
-- **Known limits:** output format only; no benchmark leg was run. The wiki page Example.md still shows the old format: refreshing it needs a new paid run.
-
 The guard allowed `(cd sub); git push`, `x=$(date); git push --force`, `x="$(echo ")"; git push)"`, `git clean --f`, `git clean --fo` and `chmod -w .herd/active` during a task. Mutation testing found it (issue #178, part of #157).
 
 - **Fixed:** an operator glued to a parenthesis (`);`, `)&&`, `)|`) splits the command, as `;` alone did: `shlex` returns it as one token. `<(` and `>(` (process substitution) start a new command too.
@@ -23,6 +17,12 @@ The guard allowed `(cd sub); git push`, `x=$(date); git push --force`, `x="$(ech
 - **Fixed:** a long flag of 3 or more characters counts as a prefix, so `--f` and `--fo` match `--force`, as git takes them. An ambiguous prefix is denied too; git refuses it anyway.
 - **Fixed:** chmod's mode is the first word after chmod's own options (`-R`, `-f`, `-v`, ...), so a mode such as `-w` or `a-w` no longer hides the path. With `--reference=FILE` every other word is a path.
 - **Known limits:** the guard still reads command text only: `bash -c`, `eval`, scripts and aliases pass (a Non-Goal of the guardrails design). A `$(...)` inside single quotes is checked as if it ran, so it can over-deny. A `case` pattern's unmatched `)` inside `$(...)` ends the body early. Not tried in a live session.
+
+The attack lines in `herd verify` and `evidence.md` joined an attack's check and its `--refuses` or `--example` command into one string, `python3 -m unittest t.BadInput --refuses python3 -m textutil`, so a reader could not copy either command on its own (issue #142).
+
+- **Changed:** each part of an attack is a labelled field. `herd verify` prints `attack bad-input failing: check python3 -m unittest t.BadInput; refuses python3 -m textutil: exit 0, needs 1 to 125`, with why a part failed after that part. `evidence.md` and the PR body print ``bad-input passing (check `python3 -m unittest t.BadInput`, refuses `python3 -m textutil`)``, each command in its own backticks. `--example` and `--expect` show as `example` and `expect` fields the same way.
+- **Changed:** a `--covered-by` attack shows `covered by C1`, plain text, since a criterion id is not a command. A collision `--refuses "n/a: <reason>"` shows its reason without backticks.
+- **Known limits:** output format only; no benchmark leg was run. The wiki page Example.md still shows the old format: refreshing it needs a new paid run.
 
 ## 0.14.13
 

@@ -163,7 +163,8 @@ VARIES = re.compile(r"\b(vary|varies|varied|varying|variation|generated?|random\
 SCALED = re.compile(r"\b(scales?|sizes?|largest?|big|biggest|huge|time limit|timed|timing|seconds|performance|"
                     r"runtime|latency|up to \d+)\b", re.I)
 # "review" is never written since 0.13.0; it stays so the notes of a 0.12.x task are still counted and shown
-NOTE_KINDS = ("found", "fixed", "open", "tried", "decision", "late-red", "review", "human-change", "guard")
+NOTE_KINDS = ("found", "fixed", "open", "tried", "decision", "late-red", "review", "human-change", "guard",
+              "owned-changed")
 # red first: files that do not count as code written before the first verify
 DOC_EXT = (".md", ".rst", ".txt",  # docs, and setup and config files
            ".toml", ".json", ".yaml", ".yml", ".cfg", ".ini", ".lock")
@@ -207,6 +208,11 @@ FIRST_VERIFY_ATTACKS = (
 COVERABLE = ("recount", "refusal", "other-reading")
 # flags with a command that runs the program itself, and the attacks each goes with
 PROGRAM_FLAGS = {"refuses": ("bad-input", "collision", "one-bad-part"), "example": ("other-reading",)}
+# the other-reading note fields the owned freeze compares (a change names its flag); `at` and `elapsed_s` never count
+OWNED_NOTE_FIELDS = (("text", "--text"), ("check", "--check"), ("covered_by", "--covered-by"), ("example", "--example"),
+                     ("cases", "--cases"), ("expect", "--expect"), ("timeout_s", "--timeout"))
+CASE_LINE_CHARS, CASE_TAIL_LINES = 120, 20  # a case's expected and actual line in a fault; its tail, per part
+OWNED_SKIP_SUFFIX = (".md", ".rst", ".txt")  # the reach check (G4) reads no prose
 # at medium and high risk the attacks that need one, unless n/a
 REQUIRED_PROGRAMS = (("collision", "refuses", "input that contradicts itself, which the program must refuse; "
                       "`--refuses \"n/a: <reason>\"` when none can, or the request says which entry wins"),
@@ -601,7 +607,7 @@ def init_task(root, slug, goal, quick_check=None, request=None, seen_in=None):
     edits = _take_preinit(root, slug, changed)  # what this session edited before init is the agent's
     dirty = {f: _file_sha(root, f) for f in changed if f not in edits}  # already there: not the agent's,
     (d / "start.json").write_text(json.dumps({"head": head, "risk": risk, "dirty": dirty,  # while unchanged
-                                              "stashes": _stash_shas(root), "models": models}
+                                              "stashes": _stash_shas(root), "models": models, "owned": 1}
                                              | ({"session": session} if session else {})
                                              | ({"agent_edits": edits} if edits else {}))
                                   + "\n")
@@ -1471,6 +1477,111 @@ def run_program(root, kind, cmd, timeout, expect=None):
     return _program_fault(kind, p, expect), (p.stdout + p.stderr)[-TAIL_CHARS:]
 
 
+def _case_lines(text):
+    """The lines a case compares: each stripped at both ends, trailing empty lines dropped."""
+    rows = [r.strip() for r in text.splitlines()]
+    while rows and rows[-1] == "":
+        rows.pop()
+    return rows
+
+
+def _case_fault(stem, p, expected):
+    """Why one case's run does not match its .out file, or None."""
+    if p.returncode != 0:
+        return f"case {stem}: exit {p.returncode}, needs 0"
+    if not p.stdout.strip():
+        return f"case {stem}: printed nothing on stdout"
+    want, got = _case_lines(expected), _case_lines(p.stdout)
+    if want == got:
+        return None
+    k = 0
+    while k < min(len(want), len(got)) and want[k] == got[k]:
+        k += 1
+    x, y = (want + [""] * len(got))[k], (got + [""] * len(want))[k]
+    return (f"case {stem}: expected {len(want)} lines, got {len(got)}; first difference at line {k + 1}: "
+            f"expected '{x[:CASE_LINE_CHARS]}', got '{y[:CASE_LINE_CHARS]}'")
+
+
+def _case_tail(stem, given, expected, got):
+    """The input and both outputs of a failing case, each cut to CASE_TAIL_LINES lines."""
+    def part(title, text):
+        rows = text.splitlines()
+        more = len(rows) - CASE_TAIL_LINES
+        return [f"{title}:", *rows[:CASE_TAIL_LINES], *([f"... {more} more lines"] if more > 0 else [])]
+    return "\n".join(part(f"case {stem}, input", given) + part("expected output", expected)
+                     + part("printed output", got))
+
+
+def run_cases(root, cmd, cases, timeout):
+    """Run the --example command once per case (each `<name>.in` in the cases folder, by name), with {in} replaced
+    by the case's path from the root, and compare its whole stdout with `<name>.out`. The note's timeout is the total:
+    a later case that starts with under 1 s left times out. Returns (the first failing case's fault or None, its tail)."""
+    folder = Path(root) / cases
+    names = sorted(p.name for p in folder.iterdir() if p.is_file() and p.name.endswith(".in")) if folder.is_dir() else []
+    if not names:
+        return f"no case: {cases} holds no .in file", ""
+    began = time.monotonic()
+    for i, name in enumerate(names):
+        stem, rel = name[:-3], f"{cases}/{name}"
+        try:
+            given = (folder / name).read_text(encoding="utf-8")
+            expected = (folder / f"{stem}.out").read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            return f"case {stem}: {stem}.in or {stem}.out is missing or not UTF-8 text", ""
+        left = timeout if i == 0 else timeout - (time.monotonic() - began)
+        if left < 1:
+            return f"case {stem}: timeout after {timeout}s", ""
+        try:
+            p = subprocess.run(cmd.replace("{in}", shlex.quote(rel)), shell=True, cwd=root, capture_output=True,
+                               text=True, errors="replace", timeout=left)
+        except subprocess.TimeoutExpired:
+            return f"case {stem}: timeout after {timeout}s", ""
+        why = _case_fault(stem, p, expected)
+        if why:
+            return why, _case_tail(stem, given, expected, p.stdout)
+    return None, ""
+
+
+def _owned_dir(root, slug):
+    return _dir(root, slug) / "owned"
+
+
+def owned_files(root, slug):
+    """Every file under the task's owned folder: {path relative to owned/: sha1}. Empty when there is no folder."""
+    base = _owned_dir(root, slug)
+    if not base.is_dir():
+        return {}
+    rels = sorted(p.relative_to(base).as_posix() for p in base.rglob("*") if p.is_file())
+    return {rel: _file_sha(base, rel) for rel in rels}
+
+
+def _cases_rel(root, slug, cases):
+    """The --cases folder as a path from the project root, or ValueError: it must be a folder inside owned/ with
+    at least one .in file, and each .in needs its UTF-8 .out file."""
+    raw = Path(cases.strip()).expanduser()
+    full = Path(os.path.realpath(raw if raw.is_absolute() else Path(root) / raw))
+    owned = Path(os.path.realpath(_owned_dir(root, slug)))
+    try:
+        full.relative_to(owned)
+    except ValueError:
+        raise ValueError(f"--cases {cases.strip()}: the folder must be inside the task's owned folder, "
+                         f"{_owned_dir(root, slug).relative_to(root).as_posix()}") from None
+    if not full.is_dir():
+        raise ValueError(f"--cases {cases.strip()}: no folder there (or a file): it needs at least one .in file")
+    names = sorted(p.name for p in full.iterdir() if p.is_file() and p.name.endswith(".in"))
+    if not names:
+        raise ValueError(f"--cases {cases.strip()}: the folder holds no .in file")
+    for name in names:
+        for f in (name, f"{name[:-3]}.out"):
+            if not (full / f).is_file():
+                raise ValueError(f"--cases: {f} is missing: each .in needs its .out, the whole expected output")
+            try:
+                (full / f).read_bytes().decode("utf-8")
+            except UnicodeDecodeError:
+                raise ValueError(f"--cases: {f} is not UTF-8 text") from None
+    return full.relative_to(Path(os.path.realpath(root))).as_posix()
+
+
 def _na_program(kind, attack, cmd):
     """`--refuses "n/a: <reason>"` on collision: no input can contradict itself, or the request says which wins."""
     return kind == "refuses" and attack == "collision" and cmd.strip().lower().startswith("n/a:")
@@ -1486,13 +1597,14 @@ def _run_programs(root, note, a, ran):
             a[kind] = cmd  # stated, not run; the report shows it
             continue
         expect = note.get("expect") if kind == "example" else None
-        key = (kind, cmd, note.get("timeout_s", DEFAULT_TIMEOUT), expect)
+        cases = note.get("cases") if kind == "example" else None
+        key = (kind, cmd, note.get("timeout_s", DEFAULT_TIMEOUT), expect, cases)
         if key not in ran:
-            ran[key] = run_program(root, kind, cmd, key[2], expect)
+            ran[key] = run_cases(root, cmd, cases, key[2]) if cases else run_program(root, kind, cmd, key[2], expect)
         why, out = ran[key]
         a[kind] = cmd
         if kind == "example":
-            a["expect"], a["example_output"] = expect, out
+            a["expect"], a["example_output"], a["cases"] = expect, out, cases
         a["vacuous"] = a.get("vacuous") or vacuous_program(cmd)
         if why:
             a["status"], a["output_tail"], a["zero_tests"] = "failing", out, False
@@ -1511,6 +1623,18 @@ def _covered(a, cid, results):
     a["vacuous"] = a["status"] == "passing" and vacuous(r["check"])
 
 
+def _owned_fail(a, text):
+    """The other-reading attack fails with an owned-cases fault: the freeze, or the reach check (G4)."""
+    a["status"], a["owned_fault"], a["program_fault"] = "failing", text, text
+
+
+def _mark_owned(attacks, text):
+    """Fail the latest other-reading attack entry with the owned-cases fault `text`, when there is one."""
+    last = [a for a in attacks if a["attack"] == "other-reading"]
+    if text and last:
+        _owned_fail(last[-1], text)
+
+
 def run_attacks(root, notes, results):
     """Each standard-attack note's commands, run like criterion checks, once per verify. results is this verify's
     criterion results by id, for the notes with --covered-by."""
@@ -1519,7 +1643,7 @@ def run_attacks(root, notes, results):
         if n["kind"] != "tried" or not n.get("attack"):
             continue
         a = {"attack": n["attack"], "text": n["text"], "at": n["at"], "check": n.get("check"), "exit_code": None,
-             "covered_by": n.get("covered_by"), "output_tail": "", "zero_tests": False,
+             "covered_by": n.get("covered_by"), "output_tail": "", "zero_tests": False, "cases": n.get("cases"),
              # no command counts only as a stated n/a, never by default (old notes, hand-edited logs)
              "status": "na" if n["text"].strip().lower().startswith("n/a:") else "nocheck"}
         if a["check"]:
@@ -1539,6 +1663,175 @@ def run_attacks(root, notes, results):
             _run_programs(root, n, a, ran)
         attacks.append(a)
     return attacks
+
+
+def _owned_marked(root, slug, task):
+    """The owned freeze applies to a standard route task that `herd init` marked (start.json "owned": 1)."""
+    return task.get("route", "standard") == "standard" and _state(_dir(root, slug) / "start.json", {}).get("owned") == 1
+
+
+def _latest_other_reading(notes):
+    tried = [n for n in notes if n["kind"] == "tried" and n.get("attack") == "other-reading"]
+    return tried[-1] if tried else None
+
+
+def _frozen_note(n):
+    return None if n is None else {k: v for k, v in n.items() if k not in ("at", "elapsed_s")}
+
+
+def _owned_changes(notes):
+    return sum(n["kind"] == "owned-changed" for n in notes)
+
+
+def _write_owned(root, slug, notes):
+    rec = {"files": owned_files(root, slug), "note": _frozen_note(_latest_other_reading(notes)),
+           "changes": _owned_changes(notes)}
+    (_dir(root, slug) / "owned.json").write_text(json.dumps(rec, indent=2) + "\n")
+
+
+def _owned_ok(frozen):
+    return isinstance(frozen, dict) and isinstance(frozen.get("files"), dict) and type(frozen.get("changes")) is int
+
+
+def _owned_diff(frozen, files, note):
+    """The first difference between the freeze and now, as the fault text, or None."""
+    old = frozen["files"]
+    for p in sorted(set(old) | set(files)):
+        if p not in files:
+            return f"owned file removed: {p}"
+        if p not in old:
+            return f"owned file added: {p}"
+        if old[p] != files[p]:
+            return f"owned file changed: {p}"
+    was = frozen.get("note")
+    if not isinstance(was, dict):  # no other-reading note at the freeze: a note logged later is the late-note rule's
+        return None
+    now = _frozen_note(note) or {}
+    for key, flag in OWNED_NOTE_FIELDS:
+        if was.get(key) != now.get(key):
+            return f"the other-reading note is frozen since the first herd verify: changed {flag}"
+    return None
+
+
+def owned_step(root, slug, notes, on, first, full):
+    """The owned folder's verdict for one verify: (fault or None, True when owned.json is lost). A full verify writes
+    owned.json at the first verify (`first`: no red.json or evidence.json yet), and re-freezes once an owned-changed
+    note is not yet used (D2). Otherwise the folder and the latest other-reading note are compared with the freeze."""
+    if not on:
+        return None, False
+    path = _dir(root, slug) / "owned.json"
+    if first and not path.exists():
+        if full:
+            _write_owned(root, slug, notes)
+        return None, False
+    frozen = _state(path, None)
+    if not _owned_ok(frozen):  # missing or unreadable once the task has a verify: lost, never re-frozen
+        return None, True
+    if full and _owned_changes(notes) > frozen["changes"]:
+        _write_owned(root, slug, notes)
+        return None, False
+    return _owned_diff(frozen, owned_files(root, slug), _latest_other_reading(notes)), False
+
+
+def _case_names(root, notes):
+    """The file names of the latest other-reading note's cases: each stem as <stem>.in and <stem>.out."""
+    last = _latest_other_reading(notes)
+    if not last or not last.get("cases"):
+        return set()
+    folder = Path(root) / last["cases"]
+    names = set()
+    if folder.is_dir():
+        for p in folder.iterdir():
+            if p.is_file() and p.name.endswith(".in"):
+                names |= {p.name, f"{p.name[:-3]}.out"}
+    return names
+
+
+def _command_words(cmd):
+    try:
+        return shlex.split(cmd)
+    except ValueError:  # unbalanced quotes: the words as the shell would split on spaces
+        return cmd.split()
+
+
+def _added_lines(root, head, rel, lines):
+    """The 1-based numbers of the lines of rel that were added since head: all of them for a file git does not know."""
+    if not _git(root, "ls-tree", "--name-only", head, "--", rel).strip():
+        return list(range(1, len(lines) + 1))
+    diff = _git(root, "diff", "-U0", head, "--", rel).decode("utf-8", "replace")
+    added = set()
+    for m in re.finditer(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", diff, re.M):
+        added.update(range(int(m.group(1)), int(m.group(1)) + int(m.group(2) or 1)))
+    return sorted(added)
+
+
+def owned_reach(root, slug, notes, start, changed=None):
+    """G4: the fault when a line added since the task start names the owned folder or a case file (in a text file
+    outside .herd/ that is not prose), or the latest --example names a path under owned/ other than {in}; else None.
+    Lines already there at `herd init` do not count."""
+    head = start.get("head")
+    if not head:
+        return None
+    here = f".herd/tasks/{slug}/owned"
+    pattern = re.compile(r"(?<![\w.-])(?:" + "|".join(re.escape(x) for x in [here, *sorted(_case_names(root, notes))])
+                         + r")(?![\w.-])")
+    dirty = start.get("dirty") if isinstance(start.get("dirty"), dict) else {}
+    for rel in sorted((changed_since(root, head) if changed is None else changed) or []):
+        path = Path(root) / rel
+        if rel.lower().endswith(OWNED_SKIP_SUFFIX) or not path.is_file():
+            continue
+        data = path.read_bytes()
+        if b"\0" in data or dirty.get(rel) == hashlib.sha1(data).hexdigest():  # binary, or unchanged since init
+            continue
+        lines = data.decode("utf-8", "replace").splitlines()
+        hits = [n for n, line in enumerate(lines, 1) if pattern.search(line)]
+        new = hits and set(_added_lines(root, head, rel, lines))  # git is asked only about a file with a match
+        for n in hits:
+            if n in new:
+                return f"{rel}:{n} names the owned cases"
+    last = _latest_other_reading(notes)
+    base = os.path.realpath(_owned_dir(root, slug))
+    for tok in _command_words((last or {}).get("example") or ""):
+        real = os.path.realpath(Path(root) / tok) if tok != "{in}" else ""
+        if real and (real == base or real.startswith(base + os.sep)):
+            return f"--example names the owned cases: {tok}"
+    return None
+
+
+def _sha12(path):
+    try:
+        return hashlib.sha1(path.read_bytes()).hexdigest()[:12]
+    except OSError:
+        return None
+
+
+def owned_cases(root, notes):
+    """The designer's cases for the report and the PR: [{name, in, out}] with each file's sha1 (12 hex digits), and
+    the hand case (named hand, else the first by name) with its input and expected output, 20 lines each."""
+    last = _latest_other_reading(notes)
+    if not last or not last.get("cases") or not (Path(root) / last["cases"]).is_dir():
+        return [], None
+    folder = Path(root) / last["cases"]
+    names = sorted(p.name[:-3] for p in folder.iterdir() if p.is_file() and p.name.endswith(".in"))
+    if not names:
+        return [], None
+    cases = [{"name": s, "in": _sha12(folder / f"{s}.in"), "out": _sha12(folder / f"{s}.out")} for s in names]
+    chosen = "hand" if "hand" in names else names[0]
+
+    def head(path):
+        try:
+            return "\n".join(path.read_text(encoding="utf-8").splitlines()[:CASE_TAIL_LINES])
+        except (OSError, UnicodeDecodeError):
+            return "(unreadable)"
+    return cases, {"name": chosen, "in": head(folder / f"{chosen}.in"), "out": head(folder / f"{chosen}.out")}
+
+
+def _owned_now(root, slug, task, notes):
+    """The owned-cases fault for `verify --only other-reading`: the freeze or the reach check, read only."""
+    if not _owned_marked(root, slug, task):
+        return None
+    fault, _lost = owned_step(root, slug, notes, True, first=False, full=False)
+    return fault or owned_reach(root, slug, notes, _state(_dir(root, slug) / "start.json", {}))
 
 
 def verify_only(root, slug, only):
@@ -1567,6 +1860,10 @@ def verify_only(root, slug, only):
     a = {"status": "passing" if code == 0 else "failing", "output_tail": out[-TAIL_CHARS:]}
     if only not in crit:
         _run_programs(root, note, a, {})
+        if only == "other-reading":
+            fault = _owned_now(root, slug, task, load_notes(root, slug))
+            if fault:
+                _owned_fail(a, fault)
     secs = f"{time.monotonic() - began:.0f} s"
     if a["status"] == "passing":
         return True, [f"{only} passing ({secs})" + (" (ran zero tests)" if ran_zero_tests(out) else "")]
@@ -1578,9 +1875,9 @@ def _verify_inputs(root, slug, notes):
     """What a verify read besides the work and task.toml (those have their own hashes in the evidence): the attack
     notes, the human-change notes (they re-freeze criteria) and Herd's state files. `pr`: a check may need the PR."""
     d = _dir(root, slug)
-    read = [n for n in notes if n["kind"] == "human-change" or n.get("attack")]
-    state = [_file_sha(d, f) for f in ("start.json", "red.json", "frozen.json", "pr")]
-    return hashlib.sha1(json.dumps([read, state], sort_keys=True).encode()).hexdigest()
+    read = [n for n in notes if n["kind"] in ("human-change", "owned-changed") or n.get("attack")]
+    state = [_file_sha(d, f) for f in ("start.json", "red.json", "frozen.json", "pr", "owned.json")]
+    return hashlib.sha1(json.dumps([read, state, owned_files(root, slug)], sort_keys=True).encode()).hexdigest()
 
 
 def unchanged_evidence(root, slug):
@@ -1598,7 +1895,7 @@ def unchanged_evidence(root, slug):
     return None
 
 
-def verify(root, slug):  # noqa: C901
+def verify(root, slug, refreeze=True):  # noqa: C901
     task = load_task(root, slug)
     errs = validate_task(task)
     if errs:
@@ -1613,6 +1910,9 @@ def verify(root, slug):  # noqa: C901
         raise ValueError("first verify refused: no ANSWERS.md; no check was run and nothing was written\n  the second "
                          "look comes before red: run `herd design-brief` and answer it in "
                          f"{_dir(root, slug) / 'ANSWERS.md'}")
+    d = _dir(root, slug)
+    owned_on = _owned_marked(root, slug, task)  # owned.json is written by the first verify, read before red.json
+    owned_first = not (d / "red.json").exists() and not (d / "evidence.json").exists()
     results = []
     checks_began = time.monotonic()
     for c in task["criteria"]:
@@ -1629,6 +1929,7 @@ def verify(root, slug):  # noqa: C901
         results.append(r)
     summary = {s: sum(r["status"] == s for r in results) for s in ("passing", "failing", "unchecked")}
     ran_notes = load_notes(root, slug)  # a note logged while the attacks run makes the next verify run again
+    owned_fault, owned_lost = owned_step(root, slug, ran_notes, owned_on, owned_first, full=refreeze or owned_first)
     attacks = run_attacks(root, ran_notes, {r["id"]: r for r in results})
     checks_s = _elapsed(checks_began)
     snap = git_state(root, fresh=True)  # the one git read of this verify, after the checks changed files
@@ -1646,11 +1947,15 @@ def verify(root, slug):  # noqa: C901
                 {c["id"]: {"text": c["text"], "source": c["source"], "check": c["check"]} for c in task["criteria"]}))
     start = _state(d / "start.json", {})  # missing or corrupt: red first and the stored risk are unknown
     changed = changed_since(root, start.get("head"), snap)
+    if owned_on:  # the reach check reads this verify's one list of changed files
+        _mark_owned(attacks, owned_fault or owned_reach(root, slug, ran_notes, start, changed or []))
     red_path, frozen_path = d / "red.json", d / "frozen.json"
     checked = [r for r in results if r["status"] != "unchecked"]
     mine = task_changes(root, start, changed)
     snapshot = {c["id"]: {"text": c["text"], "source": c["source"], "check": c["check"]} for c in task["criteria"]}
     lost = [f.name for f in (d / "start.json", red_path, frozen_path) if f.exists() and _state(f, None) is None]
+    if owned_lost:
+        lost.append("owned.json")  # the owned freeze is gone or unreadable: a human restores it, or cancels
     if (d / "evidence.json").exists() and not frozen_path.exists():
         lost.append("frozen.json")  # deleted after the first verify: never re-freeze the edited criteria
     elif not frozen_path.exists():  # the human criteria are frozen at the first verify, checked or not
@@ -1712,6 +2017,7 @@ def verify(root, slug):  # noqa: C901
     fails = _state(fails_path, {})
     fails = {r["id"]: fails.get(r["id"], 0) + 1 if r["status"] == "failing" and not first else 0 for r in results}
     fails_path.write_text(json.dumps(fails))  # the intended red run is not a failed attempt
+    cases_now, hand_now = owned_cases(root, ran_notes)
     timing, started_path = None, _dir(root, slug) / "started"
     if started_path.exists():  # wall clock from `herd init`, so it includes any waiting on the human
         started = started_path.read_text().strip()
@@ -1729,7 +2035,8 @@ def verify(root, slug):  # noqa: C901
           "warnings": warnings, "escalate": [cid for cid, n in fails.items() if n >= ESCALATE_AFTER],
           "fingerprint": fingerprint(root, snap), "content": task_content(root, slug, snap), "task_sha": _task_sha(root, slug),
           "verified_inputs": _verify_inputs(root, slug, ran_notes),
-          "results": results, "summary": summary, "attacks": attacks, "seconds": checks_s}
+          "results": results, "summary": summary, "attacks": attacks, "seconds": checks_s,
+          "owned": owned_on, "owned_files": owned_files(root, slug), "owned_cases": cases_now, "owned_hand": hand_now}
     (_dir(root, slug) / "evidence.json").write_text(json.dumps(ev, indent=2))
     return ev
 
@@ -1826,8 +2133,8 @@ def _check_closes(root, slug, kind, closes):
     return number
 
 
-def add_note(root, slug, kind, text, attack=None, check=None, timeout=None, extra=None, refuses=None,
-             example=None, covered_by=None, expect=None, expect_changed=None, closes=None):
+def add_note(root, slug, kind, text, attack=None, check=None, timeout=None, extra=None, refuses=None,  # noqa: C901
+             example=None, covered_by=None, expect=None, expect_changed=None, closes=None, cases=None):
     """Append a note to the task's log: one of NOTE_KINDS (found, fixed, open for a known limit, tried for an
     adversarial attempt, decision, late-red, human-change).
 
@@ -1853,6 +2160,16 @@ def add_note(root, slug, kind, text, attack=None, check=None, timeout=None, extr
         raise ValueError("note text is empty")
     if attack == "other-reading" and text.strip().lower() == "n/a:":
         raise ValueError('--attack other-reading "n/a:" needs a reason')
+    if kind == "owned-changed" and not (_dir(root, slug) / "owned.json").exists():
+        raise ValueError("--owned-changed goes after the first herd verify: the owned folder is not frozen until then")
+    if cases is not None:
+        if example is None:
+            raise ValueError("--cases goes with --example: the command runs once per case, {in} is the case's input path")
+        if expect is not None or expect_changed is not None:
+            raise ValueError("--cases and --expect cannot be logged together: each case's .out holds the expected output")
+        if "{in}" not in example:
+            raise ValueError("--example with --cases needs {in}: the case's input path, from the project root")
+        cases = _cases_rel(root, slug, cases)
     expected = _check_expect(root, slug, example, expect, expect_changed)
     closes = None if closes is None else _check_closes(root, slug, kind, closes)
     if attack and check is None and covered_by is None and not text.strip().lower().startswith("n/a:"):
@@ -1862,7 +2179,7 @@ def add_note(root, slug, kind, text, attack=None, check=None, timeout=None, extr
     t = now()
     rec = {"at": t, "kind": kind, "text": text.strip(),
            "elapsed_s": _secs(started.read_text().strip(), t) if started.exists() else None}
-    given = {"attack": attack or None, "check": check, "covered_by": covered_by, **programs}
+    given = {"attack": attack or None, "check": check, "covered_by": covered_by, **programs, "cases": cases}
     rec.update({k: v.strip() for k, v in given.items() if v is not None})
     rec.update(expected)
     if timeout is not None:
@@ -2056,12 +2373,20 @@ def _rule_lines(ev, notes):
     return out
 
 
+def _owned_changed_lines(notes):
+    """Why the designer's cases moved after red: the first thing a human reads in the report and the PR."""
+    changed = [n for n in notes if n["kind"] == "owned-changed"]
+    return ["Changed after red (owned cases):",
+            *[f"- {n['text']} (noted at {_note_when(n)})" for n in changed], ""] if changed else []
+
+
 def report(ev, notes=None):  # noqa: C901
     s = ev["summary"]
     notes = ev.get("notes") or [] if notes is None else notes
     lines = [f"# Evidence: {ev['task']}", "", f"Goal: {ev['goal']}",
              f"Run at {ev['at']} on commit {ev['head'][:12]}" + (" plus uncommitted changes" if ev.get("dirty") else ""),
              f"Result: {s['passing']} passing, {s['failing']} failing, {s['unchecked']} unchecked"]
+    lines[2:2] = _owned_changed_lines(notes)  # first, above the criteria
     if ev.get("route") == "quick":
         lines.append("Route: quick")
     if ev.get("design"):
@@ -2124,9 +2449,25 @@ def report(ev, notes=None):  # noqa: C901
     if run:
         fence = _ticks(run[2], least=3)
         lines += ["", f"Example: {_tick_span(run[0])}; expected {run[1]}; output tail:", fence, run[2], fence]
+    lines += owned_lines(ev)
     if s["unchecked"]:
         lines += ["", "Unchecked criteria have no runnable check and are never counted as met."]
     return "\n".join(lines) + "\n"
+
+
+def owned_lines(ev):
+    """The designer's cases: each name with the sha1 (12 hex digits) of its .in and .out, then the hand case, 20
+    lines of input and of expected output. Herd never runs the designer's answers: these are for the human to read."""
+    out = []
+    if ev.get("owned_cases"):
+        out += ["", f"Owned cases, designer's, frozen at the first verify ({len(ev['owned_cases'])}):"]
+        out += [f"- {c['name']}: in {c['in'] or 'missing'}, out {c['out'] or 'missing'}" for c in ev["owned_cases"]]
+    h = ev.get("owned_hand")
+    if h:
+        for label, text in (("input", h["in"]), ("expected output", h["out"])):
+            fence = _ticks(text, least=3)
+            out += ["", f"Hand case {h['name']}, {label} (first {CASE_TAIL_LINES} lines):", fence, text, fence]
+    return out
 
 
 # ---- pull request ---------------------------------------------------------
@@ -2155,6 +2496,8 @@ def _stale(root, slug, ev):
     """The task or the work changed since the last verify. A commit alone changes neither: the content id decides;
     the HEAD fingerprint is the fallback outside git and for evidence without a content id."""
     if ev["task_sha"] != _task_sha(root, slug):
+        return True
+    if (ev.get("owned_files") or {}) != owned_files(root, slug):  # the content id skips .herd/: owned/ is compared here
         return True
     if ev.get("content"):
         now_id = task_content(root, slug)
@@ -2185,6 +2528,7 @@ def pr_body(root, slug):  # noqa: C901
         return "\n".join(head + ["No evidence yet: `herd verify` has not run. The next `herd pr` replaces this."]
                          + foot) + "\n"
     s, results = ev["summary"], ev["results"]
+    head += _owned_changed_lines(notes)
     if design := design_line(root, slug):
         head += [design, ""]
     stale = _stale(root, slug, ev)
@@ -2241,6 +2585,7 @@ def pr_body(root, slug):  # noqa: C901
         gaps.append(f"- {len(w)} `herd check` warning{'s' if len(w) != 1 else ''}"
                     + (f", first: {w[0]}" if len(w) > 1 else f": {w[0]}"))
     lines += ["", "## What is not proven", ""] + (gaps or ["- Nothing recorded, which is unusual: ask what the checks miss"])
+    lines += owned_lines(ev)
     details = [f"Route: {ev.get('route', 'standard')}"]
     if ev.get("red"):
         details.append(f"First verify: {ev['red']['failed']} of {ev['red']['total']} checks failed before the work")
@@ -2488,7 +2833,9 @@ NEXT_STEPS = ((re.compile(r"^(.+?) is failing: "), "fix {0}, then run `herd veri
               (re.compile(r"^coverage of human criterion (\S+) is empty"),
                "add `coverage` to human criterion {0}, then run `herd verify`"),
               (re.compile(r"^adversarial pass incomplete"), "log each missing standard attack with `herd note --tried "
-                                                            "--attack <name> --check \"<command>\"`, then run `herd verify`"))
+                                                            "--attack <name> --check \"<command>\"`, then run `herd verify`"),
+              (re.compile(r"^owned change not confirmed"), "ask the human to confirm the owned change in their own "
+                                                           "message, then run `herd verify`"))
 
 
 def _escalations(root, slug):
@@ -2591,7 +2938,7 @@ def stop_line(rec):
 # `request.md` (the human's words) and `.herd/active` (removing it switches the gate off). task.toml is the agent's.
 GUARD_STATE = ("evidence.json", "notes.jsonl", "start.json", "red.json", "frozen.json", "green.json", "fails.json",
                "stopped.json", "gate_blocks", "done_blocks", "cancelled", "started", "request.md", "base", "pr",
-               "design.json")
+               "design.json", "owned.json")
 # the design's list, with .env and .env.* in every folder (a monorepo keeps apps/web/.env) and .git itself
 GUARD_PATHS = ("**/.env", "**/.env.*", "**/*.pem", "**/*.key", "**/id_rsa*", ".git", ".git/**")  # herd.toml only adds
 ENV_TEMPLATES = ("**/.env.example", "**/.env.sample", "**/.env.template", "**/.env.dist")  # committed, no secrets
@@ -2848,14 +3195,41 @@ def _written(words):
     return out
 
 
+def _owned_guarded(task_dir):
+    """The owned folder is guarded once owned.json exists, unless an owned-changed note is not yet re-frozen (D1: the
+    note opens the guard until the next full verify). Removing owned.json is guarded too (GUARD_STATE)."""
+    path = Path(task_dir) / "owned.json"
+    if not path.exists():
+        return False
+    frozen = _state(path, None)
+    if not _owned_ok(frozen):
+        return True
+    try:
+        lines = (Path(task_dir) / "notes.jsonl").read_text().splitlines()
+    except OSError:
+        lines = []
+    logged = 0
+    for line in lines:
+        try:
+            logged += json.loads(line).get("kind") == "owned-changed"
+        except (ValueError, AttributeError):
+            continue
+    return logged <= frozen["changes"]
+
+
 def _protected(root, cwd, path, globs):
     """(rule, reason) when path is one of Herd's state files or folders, or matches a protected glob. Symlinks are
     followed and case is ignored, since a case-insensitive disk writes `.ENV` to `.env`."""
     full = Path(os.path.realpath(os.path.join(cwd, os.path.expanduser(path))))
     parts = [p.lower() for p in full.parts]
     if ".herd" in parts:
-        rest = full.parts[len(parts) - parts[::-1].index(".herd"):]
+        at = len(parts) - parts[::-1].index(".herd")
+        rest = full.parts[at:]
         low = [p.lower() for p in rest]
+        if len(low) >= 3 and low[0] == "tasks" and low[2] == "owned" and _owned_guarded(Path(*full.parts[:at + 2])):
+            return "owned cases", (f"Herd guard: `{'/'.join(rest)}` is the task's owned cases, frozen at the first herd "
+                                   "verify: a change needs `herd note --owned-changed \"<reason>\"`. Ask the human "
+                                   "one question and stop.")
         state = (len(low) < 2 and (not low or fnmatch.fnmatchcase("active", low[0]) or low[0] == "tasks")
                  or low[0] == "tasks" and (len(low) == 2 or len(low) == 3 and any(
                      fnmatch.fnmatchcase(n.lower(), low[2]) for n in GUARD_STATE)))
@@ -2988,8 +3362,12 @@ def missing_programs(ev):
         if a is None or a["status"] == "na" or not (flag == "example" or full_rules(ev)):
             continue
         lacks = flag if not a.get(flag) else "expect" if flag == "example" and not a.get("expect") else None
+        owned = flag == "example" and bool(ev.get("owned")) and full_rules(ev)  # D5: cases stand for the text
+        if owned and a.get("example"):
+            lacks = None if a.get("cases") else "cases"
         if lacks:
-            flags = f'--{flag} "<cmd>"' + (' --expect "<text>"' if flag == "example" else "")
+            flags = f'--{flag} "<cmd>"' + (' --cases "<folder>"' if owned else
+                                           ' --expect "<text>"' if flag == "example" else "")
             out.append(f"{name} has no --{lacks}: log it again with `herd note --tried --attack {name} {proof(a)} "
                        f'{flags} "what it shows"` ({what}), then run `herd verify`')
     return out
@@ -2998,7 +3376,7 @@ def missing_programs(ev):
 def attack_problems(root, slug, ev):
     """The standard-route attack rules: each attack passing or n/a, and n/a for other-reading only without inputs."""
     out = []
-    keys = ("at", "text", "check", "covered_by", "expect", *PROGRAM_FLAGS)
+    keys = ("at", "text", "check", "covered_by", "expect", "cases", *PROGRAM_FLAGS)
     ran = {tuple(a.get(k) for k in keys) for a in ev.get("attacks") or []}
     if any(n["kind"] == "tried" and n.get("attack") and tuple(n.get(k) for k in keys) not in ran
            for n in load_notes(root, slug)):
@@ -3061,9 +3439,67 @@ def problems(root, slug):  # noqa: C901
         out += [f"coverage of human criterion {r['id']} is empty: add `coverage = \"<what its check proves and what "
                 "it does not>\"` to it" for r in ev["results"] if r["source"] == "human" and not str(r.get("coverage") or "").strip()]
         out += ev.get("inputs_left") or []  # structure only: missing, misplaced inside a criterion, or incomplete
+    if ev.get("owned") and (ev.get("risk") or {}).get("effective") == "high":  # D4: the human confirms each change
+        out += owned_confirm_problems(root, slug, notes)
     if ev.get("route") != "quick":
         out += attack_problems(root, slug, ev)
         out += design_problems(root, slug)
+    return out
+
+
+# how a user line starts when Claude Code, not the human, wrote its text
+NOT_TYPED = ("<task-notification>", "<system-reminder>", "<local-command-stdout>", "<local-command-stderr>",
+             "<bash-stdout>", "<bash-stderr>")
+
+
+def _human_texts(start):
+    """(time, text) of the human's own messages in the task's session logs: type user and text content only (a tool
+    result is not the human's words). Sidechain, meta and compact-summary lines, lines whose origin is not the human
+    (a task notification) and command output are skipped: they can quote the reason without the human saying it."""
+    logs = [start.get("session"), *(start.get("sessions") if isinstance(start.get("sessions"), list) else [])]
+    out = []
+    for log in logs:
+        if not isinstance(log, str) or not log:
+            continue
+        try:
+            lines = Path(log).read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            try:
+                m = json.loads(line)
+            except ValueError:
+                continue
+            if (not isinstance(m, dict) or m.get("type") != "user" or m.get("isSidechain") or m.get("isMeta")
+                    or m.get("isCompactSummary")):
+                continue
+            origin = m.get("origin")
+            if isinstance(origin, dict) and origin.get("kind") != "human":
+                continue
+            content = m["message"].get("content") if isinstance(m.get("message"), dict) else None
+            if isinstance(content, str):
+                texts = [content]
+            elif isinstance(content, list):
+                texts = [b.get("text") for b in content if isinstance(b, dict) and b.get("type") == "text"]
+            else:
+                texts = []
+            out += [(_when(m.get("timestamp")), t) for t in texts
+                    if isinstance(t, str) and not t.lstrip().startswith(NOT_TYPED)]
+    return out
+
+
+def owned_confirm_problems(root, slug, notes):
+    """D4, at high risk: each owned-changed note needs a message of the human's sent after it that states its reason.
+    The note alone does not count: any caller can log one."""
+    texts = _human_texts(_state(_dir(root, slug) / "start.json", {}))
+    out = []
+    for n in notes:
+        if n["kind"] != "owned-changed":
+            continue
+        after = _when(n.get("at"))
+        if not any(when is not None and after is not None and when > after and n["text"] in t for when, t in texts):
+            out.append("owned change not confirmed by the human: a message of the human's, sent after the note, must "
+                       f'state its reason: "{n["text"]}"')
     return out
 
 
@@ -3232,7 +3668,7 @@ def _slug_arg(root, args, none_ok=False):
 USAGE = {
     "init": 'herd init <slug> "<goal>" [--request "<message>"] [--quick "<check>"] [--worktree]',
     "check": "herd check [slug]",
-    "note": 'herd note --found|--fixed [--closes N (the open note it resolves)]|--open|--decision|--late-red|--human-change|--tried [--attack bad-input|collision|one-bad-part|recount|refusal|other-reading --check "<command>" [--timeout S] | --covered-by <criterion id> (recount, refusal, other-reading) [--refuses "<command>"] [--example "<command>" --expect "<text>" [--expect-changed "<reason>"]]] "text"',
+    "note": 'herd note --found|--fixed [--closes N (the open note it resolves)]|--open|--decision|--late-red|--human-change|--owned-changed|--tried [--attack bad-input|collision|one-bad-part|recount|refusal|other-reading --check "<command>" [--timeout S] | --covered-by <criterion id> (recount, refusal, other-reading) [--refuses "<command>"] [--example "<command>" [--cases DIR (inside owned/, each {in} a case)] | --expect "<text>" [--expect-changed "<reason>"]]] "text"',
     "detect": "herd detect",
     "lint": "herd lint [--suggest]   (without --suggest: the PostToolUse hook, reads hook JSON on stdin)",
     "verify": "herd verify [slug] [--verbose] [--fresh] [--red] [--only <id>]   (an unchanged tree runs no check unless --fresh; "
@@ -3269,9 +3705,11 @@ def _opt(args, flag):
 
 def _note_command(root, args):
     kinds = {"--found": "found", "--fixed": "fixed", "--open": "open", "--tried": "tried",
-             "--decision": "decision", "--late-red": "late-red", "--human-change": "human-change"}
+             "--decision": "decision", "--late-red": "late-red", "--human-change": "human-change",
+             "--owned-changed": "owned-changed"}
     opts = {}
-    for name in ("attack", "check", "timeout", "covered_by", "expect", "expect_changed", "closes", *PROGRAM_FLAGS):
+    for name in ("attack", "check", "timeout", "covered_by", "expect", "expect_changed", "closes", "cases",
+                 *PROGRAM_FLAGS):
         opts[name], args = _opt(args, f"--{name.replace('_', '-')}")
     try:
         opts["timeout"] = None if opts["timeout"] is None else float(opts["timeout"])
@@ -3382,7 +3820,7 @@ def main(argv):  # noqa: C901
                     print(f"unchanged since the verify at {ev['at']}: no check run, evidence kept "
                           "(`herd verify --fresh` runs every check)")
                 else:
-                    ev = verify(root, slug)
+                    ev = verify(root, slug, refreeze=not red)
                 s = ev["summary"]
                 took = "" if kept else f" (checks took {ev['seconds']:.1f} s)"  # a skipped verify ran nothing
                 print(f"{s['passing']} passing, {s['failing']} failing, {s['unchecked']} unchecked{took}")

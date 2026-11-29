@@ -57,3 +57,9 @@ Most issues are worked by Herd agents, so they carry agent labels. You can still
 Herd releases at most once a week, unless a fix is urgent. Changes collect in `CHANGELOG.md` and ship together.
 
 The release notes start with one to three bullets on what changes for a user, then link the changelog entry.
+
+Each release opens a discussion in the Announcements category, so people can comment on it there:
+
+```bash
+gh release create vX.Y.Z --title "Herd X.Y.Z" --notes-file notes.md --discussion-category Announcements
+```

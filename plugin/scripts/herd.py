@@ -1635,9 +1635,9 @@ def _mark_owned(attacks, text):
         _owned_fail(last[-1], text)
 
 
-def run_attacks(root, notes, results, owned=None):
+def run_attacks(root, notes, results):
     """Each standard-attack note's commands, run like criterion checks, once per verify. results is this verify's
-    criterion results by id, for the notes with --covered-by. owned is this verify's owned-cases fault, if any."""
+    criterion results by id, for the notes with --covered-by."""
     attacks, ran = [], {}
     for n in notes:
         if n["kind"] != "tried" or not n.get("attack"):
@@ -1662,7 +1662,6 @@ def run_attacks(root, notes, results, owned=None):
             _covered(a, a["covered_by"], results)
             _run_programs(root, n, a, ran)
         attacks.append(a)
-    _mark_owned(attacks, owned)
     return attacks
 
 
@@ -1766,7 +1765,7 @@ def _added_lines(root, head, rel, lines):
     return sorted(added)
 
 
-def owned_reach(root, slug, notes, start):
+def owned_reach(root, slug, notes, start, changed=None):
     """G4: the fault when a line added since the task start names the owned folder or a case file (in a text file
     outside .herd/ that is not prose), or the latest --example names a path under owned/ other than {in}; else None.
     Lines already there at `herd init` do not count."""
@@ -1777,7 +1776,7 @@ def owned_reach(root, slug, notes, start):
     pattern = re.compile(r"(?<![\w.-])(?:" + "|".join(re.escape(x) for x in [here, *sorted(_case_names(root, notes))])
                          + r")(?![\w.-])")
     dirty = start.get("dirty") if isinstance(start.get("dirty"), dict) else {}
-    for rel in sorted(changed_since(root, head) or []):
+    for rel in sorted((changed_since(root, head) if changed is None else changed) or []):
         path = Path(root) / rel
         if rel.lower().endswith(OWNED_SKIP_SUFFIX) or not path.is_file():
             continue
@@ -1785,8 +1784,10 @@ def owned_reach(root, slug, notes, start):
         if b"\0" in data or dirty.get(rel) == hashlib.sha1(data).hexdigest():  # binary, or unchanged since init
             continue
         lines = data.decode("utf-8", "replace").splitlines()
-        for n in _added_lines(root, head, rel, lines):
-            if n <= len(lines) and pattern.search(lines[n - 1]):
+        hits = [n for n, line in enumerate(lines, 1) if pattern.search(line)]
+        new = hits and set(_added_lines(root, head, rel, lines))  # git is asked only about a file with a match
+        for n in hits:
+            if n in new:
                 return f"{rel}:{n} names the owned cases"
     last = _latest_other_reading(notes)
     base = os.path.realpath(_owned_dir(root, slug))
@@ -1929,8 +1930,7 @@ def verify(root, slug, refreeze=True):  # noqa: C901
     summary = {s: sum(r["status"] == s for r in results) for s in ("passing", "failing", "unchecked")}
     ran_notes = load_notes(root, slug)  # a note logged while the attacks run makes the next verify run again
     owned_fault, owned_lost = owned_step(root, slug, ran_notes, owned_on, owned_first, full=refreeze or owned_first)
-    reach = owned_reach(root, slug, ran_notes, _state(d / "start.json", {})) if owned_on else None
-    attacks = run_attacks(root, ran_notes, {r["id"]: r for r in results}, owned=owned_fault or reach)
+    attacks = run_attacks(root, ran_notes, {r["id"]: r for r in results})
     checks_s = _elapsed(checks_began)
     snap = git_state(root, fresh=True)  # the one git read of this verify, after the checks changed files
     head = (snap or {}).get("oid") or "none"
@@ -1947,6 +1947,8 @@ def verify(root, slug, refreeze=True):  # noqa: C901
                 {c["id"]: {"text": c["text"], "source": c["source"], "check": c["check"]} for c in task["criteria"]}))
     start = _state(d / "start.json", {})  # missing or corrupt: red first and the stored risk are unknown
     changed = changed_since(root, start.get("head"), snap)
+    if owned_on:  # the reach check reads this verify's one list of changed files
+        _mark_owned(attacks, owned_fault or owned_reach(root, slug, ran_notes, start, changed or []))
     red_path, frozen_path = d / "red.json", d / "frozen.json"
     checked = [r for r in results if r["status"] != "unchecked"]
     mine = task_changes(root, start, changed)

@@ -52,7 +52,7 @@ flowchart LR
 ```
 
 A check is a shell command: exit 0 means pass. Your criteria are quoted verbatim and never weakened.
-The designer also writes its hand-solved cases (`owned/cases`, `--cases`) before any code: `herd verify` runs the program on each and compares the whole output. The folder is frozen at the first verify; `herd note --owned-changed` re-freezes it and the report shows why first.
+Hand-solved cases (`--cases`, changed with `--owned-changed`) check whole output.
 Every step in detail: [docs/how-it-works.md](docs/how-it-works.md).
 
 ## Settings

@@ -9,6 +9,7 @@ import hashlib
 import json
 import random
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -435,6 +436,13 @@ class TestReach(Case):
         a = self.entry()
         self.assertEqual(a["status"], "failing", a)
         return a["program_fault"]
+
+    def test_owned_reach_after_a_commit(self):
+        self.prog(f"# {OWNED}\n" + GOOD)
+        self.logged()
+        subprocess.run(["git", "add", "prog.py"], cwd=self.root, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "prog"], cwd=self.root, check=True)
+        self.assertIn("prog.py:1 names the owned cases", self.entry()["program_fault"])
 
     def test_owned_reach_code_that_names_the_folder(self):
         self.prog(f"# {OWNED}\n" + GOOD)

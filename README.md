@@ -68,6 +68,23 @@ Optional, in `herd.toml` at project root. All of them: [Settings](https://github
 
 ## Benchmark
 
+On the supermarket route benchmark, Haiku + Herd 0.15.0 solved 48 of 48 stores in 6 of 6 runs at $0.48 per run, next to $1.17 for Sonnet + Herd 0.14.14.
+
+| Measure, latest | Haiku + Herd 0.15.0 (6 runs) | Haiku + Herd 0.14.14 (6) | Haiku + Herd 0.14.13 (6) | Sonnet + Herd 0.14.14 (3) |
+| --- | --- | --- | --- | --- |
+| Valid stores, of 48 | 48.0 ± 0.0 | 46.7 ± 2.1 | 32.0 ± 24.8 | 48.0 ± 0.0 |
+| Runs with every store valid | 6 of 6 | 4 of 6 | 4 of 6 | 3 of 3 |
+| Bad inputs handled, of 6 | 6.0 ± 0.0 | 6.0 ± 0.0 | 5.8 ± 0.4 | 6.0 ± 0.0 |
+| Cost per run | $0.48 ± 0.10 | $0.59 ± 0.10 | $0.42 ± 0.13 | $1.17 ± 0.24 |
+| Active minutes per run | 9.3 ± 0.9 | 11.0 ± 3.1 | 8.1 ± 1.3 | 26.3 ± 8.3 |
+
+Mean ± sd. One task and few runs (6 per leg, 3 for Sonnet) limit these numbers.
+The Sonnet leg ran on 0.14.14, not 0.15.0. Sonnet designs in every leg; Haiku builds in the Haiku legs.
+
+Per-run data: [Benchmark wiki](https://github.com/Beovulfo/herd-sdlc/wiki/Benchmark). Method: [BENCHMARK.md](examples/supermarket-route/BENCHMARK.md).
+
+### Earlier: with and without Herd
+
 Haiku + Herd handled 6 of 6 bad inputs, Haiku alone 4.3.
 
 A supermarket route optimizer, 6 runs per arm, mean ± sd. Method and limits: [BENCHMARK.md](examples/supermarket-route/BENCHMARK.md).

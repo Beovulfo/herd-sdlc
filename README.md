@@ -9,7 +9,7 @@
 
 <p align="center"><strong>Shift left, with autopilot.</strong></p>
 
-<p align="center">You write the goal and your success criteria. Herd runs the rest on autopilot and returns code plus evidence, as a pull request if you ask.<br>Herd (Sonnet designs, Haiku builds): fully correct in 6/6 runs at $0.48 per run. Bare Sonnet, same prompt, no plugin: 2/6 at $0.52. Bare Opus: 0/3 at $2.51. <a href="#benchmark">Benchmark</a></p>
+<p align="center">You write the goal and your success criteria. Herd runs the rest on autopilot and returns code plus evidence as a pull request.<br>Herd (Sonnet designs, Haiku builds): fully correct in 6/6 runs at $0.48 per run. Bare Sonnet, same prompt, no plugin: 2/6 at $0.52. Bare Opus: 0/3 at $2.51. <a href="#benchmark">Benchmark</a></p>
 
 <p align="center">
   <a href="https://github.com/Beovulfo/herd-sdlc/actions/workflows/ci.yml"><img alt="tests" src="https://github.com/Beovulfo/herd-sdlc/actions/workflows/ci.yml/badge.svg"></a>
@@ -36,10 +36,9 @@ You review evidence, not process. A small Python CLI, standard library only.
 
 Needs Claude Code, Python 3.11+ (`python3`), a git repository; for the pull request (`herd pr`), a GitHub remote and `gh`.
 
-Then, in your project: `/herd:run Add a --json flag to the export command. Output must be valid JSON with every row.`
-Trivial change? Say "quick fix". More: [Quickstart](https://github.com/Beovulfo/herd-sdlc/wiki/Quickstart).
+Then, in your project: `/herd:run Add a --json flag to the export command. Output must be valid JSON with every row.` Trivial change? Say "quick fix". More: [Quickstart](https://github.com/Beovulfo/herd-sdlc/wiki/Quickstart).
 
-Add "and open a PR" to the request and Herd opens a pull request whose description is the evidence (needs `gh` and a GitHub remote); `[pr] open = true` in `herd.toml` makes it the default.
+Herd opens a pull request whose description is the evidence by default (needs `gh` and a GitHub remote); `[pr] open = false` in `herd.toml` turns it off.
 
 ## How it works
 

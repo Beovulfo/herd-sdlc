@@ -2434,7 +2434,7 @@ class TestBudgets(Base):
     # (3) short skills, rare parts in reference files read only when needed
     def test_skill_word_budgets(self):
         # quality first: 0.3.1 raised run from 800 when the break-it attacks moved back into it
-        budget = {"run": 1060, "criteria": 635, "evidence": 450}  # 0.4.0: rules the CLI enforces left the skill;
+        budget = {"run": 1080, "criteria": 635, "evidence": 450}  # 0.4.0: rules the CLI enforces left the skill;
         # 0.5.0: +10 for resuming from the stop record; 0.6.0: +15 for the guard rule; 0.9.0: criteria +30 for `inputs`;
         # 0.10.0: criteria +20 for the top-level [[inputs]] example (a Haiku run put `inputs` inside [[criteria]])
         # 0.12.9: criteria +45 for `readings` (a sentence and an example line)
@@ -2444,6 +2444,7 @@ class TestBudgets(Base):
         # 0.14.0: run +180 for who designs and who builds, and the second look (issue #102)
         # 0.14.12: run +25 for `herd reopen` (issue #145)
         # 0.14.14: criteria +25 for `herd verify --red` and the vacuity rule (issues #118, #173)
+        # 0.16.2: run +20 for waiting on a subagent that runs in the background (issue #213)
         for name, limit in budget.items():
             self.assertLessEqual(words((SKILLS / name / "SKILL.md").read_text()), limit, name)
 

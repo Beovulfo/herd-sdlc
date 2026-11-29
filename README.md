@@ -9,6 +9,8 @@
 
 <p align="center"><strong>Shift left, with autopilot.</strong></p>
 
+<p align="center">You write the goal and your success criteria. Herd runs the rest on autopilot and returns code plus evidence, as a pull request if you ask.<br>Haiku + Herd 0.15.0 was fully correct in 6 of 6 runs of one task at $0.48 per run; Sonnet + Herd 0.14.14 cost $1.17 per run (3 runs). <a href="#benchmark">Benchmark</a></p>
+
 <p align="center">
   <a href="https://github.com/Beovulfo/herd-sdlc/actions/workflows/ci.yml"><img alt="tests" src="https://github.com/Beovulfo/herd-sdlc/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="license: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-blue.svg"></a>
@@ -35,6 +37,8 @@ You review evidence, not process. A small Python CLI, standard library only.
 You need Claude Code, Python 3.11 or newer as `python3`, and a git repository; `herd pr` also needs `gh`.
 Then, in your project: `/herd:run Add a --json flag to the export command. Output must be valid JSON with every row.`
 Trivial change? Say "quick fix". More: [Quickstart](https://github.com/Beovulfo/herd-sdlc/wiki/Quickstart).
+
+Add "and open a PR" to the request and Herd opens a pull request whose description is the evidence (needs `gh` and a GitHub remote); `[pr] open = true` in `herd.toml` makes it the default.
 
 ## How it works
 

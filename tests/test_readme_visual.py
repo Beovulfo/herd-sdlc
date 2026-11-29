@@ -7,7 +7,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BEFORE_WORDS = 1382  # `wc -w README.md` on main before the rewrite
 # was BEFORE_WORDS // 2 (691), which README had reached; raised for the latest benchmark table and its limits (#197)
-LIMIT = 925
+# raised for the first-screen lines and the Quickstart pull request line (#201)
+LIMIT = 1015
 MOVED = "docs/how-it-works.md"
 # facts the old README carried that now live in docs/how-it-works.md
 MOVED_FACTS = ["--covered-by", "--expect", "--fresh", "herd done` refuses a design", "No second model reviews",
@@ -50,6 +51,48 @@ def prose_blocks(text):
 
 def links(text):
     return re.findall(r"(?<!!)\]\(([^)\s]+)\)", text)
+
+
+class TestFirstScreen(unittest.TestCase):  # issue #201
+    def setUp(self):
+        head = read("README.md").split("shields.io")[0].split("Shift left, with autopilot.")[1]
+        found = [x for x in head.splitlines() if "<br>" in x]
+        self.assertEqual(len(found), 1, head)
+        self.lines = found[0].split("<br>")
+        self.assertEqual(len(self.lines), 2)
+
+    def test_two_short_lines_say_what_you_write_and_get_back(self):
+        for line in self.lines:
+            self.assertLessEqual(len(re.sub(r"<[^>]+>", " ", line).split()), 30, line)
+        for s in ("goal", "success criteria", "autopilot", "evidence", "pull request if you ask"):
+            self.assertIn(s, self.lines[0])
+
+    def test_headline_matches_benchmark_source(self):
+        source = read("examples/supermarket-route/BENCHMARK.md").split("| Result |")[1].split("\n\n")[0]
+        head, rows = source.splitlines()[0], {}
+        for line in source.splitlines()[2:]:
+            name, *values = [c.strip(" *") for c in line.strip("|").split("|")]
+            rows[name] = values
+        names = [c.strip(" *") for c in head.strip(" |").split("|")]
+        haiku, sonnet = names.index("Haiku + Herd 0.15.0 (6 runs)"), names.index("Sonnet + Herd 0.14.14 (3)")
+        # "fully correct" needs every store valid and every bad input handled, in every run
+        self.assertEqual(rows["Runs with every store valid"][haiku], "6 of 6")
+        self.assertEqual(rows["Bad inputs handled, of 6"][haiku], "6.0 \u00b1 0.0")
+        cost = [rows["Cost per run"][i].split()[0] for i in (haiku, sonnet)]
+        line = self.lines[1]
+        for s in ("Haiku + Herd 0.15.0", "fully correct in 6 of 6", cost[0] + " per run", "Sonnet + Herd 0.14.14",
+                  cost[1], "3 runs", "one task", 'href="#benchmark"'):
+            self.assertIn(s, line)
+        self.assertEqual(re.findall(r"\$\d+\.\d+", line), cost)
+        self.assertEqual(len(re.findall(r"(?m)^## Benchmark$", read("README.md"))), 1)
+
+    def test_quickstart_says_how_to_get_a_pull_request(self):
+        quick = read("README.md").split("## Quickstart")[1].split("\n## ")[0]
+        found = [x for x in quick.splitlines() if "and open a PR" in x]
+        self.assertEqual(len(found), 1)
+        for s in ("pull request", "description is the evidence", "`gh`", "GitHub remote", "`[pr] open = true`",
+                  "`herd.toml`", "default"):
+            self.assertIn(s, found[0])
 
 
 class TestSize(unittest.TestCase):  # C1

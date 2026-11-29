@@ -3027,7 +3027,7 @@ WRAPPERS = {"env": ("-u", "-C", "-S", "--unset", "--chdir", "--split-string"),
             "command": (), "time": (), "nohup": (), "exec": ("-a",), "nice": ("-n",),
             "timeout": ("-s", "-k", "--signal", "--kill-after"),  # then a duration
             "xargs": ("-n", "-I", "-P", "-L", "-d", "-s", "-E", "-a")}
-HERD_AGENTS = ("herd:herd-designer", "herd:herd-builder")  # denied unless run in the foreground
+HERD_AGENTS = ("herd:herd-designer", "herd:herd-builder")  # the guard's Agent rule; a spawn may omit run_in_background (#213)
 HOOK_COMMANDS = ("gate", "preinit", "guard", "design-hook")  # Claude Code runs these; the agent never needs to
 KEYWORDS = ("if", "then", "do", "else", "elif", "while", "until", "!", "{", "}")
 SEPARATORS = {"&&", "||", ";", ";;", "|", "|&", "&", "(", ")"}
@@ -3322,9 +3322,10 @@ def _protected(root, cwd, path, globs):
 
 def guard(root, hook):  # noqa: C901
     """PreToolUse hook on Bash, the edit tools and Agent. None allows; a dict is the deny output. Bash and edits are
-    checked only while a task is active. A Herd subagent not run in the foreground is denied with or without one: the
-    designer is spawned before `herd init`. Each denial during a task is a `guard` note. It reads command text, so
-    bash -c, scripts and aliases pass (a Non-Goal)."""
+    checked only while a task is active. A Herd subagent spawn is allowed with `run_in_background: false`. An omitted
+    value is allowed too, except in headless (`sdk-cli`) sessions, which offer the parameter; interactive sessions omit
+    it and run the spawn in the background (issue #213). `true` is denied. Each denial during a task is a `guard` note.
+    It reads command text, so bash -c, scripts and aliases pass (a Non-Goal)."""
     if not isinstance(hook, dict):
         return None
     slug = active_slug(root) if root else None
@@ -3332,13 +3333,16 @@ def guard(root, hook):  # noqa: C901
         slug = None
     tool, inp = hook.get("tool_name"), hook.get("tool_input")
     inp = inp if isinstance(inp, dict) else {}
-    if tool == "Agent":  # in the background, the main session stops while it waits and uses up the Stop gate
+    if tool == "Agent":  # in the background, the main session stops while it waits; the Stop gate waits for it (#213)
         kind = inp.get("subagent_type")
-        if kind in HERD_AGENTS and inp.get("run_in_background") is False:
+        if kind not in HERD_AGENTS:
+            return None
+        if "run_in_background" not in inp:
+            if os.environ.get("CLAUDE_CODE_ENTRYPOINT") != "sdk-cli":
+                return None
+        elif inp["run_in_background"] is False:
             if slug:
                 _recover(root, slug, kind)
-            return None
-        if kind not in HERD_AGENTS:
             return None
         got = (f"received `run_in_background: {json.dumps(inp['run_in_background'])}`" if "run_in_background" in inp
                else "received no `run_in_background`")  # shows what a subagent's call really sent (issue #181)
@@ -3692,9 +3696,21 @@ def _gate_no_task(root, hook):
             "and stop."}
 
 
+def _herd_running(hook):
+    """Issue #213: a Herd subagent still runs in the background (`background_tasks` of the Stop input). The session
+    is waiting for it, so the stop is allowed. Anything malformed does not count."""
+    tasks = hook.get("background_tasks")
+    return isinstance(tasks, list) and any(
+        isinstance(t, dict) and t.get("type") == "subagent" and t.get("status") == "running"
+        and t.get("agent_type") in HERD_AGENTS for t in tasks)
+
+
 def gate(root, hook):
     """Stop hook. None allows the stop; a dict blocks it with a reason for the agent. Only the task's sessions are
-    blocked (see _other_session): another one stops freely and leaves the block counters alone."""
+    blocked (see _other_session): another one stops freely and leaves the block counters alone. While a Herd subagent
+    runs in the background, the stop is allowed and nothing is written (issue #213)."""
+    if _herd_running(hook):
+        return None
     slug = active_slug(root)
     if not slug:
         return _gate_no_task(root, hook)

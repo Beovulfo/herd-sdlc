@@ -120,6 +120,12 @@ def stub_first_verify_refusal(case):
         case.addCleanup(patch.stop)
 
 
+def unmark_owned(root, slug):
+    """Drop the owned marker (0.15.0, init writes it) from start.json: for tests that log only --expect at medium risk."""
+    start = Path(root) / ".herd/tasks" / slug / "start.json"
+    start.write_text(json.dumps({k: v for k, v in json.loads(start.read_text()).items() if k != "owned"}))
+
+
 class Base(unittest.TestCase):
     refuses_first = False
 
@@ -144,14 +150,19 @@ class Base(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    owned = True  # 0.15.0: init marks the task owned; a class that logs only --expect sets False
+
     def task(self, text=TASK, attacks=False):
         herd.init_task(self.root, "t1", "Add a greeting")
         (self.root / ".herd/tasks/t1/task.toml").write_text(text)
+        if not self.owned:
+            unmark_owned(self.root, "t1")
         if attacks:
             self.attacks()
 
     def attacks(self, slug="t1", root=None):
         """Record the standard attacks, which `herd done` needs on the standard route."""
+        unmark_owned(root or self.root, slug)  # 0.15.0: these tests log the --expect form, the low-risk rule
         for a in herd.ATTACKS:
             herd.add_note(root or self.root, slug, "tried", f"{a} attack", attack=a, check=OK, **PROGRAMS.get(a, {}))
 
@@ -1193,6 +1204,8 @@ class TestReopen(Base):
 
 
 class TestCli(Base):
+    owned = False  # 0.15.0: --expect at medium or high risk (G5 needs cases): the marker is removed
+
     def run_cli(self, *args):
         p = subprocess.run(["python3", str(Path(herd.__file__)), *args], cwd=self.root,
                            capture_output=True, text=True)
@@ -1203,6 +1216,7 @@ class TestCli(Base):
         self.assertEqual(rc, 0)
         no_design(self.root)
         (self.root / ".herd/tasks/t1/task.toml").write_text(TASK)
+        unmark_owned(self.root, "t1")  # 0.15.0: the --expect form at the task's risk
         self.assertEqual(self.run_cli("check")[0], 0)
         for a in herd.ATTACKS:
             flags = dict(PROGRAMS.get(a, {}))
@@ -1436,6 +1450,8 @@ class TestZeroTests(Base):
 
 class TestAttacks(Base):
     """On the standard route `herd done` needs a recorded attempt for each standard attack."""
+
+    owned = False  # 0.15.0: --expect at medium or high risk (G5 needs cases): the marker is removed
 
     def run_cli(self, *args):
         return run_herd(self.root, *args)
@@ -1688,6 +1704,8 @@ class TestTaskBranch(Base):
 
 class TestAttackChecks(Base):
     """Each standard attack names a command; herd verify runs it; the gate counts only passing ones."""
+
+    owned = False  # 0.15.0: --expect at medium or high risk (G5 needs cases): the marker is removed
 
     def cli(self, *args):
         return run_herd(self.root, *args)
@@ -2662,6 +2680,8 @@ class TestCoveredBy(Base):
 
     COVERABLE = ("recount", "refusal", "other-reading")
 
+    owned = False  # 0.15.0: --expect at medium or high risk (G5 needs cases): the marker is removed
+
     def cli(self, *args):
         return run_herd(self.root, *args)
 
@@ -2739,6 +2759,7 @@ class TestCoveredBy(Base):
         herd.cancel_task(self.root, "t1")
         herd.init_task(self.root, "t2", "Change auth/session.py")  # high risk by path
         (self.root / ".herd/tasks/t2/task.toml").write_text(toml)
+        unmark_owned(self.root, "t2")  # 0.15.0: this test logs the --expect form at high risk
         herd.add_note(self.root, "t2", "tried", "no example", attack="other-reading", covered_by="C1")
         ev = herd.verify(self.root, "t2")
         self.assertTrue(herd.full_rules(ev))

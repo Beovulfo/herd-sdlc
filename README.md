@@ -52,6 +52,7 @@ flowchart LR
 ```
 
 A check is a shell command: exit 0 means pass. Your criteria are quoted verbatim and never weakened.
+The designer also writes its hand-solved cases (`owned/cases`, `--cases`) before any code: `herd verify` runs the program on each and compares the whole output. The folder is frozen at the first verify; `herd note --owned-changed` re-freezes it and the report shows why first.
 Every step in detail: [docs/how-it-works.md](docs/how-it-works.md).
 
 ## Settings
@@ -101,7 +102,7 @@ New here? Try a [good first issue](https://github.com/Beovulfo/herd-sdlc/labels/
 
 ## Status
 
-Version 0.14.14 ([changelog](CHANGELOG.md)). The local autopilot works; CI tests Python 3.11, 3.12 and 3.13.
+Version 0.15.0 ([changelog](CHANGELOG.md)). The local autopilot works; CI tests Python 3.11, 3.12 and 3.13.
 Not yet done: many live runs across project types, and issue-to-pull-request automation on GitHub.
 Checks run as shell commands with your permissions: read a task file as you read code.
 

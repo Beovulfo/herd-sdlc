@@ -18,6 +18,8 @@ PLACE = {"refuses": ("bad-input", "one-bad-part"), "example": ("other-reading",)
 
 
 class Attacks(Base):
+    owned = False  # 0.15.0: --expect at medium or high risk (G5 needs cases): the marker is removed
+
     def built(self):
         self.start()
         self.red_then_build()

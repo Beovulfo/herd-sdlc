@@ -21,7 +21,7 @@
 
 <p align="center">
   <img src="assets/demo.gif" alt="A real /herd:run session in Claude Code">
-  <br><sub>A real session with Herd 0.14.1, sped up: Claude Sonnet 5.5 designs, a Claude Haiku 5.5 subagent builds. The one red output is red first: the checks must fail before any code exists.</sub></p>
+  <br><sub>A real session with Herd 0.16.1, sped up: Claude Sonnet 5.5 designs, a Claude Haiku 5.5 subagent builds. No pull request: the demo repository has no GitHub remote. Recorded with <code>CLAUDE_CODE_FORK_SUBAGENT=0</code>; without it, a terminal session cannot start the builder (known issue).</sub></p>
 
 Herd is a [Claude Code](https://claude.com/claude-code) plugin. You give a goal; the agent plans, builds, tries to break its work and verifies.
 It stops only when **runnable checks prove the criteria pass**, and returns code plus **evidence**: output, commit SHA, timestamps.

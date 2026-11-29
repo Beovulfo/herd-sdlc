@@ -1956,10 +1956,11 @@ class TestPr(Base):
         log = self.gh / "log"
         return log.read_text().splitlines() if log.exists() else []
 
-    def test_refuses_without_opt_in(self):
+    def test_refuses_when_switched_off(self):  # 0.16.0: on by default, `[pr] open = false` turns it off
+        (self.root / "herd.toml").write_text("[pr]\nopen = false\n")
         p = self.herd("pr", "t1")
         self.assertEqual(p.returncode, 1)
-        self.assertIn("opt-in", p.stderr)
+        self.assertIn("open = false", p.stderr)
         self.assertEqual(self.calls(), [])
 
     def test_refuses_off_a_herd_branch(self):

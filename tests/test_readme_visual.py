@@ -13,7 +13,7 @@ MOVED = "docs/how-it-works.md"
 MOVED_FACTS = ["--covered-by", "--expect", "--fresh", "herd done` refuses a design", "No second model reviews",
                "matches any model id that contains it", "The values are read at `herd init`",
                "[worktree] required = true", "[pr] open = true", "Untrusted input is refused",
-               "`herd pr` (opt-in)", "never merges", "The 0.3.1 round", "[models]", "design = \"sonnet\"",
+               "`herd pr` is on by default", "never merges", "The 0.3.1 round", "[models]", "design = \"sonnet\"",
                "build = \"haiku\""]
 # links the old README offered: each must still be there, or be in how-it-works
 KEPT_LINKS = ["wiki/Quickstart", "wiki/Settings", "wiki/How-Herd-works", "wiki/Example", "wiki/Attacks",

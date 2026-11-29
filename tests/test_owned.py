@@ -539,9 +539,8 @@ class TestOwnedDocs(unittest.TestCase):
         for name in ("README.md", "docs/how-it-works.md"):
             for want in ("--cases", "--owned-changed"):
                 self.assertIn(want, self.read(name), name)
-        self.assertEqual(json.loads(self.read("plugin/.claude-plugin/plugin.json"))["version"], "0.15.0")
-        entry = self.read("CHANGELOG.md").split("\n## ")[1]
-        for want in ("0.15.0", "#190", "--cases"):
+        entry = self.read("CHANGELOG.md").split("\n## 0.15.0\n")[1].split("\n## ")[0]  # its own release, not the newest
+        for want in ("#190", "--cases"):
             self.assertIn(want, entry)
 
     def test_owned_docs_usage_names_the_flags(self):

@@ -1006,7 +1006,7 @@ def reading_quote_warnings(task, request):
             if isinstance(x, dict) and not any(_quotes(r, request) for r in _readings(x)[:1])]
 
 
-NARROWING_HEADING = "## Assumptions not in your request"
+NARROWING_HEADING = "## Limits the design adds"
 
 
 def _nonempty(v):
@@ -1050,17 +1050,23 @@ def narrowing_problems(task, request):
 
 
 def assumptions(task, request):
-    """One line per narrowing with no verified quote (a missing key is none): what the human has not seen in the request."""
+    """One line per narrowing (a missing key is none), every one, so the human judges each limit: the limit, then its
+    quote if it has one, marked `quote` when the request contains it and `quote not in your request` when not.
+    A quote check proves the text is in the request, not that it allows the limit."""
     ns = task.get("narrowings")
     if ns is None:
         return []
     out = []
     for x in ns if isinstance(ns, list) else [ns]:
-        if isinstance(x, dict):
-            if _nonempty(x.get("quote")) and request is not None and x["quote"] in request:
-                continue
-            x = x.get("limit", "")
-        out.append(" ".join(str(x).split()))
+        if not isinstance(x, dict):
+            out.append(" ".join(str(x).split()))
+            continue
+        line = " ".join(str(x.get("limit", "")).split())
+        q = x.get("quote")
+        if _nonempty(q):
+            found = request is not None and q in request
+            line += f' ({"quote" if found else "quote not in your request"}: "{" ".join(q.split())}")'
+        out.append(line)
     return out
 
 

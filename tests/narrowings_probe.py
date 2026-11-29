@@ -12,7 +12,7 @@ from pathlib import Path
 HERD = Path(__file__).resolve().parent.parent / "plugin" / "scripts" / "herd.py"
 REQUEST = "Read the list of products (id:short name).\nPrint one line per product."
 CRITERIA = '[[criteria]]\nid = "C1"\ntext = "t"\nsource = "agent-proposed"\ncheck = "python3 -c 1"\n'
-HEADING = "Assumptions not in your request"
+HEADING = "Limits the design adds"
 
 
 def project(root, fragment, request=REQUEST):

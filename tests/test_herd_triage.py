@@ -2,6 +2,7 @@ import json
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 from scripts import herd_triage as ht
 
@@ -72,6 +73,19 @@ class TestFloor(unittest.TestCase):
     def test_label_raises(self):
         self.assertEqual(ht.floor([], {"risk:high": "other"}, RULES), ("high", [], "label"))
         self.assertEqual(ht.floor(["docs/a.md"], {"risk:medium": "other"}, RULES)[0], "medium")
+
+    def test_label_above_rule_wins(self):  # mutation run, issue #157: the label path when a rule also matched
+        self.assertEqual(ht.floor(["api/x.py"], {"risk:high": "other"}, RULES), ("high", ["api/**"], "label"))
+        self.assertEqual(ht.floor([], {"risk:medium": "a", "risk:high": "b"}, RULES), ("high", [], "label"))
+        self.assertEqual(ht.floor([], {"risk:medium": "a"}, RULES), ("medium", [], "label"))
+
+    def test_label_equal_to_rule_keeps_rule_source(self):
+        self.assertEqual(ht.floor(["auth/x.py"], {"risk:high": "a"}, RULES), ("high", ["auth/**"], "issue_text"))
+        self.assertEqual(ht.floor(["api/x.py"], {"risk:medium": "a"}, RULES), ("medium", ["api/**"], "issue_text"))
+
+    def test_extract_paths_edges(self):
+        self.assertEqual(ht.extract_paths("/abs/a.py b/c.py b/c.py d/e.py..", ["py"]), ["b/c.py", "d/e.py"])
+        self.assertEqual(ht.extract_paths("see docs/README_X.", ["py"]), ["docs/README_X"])
 
 
 class TestRecord(unittest.TestCase):
@@ -144,6 +158,49 @@ class TestRecord(unittest.TestCase):
             ht.write_record(p, self.build())
             with open(p) as f:
                 self.assertEqual(json.load(f)["feature"], "f1")
+            self.assertEqual(os.listdir(d), ["f1.json"])
+
+    def test_record_exact(self):  # mutation run, issue #157: every key of the record, not a few
+        self.assertEqual(self.build(body="edit api/v1/u.py"), {
+            "schema_version": 1, "feature": "f1", "issue": 7, "status": "ok", "cause": None,
+            "risk": {"floor": "medium", "floor_rules": ["api/**"],
+                     "floor_inputs": {"paths": ["api/v1/u.py"], "source": "issue_text"},
+                     "effective": "medium", "override": None}})
+
+    def test_fallback_exact_and_keeps_prior_keys(self):
+        prior = {"schema_version": 1, "round": 2}
+        want = {"schema_version": 1, "feature": "f1", "issue": 7, "status": "fallback", "round": 2,
+                "risk": {"floor": "high", "floor_rules": [], "floor_inputs": {"paths": [], "source": "default"},
+                         "effective": "high", "override": None}}
+        for toml, body, cause in [(None, "x", "herd_toml"), ("not = [valid", "x", "herd_toml"), (TOML, None, "error")]:
+            self.assertEqual(self.build(body=body, toml=toml, prior=prior), {**want, "cause": cause}, cause)
+        want.pop("round")  # a prior of another schema is dropped
+        self.assertEqual(self.build(prior={"schema_version": 0, "round": 2}), {**want, "cause": "schema"})
+
+    def test_unknown_floor_level_is_fallback(self):
+        r = self.build(toml='[floor]\nhigh = ["a/**"]\nbogus = ["b/**"]\n')
+        self.assertEqual((r["status"], r["cause"]), ("fallback", "herd_toml"))
+
+    def test_path_extensions_setting(self):
+        r = self.build(body="see x.rs", toml='path_extensions = ["rs"]\n[floor]\nhigh = ["x.rs"]\n')
+        self.assertEqual(r["risk"]["floor_inputs"]["paths"], ["x.rs"])
+
+    def test_effective_of_edges(self):
+        self.assertEqual(ht.effective_of({}), "high")
+        self.assertEqual(ht.effective_of({"risk": {"floor": "low", "override": None}}), "low")
+
+    def test_override_bad_level_names_levels(self):
+        with self.assertRaisesRegex(ValueError, "low"):
+            ht.apply_override(self.build(), "urgent", "m", 1, NOW)
+
+    def test_write_record_temp_beside_target_and_cleaned(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(ht.tempfile, "mkstemp",
+                                                                   wraps=ht.tempfile.mkstemp) as made:
+            p = os.path.join(d, "f1.json")
+            ht.write_record(p, {"a": 1})
+            self.assertEqual(made.call_args.kwargs["dir"], d)
+            with self.assertRaises(TypeError):
+                ht.write_record(p, {"a": object()})
             self.assertEqual(os.listdir(d), ["f1.json"])
 
 

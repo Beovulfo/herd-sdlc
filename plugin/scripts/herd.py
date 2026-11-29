@@ -2868,8 +2868,10 @@ def guard(root, hook):  # noqa: C901
         kind = inp.get("subagent_type")
         if kind not in HERD_AGENTS or inp.get("run_in_background") is False:
             return None
+        got = (f"received `run_in_background: {json.dumps(inp['run_in_background'])}`" if "run_in_background" in inp
+               else "received no `run_in_background`")  # shows what a subagent's call really sent (issue #181)
         return _deny(root, slug, tool, f"background {kind}",
-                     f"Herd guard: `{kind}` cannot run in the background: call the Agent tool again with "
+                     f"Herd guard: `{kind}` cannot run in the background ({got}): call the Agent tool again with "
                      "`run_in_background: false`.")
     if not slug:
         return None

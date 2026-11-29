@@ -2,6 +2,15 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## Unreleased
+
+Mutation testing of the rule-enforcing code (issue #157). A green suite shows the tests pass, not that they would fail on a bug. Tests and a local script only: nothing under `plugin/` changed, so the plugin version stays.
+
+- **Added:** `tests/mutate.py GROUP` (gate, guard, done, verify, triage) runs mutmut 3.9.0 through `uvx`, so nothing is added to the project and the standard-library rule holds. It mutates one group's functions in a copy of the repository and prints each surviving mutant at its source line. Not in CI: a group takes 1 to 30 minutes. How to run it and the scope: `docs/how-it-works.md`, "Mutation testing".
+- **Added:** tests for the survivors in gate (`tests/test_gate_mutants.py`), guard (`tests/test_guard_mutants.py`), done (`tests/test_done_mutants.py`) and triage (`tests/test_herd_triage.py`). Before, no test covered the guard's session-log rule, and most of the Stop gate's and `herd done`'s messages were not checked word for word.
+- **Found:** the guard allows `(cd sub); git push`, `x=$(date); git push --force`, a `git push` inside a `$(...)` with a quoted `)`, `git clean --f` and `--fo` (git reads both as `--force`), and `chmod -w .herd/active`. Not fixed here: issue #178.
+- **Known limits:** mutmut picks, per mutant, only the tests that called the function in the same process, so a test that reaches it only through a `herd.py` subprocess is not picked. The verify group was sampled (285 of 1174 mutants) to keep the run under about 2 hours. Survivors marked equivalent are listed with a reason in the pull request that closes #157.
+
 ## 0.14.14
 
 A check, attack command, `--refuses` or `--example` that was only `printf ...` counted as evidence, while the same command with `echo` was refused as running no project code (issue #173).
@@ -10,6 +19,14 @@ A check, attack command, `--refuses` or `--example` that was only `printf ...` c
 - **Changed:** the test fixtures that used `printf` as a passing attack command now run `expr` and `ls`.
 - **Known limits:** the rule is a short list of command shapes: `sh -c 'printf ok'` or `cat file` runs no project code and is not refused. Not tried in a live session.
 - **Fixed:** a `/herd:run` handed to a subagent (issue #181). Spike S6 (Claude Code 2.1.332, `docs/spikes/s6-subagent-agent-call.md`) recorded the PreToolUse input of a foreground `herd:herd-designer` call from a subagent: it carries `run_in_background: false` plus `agent_id` and `agent_type`, and the guard allows it. The #178 denial did not reproduce, so the guard's decision is unchanged. A denial now says what it received (`received \`run_in_background: true\`` or `received no \`run_in_background\``), and the run skill and `docs/how-it-works.md` name the proven route for an orchestrating agent: a headless `claude -p "/herd:run ..."` session in the project. Not proven: a nested `/herd:run` ending in a passing `herd done`.
+
+The guard allowed `(cd sub); git push`, `x=$(date); git push --force`, `x="$(echo ")"; git push)"`, `git clean --f`, `git clean --fo` and `chmod -w .herd/active` during a task. Mutation testing found it (issue #178, part of #157).
+
+- **Fixed:** an operator glued to a parenthesis (`);`, `)&&`, `)|`) splits the command, as `;` alone did: `shlex` returns it as one token. `<(` and `>(` (process substitution) start a new command too.
+- **Fixed:** the body of a `$(...)` is found by a scan that skips quotes and nested parentheses, so a quoted `)` no longer ends it. An unclosed `$(` is checked to the end of the line.
+- **Fixed:** a long flag of 3 or more characters counts as a prefix, so `--f` and `--fo` match `--force`, as git takes them. An ambiguous prefix is denied too; git refuses it anyway.
+- **Fixed:** chmod's mode is the first word after chmod's own options (`-R`, `-f`, `-v`, ...), so a mode such as `-w` or `a-w` no longer hides the path. With `--reference=FILE` every other word is a path.
+- **Known limits:** the guard still reads command text only: `bash -c`, `eval`, scripts and aliases pass (a Non-Goal of the guardrails design). A `$(...)` inside single quotes is checked as if it ran, so it can over-deny. A `case` pattern's unmatched `)` inside `$(...)` ends the body early. Not tried in a live session.
 
 The attack lines in `herd verify` and `evidence.md` joined an attack's check and its `--refuses` or `--example` command into one string, `python3 -m unittest t.BadInput --refuses python3 -m textutil`, so a reader could not copy either command on its own (issue #142).
 

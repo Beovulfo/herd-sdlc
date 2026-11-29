@@ -1,9 +1,12 @@
-"""Issue #122: the guard denies a Herd subagent that would run in the background."""
+"""Issue #122: the guard denies a Herd subagent that would run in the background. Issue #213: an omitted
+`run_in_background` is denied only in headless (`sdk-cli`) sessions, so these tests run as headless."""
 import json
+import os
 import random
 import shutil
 import string
 import unittest
+from unittest import mock
 
 from scripts import herd
 from tests.test_herd_guard import HOOKS, Base
@@ -25,6 +28,12 @@ def call(root, kind, background=ABSENT, tool="Agent"):
 
 
 class AgentBase(Base):
+    def setUp(self):
+        super().setUp()
+        headless = mock.patch.dict(os.environ, {"CLAUDE_CODE_ENTRYPOINT": "sdk-cli"})
+        headless.start()
+        self.addCleanup(headless.stop)
+
     def spawn(self, kind, background=ABSENT):
         return herd.guard(self.root, call(self.root, kind, background))
 

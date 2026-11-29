@@ -105,11 +105,19 @@ class TestRecount(AgentBase):
             if self.spawn(kind, value):
                 denied.append(kind)
         notes = self.guard_notes()
-        self.assertEqual(len(notes), len(denied))
+        # issue #199: an allowed retry of a denial writes one more note, a recovery, so each denial is one note
+        # and each recovery is one more; a denial counted as denied is one with no recovery
+        recovered = [n["text"] for n in notes if n["text"].startswith("Agent: recovered ")]
+        self.assertEqual(len(notes), len(denied) + len(recovered))
         line = herd.guard_line(notes)
-        self.assertIn(f"Guard: {len(denied)} denied", line)
+        if len(denied) > len(recovered):
+            self.assertIn(f"Guard: {len(denied) - len(recovered)} denied", line)
+        if recovered:
+            self.assertIn(f"{len(recovered)} recovered", line)
         for kind in HERD:
-            self.assertIn(f"background {kind} x{denied.count(kind)}", line)
+            left = denied.count(kind) - recovered.count(f"Agent: recovered background {kind}")
+            if left:
+                self.assertIn(f"background {kind} x{left}", line)
 
 
 class TestRefusal(AgentBase):

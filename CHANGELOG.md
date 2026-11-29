@@ -2,6 +2,14 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.16.1
+
+A first run showed a guard denial for Herd's own designer or builder spawn, because the run skill said "in the foreground" without naming the parameter, and an omitted `run_in_background` means background (issue #199).
+
+- **Fixed:** the run skill's two spawn lines and the designer and builder agent descriptions say to call the Agent tool with `run_in_background: false`. The guard still denies an omitted value and `true`, because omitted means background.
+- **Fixed:** a denied Herd agent call that the session retries in the foreground is noted as `Agent: recovered background <kind>`, one per allowed retry. The final report lists it as `recovered`, for example `Guard: 1 recovered (background herd:herd-designer x1)`, and a denial that was not retried stays `denied`. The raw guard notes keep both.
+- **Known limits:** Herd cannot force the model to pass the value; the text asks for it. `recovered` means the retry was allowed, not that it succeeded. The guard still denies an omitted value because omitted means background.
+
 ## 0.15.0
 
 The designer's hand-solved cases bind the builder: `herd verify` runs the program on each case and compares the whole output, so a coarser or narrower reading fails a check the builder cannot rewrite (issue #190).

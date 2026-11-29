@@ -2,6 +2,15 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.17.0
+
+Assumptions the designer adds to a valid input now have a place in task.toml, and the ones without a quote from the request show in the report (issue #216).
+
+- **Added:** a top-level `narrowings` list in task.toml. Each entry is a table with `limit` and an optional `quote`, which must be a literal substring of the stored request. `narrowings = []` says there are none. A quote that is not in the request, a missing key, a bad shape or an unknown key fails `herd check`, which names the entry. The quick route needs no list, but a present one is checked.
+- **Added:** `herd verify` records the same problems as warnings, and the entries without a verified quote as `assumptions`. `evidence.md` and the PR description show an "Assumptions not in your request" section above the results when there are any.
+- **Changed:** the designer brief and the criteria skill ask for the `narrowings` list.
+- **Known limits:** Herd cannot tell whether the list is complete: a designer can still leave a limit out. `herd done` does not refuse a missing key; only `herd check` fails, and `herd verify` warns. A quote must match the request byte for byte.
+
 ## 0.16.1
 
 A first run showed a guard denial for Herd's own designer or builder spawn, because the run skill said "in the foreground" without naming the parameter, and an omitted `run_in_background` means background (issue #199).

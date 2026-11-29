@@ -140,16 +140,19 @@ def urls(seed):
 
 
 class TestUrls(Case):
-    def check(self, github):
+    def check(self, github, part=slice(None)):
         repo = Repo()
-        for url in [u for u, g in urls(202) if g is github]:
+        for url in [u for u, g in urls(202) if g is github][part]:
             with self.subTest(url=url):
                 repo.git("config", "remote.origin.url", url)
                 p = repo.herd("pr", "t")
                 self.assertEqual((p.returncode, p.stdout), (0, (PR_URL if github else NO_REMOTE) + "\n"), p.stderr)
 
-    def test_github_forms_open(self):
-        self.check(True)
+    def test_github_forms_open(self):  # two halves: each test stays under CI's per-test limit
+        self.check(True, slice(None, None, 2))
+
+    def test_more_github_forms_open(self):
+        self.check(True, slice(1, None, 2))
 
     def test_other_forms_skip(self):
         self.check(False)

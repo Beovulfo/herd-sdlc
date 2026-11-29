@@ -169,6 +169,11 @@ class TestVacuous(Attacks):
             self.assertEqual(states[a][0], "vacuous", a)
             self.assertIn(f"{a} (its command runs no project code)", probs)
 
+    def test_chained_attack_command_counts(self):  # 0.14.14 release review
+        self.built()
+        self.log(example=f"echo go && {EXAMPLE}")
+        self.assertEqual(self.run_all()[1]["other-reading"][0], "passing")
+
     def test_printf_piped_into_the_program_counts(self):
         self.built()
         self.log(example="printf 'milk x2' | xargs -0 python3 prog.py")

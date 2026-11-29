@@ -32,7 +32,8 @@ You review evidence, not process. A small Python CLI, standard library only.
 /plugin install herd@herd-sdlc
 ```
 
-You need Claude Code, Python 3.11 or newer as `python3`, and a git repository; `herd pr` also needs `gh`.
+Needs Claude Code, Python 3.11+ (`python3`), a git repository; for the pull request (`herd pr`), a GitHub remote and `gh`.
+
 Then, in your project: `/herd:run Add a --json flag to the export command. Output must be valid JSON with every row.`
 Trivial change? Say "quick fix". More: [Quickstart](https://github.com/Beovulfo/herd-sdlc/wiki/Quickstart).
 

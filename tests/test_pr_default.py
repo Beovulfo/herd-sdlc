@@ -1,6 +1,8 @@
 """The evidence PR is on by default and skips with one line where there can be none (issue #202)."""
 import json
+import os
 import random
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -276,6 +278,30 @@ class TestDocs(unittest.TestCase):
 
     def test_docstring_and_error_no_longer_say_opt_in(self):
         self.assertNotIn("herd pr is opt-in", text("plugin/scripts/herd.py"))
+
+
+class TestRequirements(unittest.TestCase):
+    def test_quickstart_states_the_requirements_on_their_own_line(self):
+        quick = text("README.md").split("## Quickstart")[1].split("\n## ")[0]
+        found = [x for x in quick.split("\n\n") if "git repository" in x]  # its own paragraph, so it renders alone
+        self.assertEqual(len(found), 1)
+        self.assertEqual(len(found[0].strip().splitlines()), 1, found[0])
+        for s in ("git repository", "for the pull request", "GitHub remote", "`gh`"):
+            self.assertIn(s, found[0])
+
+
+class TestInitOutsideGit(unittest.TestCase):
+    def test_init_refuses_with_one_line_and_creates_nothing(self):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        for flags in ((), ("--worktree",), ("--quick", "python3 -m unittest")):
+            with self.subTest(flags=flags), tempfile.TemporaryDirectory() as d:
+                p = subprocess.run([sys.executable, str(ROOT / "plugin/scripts/herd.py"), "init", "t", "g", *flags],
+                                   cwd=d, env=env, capture_output=True, text=True)
+                self.assertEqual((p.returncode, p.stdout), (1, ""), p.stderr)
+                self.assertEqual(len(p.stderr.splitlines()), 1, p.stderr)
+                self.assertIn("not a git repository", p.stderr)
+                self.assertIn("run `git init` first", p.stderr)
+                self.assertEqual(os.listdir(d), [])
 
 
 if __name__ == "__main__":

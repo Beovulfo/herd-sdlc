@@ -1683,10 +1683,10 @@ class TestTaskBranch(Base):
     def test_no_commit_yet_or_no_git_warns_or_does_nothing(self):
         fresh = Path(tempfile.mkdtemp())
         try:
-            p = self.cli("init", "t1", "g", cwd=fresh)  # not a git repository
-            self.assertEqual((p.returncode, p.stderr), (0, ""))
+            p = self.cli("init", "t1", "g", cwd=fresh)  # not a git repository: refused
+            self.assertEqual(p.returncode, 1)
+            self.assertIn("git init", p.stderr)
             git(fresh, "init", "-q")
-            herd.cancel_task(fresh, "t1")
             p = self.cli("init", "t2", "g", cwd=fresh)  # no commit yet
             self.assertEqual(p.returncode, 0)
             self.assertIn("no commit yet", p.stderr)

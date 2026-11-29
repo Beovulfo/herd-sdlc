@@ -3820,6 +3820,9 @@ def main(argv):  # noqa: C901
             args = [a for a in args if a != "--worktree"]
             if len(args) != 2:
                 raise UsageError
+            if _git(root, "rev-parse", "--is-inside-work-tree").strip() != b"true":
+                print("herd: this folder is not a git repository: run `git init` first", file=sys.stderr)
+                return 1
             if worktree:
                 path, base, left, source = init_worktree(root, args[0], args[1], quick_check=quick, request=request)
                 print(f"created worktree {path} on branch herd/{args[0]}, cut from {base}. Work from there: in Claude "

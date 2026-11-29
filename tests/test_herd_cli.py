@@ -1556,6 +1556,47 @@ class TestTaskBranch(Base):
         finally:
             shutil.rmtree(origin, ignore_errors=True)
 
+    def _base(self, slug):
+        return (self.root / f".herd/tasks/{slug}/base").read_text().strip()
+
+    def test_init_after_cancel_records_the_real_base(self):
+        # issue #184: `herd cancel` leaves the session on herd/a, never pushed; b must still target the start branch
+        start = self.branch()
+        self.assertEqual(self.cli("init", "a", "g").returncode, 0)
+        self.assertEqual(self.cli("cancel", "a", "--reason", "x").returncode, 0)
+        p = self.cli("init", "b", "g")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self._base("b"), start)
+
+    def test_init_after_cancel_from_an_unpushed_tracking_branch_records_its_upstream(self):
+        start = self.branch()
+        origin = self.root.parent / (self.root.name + "-up.git")
+        try:
+            subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True)
+            git(self.root, "remote", "add", "origin", str(origin))
+            git(self.root, "push", "-q", "origin", f"{start}:trunk")
+            git(self.root, "fetch", "-q", "origin")
+            git(self.root, "switch", "-q", "-c", "work", "--track", "origin/trunk")
+            self.assertEqual(self.cli("init", "a", "g").returncode, 0)
+            self.assertEqual(self.cli("cancel", "a", "--reason", "x").returncode, 0)
+            self.assertEqual(self.cli("init", "b", "g").returncode, 0)
+            self.assertEqual(self._base("b"), "trunk")
+        finally:
+            shutil.rmtree(origin, ignore_errors=True)
+
+    def test_init_from_a_pushed_task_branch_keeps_it_as_the_base(self):
+        origin = self.root.parent / (self.root.name + "-up.git")
+        try:
+            subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True)
+            git(self.root, "remote", "add", "origin", str(origin))
+            self.assertEqual(self.cli("init", "a", "g").returncode, 0)
+            git(self.root, "push", "-q", "-u", "origin", "herd/a")
+            self.assertEqual(self.cli("cancel", "a", "--reason", "x").returncode, 0)
+            self.assertEqual(self.cli("init", "b", "g").returncode, 0)
+            self.assertEqual(self._base("b"), "herd/a")
+        finally:
+            shutil.rmtree(origin, ignore_errors=True)
+
     def test_already_on_the_task_branch_stays_there(self):
         git(self.root, "switch", "-q", "-c", "herd/t1")
         p = self.cli("init", "t1", "g")

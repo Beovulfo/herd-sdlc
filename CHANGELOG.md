@@ -2,37 +2,15 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
-## Unreleased
-
-Mutation testing of the rule-enforcing code (issue #157). A green suite shows the tests pass, not that they would fail on a bug. Tests and a local script only: nothing under `plugin/` changed, so the plugin version stays.
-
-- **Added:** `tests/mutate.py GROUP` (gate, guard, done, verify, triage) runs mutmut 3.9.0 through `uvx`, so nothing is added to the project and the standard-library rule holds. It mutates one group's functions in a copy of the repository and prints each surviving mutant at its source line. Not in CI: a group takes 1 to 30 minutes. How to run it and the scope: `docs/how-it-works.md`, "Mutation testing".
-- **Added:** tests for the survivors in gate (`tests/test_gate_mutants.py`), guard (`tests/test_guard_mutants.py`), done (`tests/test_done_mutants.py`) and triage (`tests/test_herd_triage.py`). Before, no test covered the guard's session-log rule, and most of the Stop gate's and `herd done`'s messages were not checked word for word.
-- **Found:** the guard allows `(cd sub); git push`, `x=$(date); git push --force`, a `git push` inside a `$(...)` with a quoted `)`, `git clean --f` and `--fo` (git reads both as `--force`), and `chmod -w .herd/active`. Not fixed here: issue #178.
-- **Known limits:** mutmut picks, per mutant, only the tests that called the function in the same process, so a test that reaches it only through a `herd.py` subprocess is not picked. The verify group was sampled (285 of 1174 mutants) to keep the run under about 2 hours. Survivors marked equivalent are listed with a reason in the pull request that closes #157.
-
 ## 0.14.14
 
 A check, attack command, `--refuses` or `--example` that was only `printf ...` counted as evidence, while the same command with `echo` was refused as running no project code (issue #173).
 
 - **Fixed:** `printf` is vacuous like `echo` for `herd check`, `herd verify`, `herd note` and `herd done`. As with `echo`, a `--refuses` or `--example` command that pipes into a program (`printf 'milk\n' | python3 prog.py`) still counts.
 - **Changed:** the test fixtures that used `printf` as a passing attack command now run `expr` and `ls`.
-- **Fixed:** `herd init` after `herd cancel` recorded the cancelled task's unpushed branch `herd/<slug>` as the PR base, so `herd pr` failed with "Base ref must be a branch" (issue #184). A task cut from an unpushed `herd/<slug>` branch now takes the base that task recorded (`main`, or the upstream name of the #148 case); a pushed `herd/<slug>` branch stays the base.
-- **Known limits:** the rule is a short list of command shapes: `sh -c 'printf ok'` or `cat file` runs no project code and is not refused. Not tried in a live session.
 - **Fixed:** a check made of `echo` or `printf` followed by real code (`printf x && python3 -m unittest`, `echo start; pytest`, `echo a || make test`) counted as running no project code, because the shape list matched everything after `echo`. Now every command of a chain (split on `&&`, `||`, `;`, `|`, `&` and newlines outside quotes) must be `true`, `:`, `exit N`, echo, printf or `test -f/-e PATH`, and a `$(...)` or backtick outside single quotes always runs a command. `exit N` joins `exit 0` so `echo no >&2; exit 1` stays vacuous. The `--refuses`/`--example` pipe exception is unchanged.
-- **Fixed:** `herd verify --red` exited 0 with "N of N criteria failing, as expected before the build" even when code existed before the first verify. It now exits 1 with "red first not met: code already existed before the first verify: <files>".
-- **Fixed:** `herd verify --only <id> --red` ignored `--red`, and `herd verify --red --only <id>` took `--red` as the slug. Both orders are now refused with one line and exit 1.
-- **Fixed:** `herd init` trusted the base a cancelled task recorded even when that branch no longer existed, and crashed on an unreadable `base` file. A base that is neither a local nor a remote-tracking branch, or that cannot be read, is ignored and the upstream rule decides.
+- **Known limits:** the rule is a short list of command shapes: `sh -c 'printf ok'` or `cat file` runs no project code and is not refused. Not tried in a live session.
 - **Known limits:** an escaped `\$(` is still read as a substitution; `sh -c '...'` and scripts are not looked into. Not tried in a live session.
-- **Fixed:** a `/herd:run` handed to a subagent (issue #181). Spike S6 (Claude Code 2.1.332, `docs/spikes/s6-subagent-agent-call.md`) recorded the PreToolUse input of a foreground `herd:herd-designer` call from a subagent: it carries `run_in_background: false` plus `agent_id` and `agent_type`, and the guard allows it. The #178 denial did not reproduce, so the guard's decision is unchanged. A denial now says what it received (`received \`run_in_background: true\`` or `received no \`run_in_background\``), and the run skill and `docs/how-it-works.md` name the proven route for an orchestrating agent: a headless `claude -p "/herd:run ..."` session in the project. Not proven: a nested `/herd:run` ending in a passing `herd done`.
-
-The guard allowed `(cd sub); git push`, `x=$(date); git push --force`, `x="$(echo ")"; git push)"`, `git clean --f`, `git clean --fo` and `chmod -w .herd/active` during a task. Mutation testing found it (issue #178, part of #157).
-
-- **Fixed:** an operator glued to a parenthesis (`);`, `)&&`, `)|`) splits the command, as `;` alone did: `shlex` returns it as one token. `<(` and `>(` (process substitution) start a new command too.
-- **Fixed:** the body of a `$(...)` is found by a scan that skips quotes and nested parentheses, so a quoted `)` no longer ends it. An unclosed `$(` is checked to the end of the line.
-- **Fixed:** a long flag of 3 or more characters counts as a prefix, so `--f` and `--fo` match `--force`, as git takes them. An ambiguous prefix is denied too; git refuses it anyway.
-- **Fixed:** chmod's mode is the first word after chmod's own options (`-R`, `-f`, `-v`, ...), so a mode such as `-w` or `a-w` no longer hides the path. With `--reference=FILE` every other word is a path.
-- **Known limits:** the guard still reads command text only: `bash -c`, `eval`, scripts and aliases pass (a Non-Goal of the guardrails design). A `$(...)` inside single quotes is checked as if it ran, so it can over-deny. A `case` pattern's unmatched `)` inside `$(...)` ends the body early. Not tried in a live session.
 
 The attack lines in `herd verify` and `evidence.md` joined an attack's check and its `--refuses` or `--example` command into one string, `python3 -m unittest t.BadInput --refuses python3 -m textutil`, so a reader could not copy either command on its own (issue #142).
 
@@ -44,7 +22,33 @@ Red first, the `herd verify` before any code, exited 1 when it went as planned: 
 
 - **Added:** `herd verify --red` exits 0 and prints "N of N criteria failing, as expected before the build" when every criterion with a check fails. It exits 1 with "red first not met: C1 already passes" (or "C1 ran zero tests", or "no criterion has a check") otherwise. Attack results do not change its exit code: attacks may fail before the code too. Without `--red`, `herd verify` exits as before.
 - **Changed:** the run skill (step 4), the quick route and `herd-designer` run `herd verify --red` and drop the "checks must fail, tighten it" text, which the exit code now enforces.
+- **Fixed:** `herd verify --red` exited 0 with "N of N criteria failing, as expected before the build" even when code existed before the first verify. It now exits 1 with "red first not met: code already existed before the first verify: <files>".
+- **Fixed:** `herd verify --only <id> --red` ignored `--red`, and `herd verify --red --only <id>` took `--red` as the slug. Both orders are now refused with one line and exit 1.
 - **Known limits:** for a failing check, "ran zero tests" is read from the stored output tail only. Not tried in a live session.
+
+The guard allowed `(cd sub); git push`, `x=$(date); git push --force`, `x="$(echo ")"; git push)"`, `git clean --f`, `git clean --fo` and `chmod -w .herd/active` during a task. Mutation testing found it (issue #178, part of #157).
+
+- **Fixed:** an operator glued to a parenthesis (`);`, `)&&`, `)|`) splits the command, as `;` alone did: `shlex` returns it as one token. `<(` and `>(` (process substitution) start a new command too.
+- **Fixed:** the body of a `$(...)` is found by a scan that skips quotes and nested parentheses, so a quoted `)` no longer ends it. An unclosed `$(` is checked to the end of the line.
+- **Fixed:** a long flag of 3 or more characters counts as a prefix, so `--f` and `--fo` match `--force`, as git takes them. An ambiguous prefix is denied too; git refuses it anyway.
+- **Fixed:** chmod's mode is the first word after chmod's own options (`-R`, `-f`, `-v`, ...), so a mode such as `-w` or `a-w` no longer hides the path. With `--reference=FILE` every other word is a path.
+- **Known limits:** the guard still reads command text only: `bash -c`, `eval`, scripts and aliases pass (a Non-Goal of the guardrails design). A `$(...)` inside single quotes is checked as if it ran, so it can over-deny. A `case` pattern's unmatched `)` inside `$(...)` ends the body early. Not tried in a live session.
+
+After `herd cancel`, `herd init` recorded the cancelled task's unpushed branch as the PR base, and trusted a base that no longer existed (issue #184).
+
+- **Fixed:** `herd init` after `herd cancel` recorded the cancelled task's unpushed branch `herd/<slug>` as the PR base, so `herd pr` failed with "Base ref must be a branch" (issue #184). A task cut from an unpushed `herd/<slug>` branch now takes the base that task recorded (`main`, or the upstream name of the #148 case); a pushed `herd/<slug>` branch stays the base.
+- **Fixed:** `herd init` trusted the base a cancelled task recorded even when that branch no longer existed, and crashed on an unreadable `base` file. A base that is neither a local nor a remote-tracking branch, or that cannot be read, is ignored and the upstream rule decides.
+
+A `/herd:run` handed to a subagent: a report said the guard denied a foreground `herd:herd-designer` call (issue #181).
+
+- **Fixed:** a `/herd:run` handed to a subagent is now recorded and its denial says what it received. Spike S6 (Claude Code 2.1.332, `docs/spikes/s6-subagent-agent-call.md`) recorded the PreToolUse input of a foreground `herd:herd-designer` call from a subagent: it carries `run_in_background: false` plus `agent_id` and `agent_type`, and the guard allows it. The denial reported in #181 did not reproduce, so the guard's decision is unchanged. A denial now says what it received (`received \`run_in_background: true\`` or `received no \`run_in_background\``), and the run skill and `docs/how-it-works.md` name the proven route for an orchestrating agent: a headless `claude -p "/herd:run ..."` session in the project. Not proven: a nested `/herd:run` ending in a passing `herd done`.
+
+Mutation testing of the rule-enforcing code (issue #157). A green suite shows the tests pass, not that they would fail on a bug.
+
+- **Added:** `tests/mutate.py GROUP` (gate, guard, done, verify, triage) runs mutmut 3.9.0 through `uvx`, so nothing is added to the project and the standard-library rule holds. It mutates one group's functions in a copy of the repository and prints each surviving mutant at its source line. Not in CI: a group takes 1 to 30 minutes, and verify takes longer, so it is sampled. How to run it and the scope: `docs/how-it-works.md`, "Mutation testing".
+- **Added:** tests for the survivors in gate (`tests/test_gate_mutants.py`), guard (`tests/test_guard_mutants.py`), done (`tests/test_done_mutants.py`) and triage (`tests/test_herd_triage.py`). Before, no test covered the guard's session-log rule, and most of the Stop gate's and `herd done`'s messages were not checked word for word.
+- **Found:** the guard allows `(cd sub); git push`, `x=$(date); git push --force`, a `git push` inside a `$(...)` with a quoted `)`, `git clean --f` and `--fo` (git reads both as `--force`), and `chmod -w .herd/active`. Listed under #178, fixed in this release.
+- **Known limits:** mutmut picks, per mutant, only the tests that called the function in the same process, so a test that reaches it only through a `herd.py` subprocess is not picked. The verify group was sampled (285 of 1174 mutants) to keep the run under about 2 hours. Survivors marked equivalent are listed with a reason in the pull request that closes #157.
 
 ## 0.14.13
 

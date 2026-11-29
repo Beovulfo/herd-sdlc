@@ -101,6 +101,7 @@ TEMPLATE = '''goal = {goal}
 # source = "human" for criteria the human wrote, "agent-proposed" for ones you added.
 # An empty check is allowed: the criterion is then `unchecked` and never counts as met.
 # For a `human` criterion add `coverage = "what the check proves and what it does not"`.
+# Top level, always: `narrowings = []`, or one [[narrowings]] table per limit (`limit`, and `quote` copied from the request).
 # Top level, needed at medium and high risk: test_budget = "what is and is not tested",
 # known_limits = "when the claim may fail", and one [[inputs]] table per input (inputs = [] if none):
 #
@@ -213,6 +214,7 @@ PROGRAM_FLAGS = {"refuses": ("bad-input", "collision", "one-bad-part"), "example
 OWNED_NOTE_FIELDS = (("text", "--text"), ("check", "--check"), ("covered_by", "--covered-by"), ("example", "--example"),
                      ("cases", "--cases"), ("expect", "--expect"), ("timeout_s", "--timeout"))
 CASE_LINE_CHARS, CASE_TAIL_LINES = 120, 20  # a case's expected and actual line in a fault; its tail, per part
+CASE_SHOWN_LINES = 40  # a hand-solved case's input or expected output, shown whole up to this many lines
 OWNED_SKIP_SUFFIX = (".md", ".rst", ".txt")  # the reach check (G4) reads no prose
 # at medium and high risk the attacks that need one, unless n/a
 REQUIRED_PROGRAMS = (("collision", "refuses", "input that contradicts itself, which the program must refuse; "
@@ -306,7 +308,8 @@ DESIGN_BRIEF = ("Challenge your own understanding of the request and its busines
                 "what the program accepts, what it does with it and what it refuses, so that no choice is left "
                 "unstated. Then update your Herd task to match your decisions (the human's criteria stay word for "
                 "word), write your attacks and run herd verify."
-                " When the request describes output in steps, events, lines, records or state, say in a criterion text, not only in `coverage`, what one of them is, and name every case or input that must produce it.")
+                " When the request describes output in steps, events, lines, records or state, say in a criterion text, not only in `coverage`, what one of them is, and name every case or input that must produce it."
+                " List in `narrowings` every limit you put on a valid input.")
 
 
 def read_models(root):
@@ -1004,6 +1007,70 @@ def reading_quote_warnings(task, request):
             if isinstance(x, dict) and not any(_quotes(r, request) for r in _readings(x)[:1])]
 
 
+NARROWING_HEADING = "## Limits the design adds"
+
+
+def _nonempty(v):
+    return isinstance(v, str) and bool(v.strip())
+
+
+def _narrowing_name(i, x):
+    limit = x.get("limit")
+    return f"'{' '.join(limit.split())}'" if _nonempty(limit) else f"#{i}"
+
+
+def narrowing_problems(task, request):
+    """Why task["narrowings"] is refused: a missing key (not on the quick route), a bad shape, or a quote that is
+    not a literal substring of the stored request. Each names `narrowings` and the entry."""
+    if "narrowings" not in task:
+        return [] if task.get("route") == "quick" else [
+            "narrowings is missing: add `narrowings = []` at the top level, before the first table "
+            "(or one [[narrowings]] table per limit you put on a valid input)"]
+    ns = task["narrowings"]
+    if not isinstance(ns, list):
+        return ["narrowings must be a list: write `narrowings = []` or one [[narrowings]] table per limit"]
+    out = []
+    for i, x in enumerate(ns, 1):
+        if not isinstance(x, dict):
+            out.append(f"narrowings #{i}: an entry must be a table with `limit` and an optional `quote`")
+            continue
+        name = _narrowing_name(i, x)
+        if not _nonempty(x.get("limit")):
+            out.append(f"narrowings {name}: limit must be a non-empty string")
+        out += [f"narrowings {name}: unknown key `{k}` (only `limit` and `quote`)" for k in x
+                if k not in ("limit", "quote")]
+        if "quote" in x:
+            q = x["quote"]
+            if not _nonempty(q):
+                out.append(f"narrowings {name}: quote must be a non-empty string")
+            elif request is None:
+                out.append(f"narrowings {name}: quote cannot be checked, no request is stored (`herd init --request`)")
+            elif q not in request:
+                out.append(f"narrowings {name}: quote is not a literal substring of the request: {q!r}")
+    return out
+
+
+def assumptions(task, request):
+    """One line per narrowing (a missing key is none), every one, so the human judges each limit: the limit, then its
+    quote if it has one, marked `quote` when the request contains it and `quote not in your request` when not.
+    A quote check proves the text is in the request, not that it allows the limit."""
+    ns = task.get("narrowings")
+    if ns is None:
+        return []
+    out = []
+    for x in ns if isinstance(ns, list) else [ns]:
+        if not isinstance(x, dict):
+            out.append(" ".join(str(x).split()))
+            continue
+        line = " ".join(str(x.get("limit", "")).split())
+        q = x.get("quote")
+        if _nonempty(q):
+            found = request is not None and q in request
+            line += f' ({"quote" if found else "quote not in your request"}: "{" ".join(q.split())}")'
+        out.append(line)
+    return out
+
+
 def _check_command(root, slug):
     """`herd check`: exit 1 for an invalid task.toml, or an unquoted first reading at medium or high risk."""
     task = load_task(root, slug)
@@ -1016,14 +1083,15 @@ def _check_command(root, slug):
         changed = changed_since(root, start.get("head"), snap)
         changed = changed if changed is not None else changed_since(root, "HEAD", snap)
         refused = full_rules({"route": task.get("route", "standard"), "risk": risk_of(root, start, changed)})
-    for line in errs or ([] if refused else ["ok"]):
+    nerrs = narrowing_problems(task, request)
+    for line in errs or ([] if refused or nerrs else ["ok"]):
         print(line)
-    for w in quotes if refused else []:
+    for w in nerrs + (quotes if refused else []):
         print(f"error: {w}", file=sys.stderr)
     for w in (check_warnings(task, request, load_notes(root, slug)) + coverage_warnings(task) + length_warnings(task)
               + ([] if refused else quotes)):
         print(f"warning: {w}")
-    return 1 if errs or refused else 0
+    return 1 if errs or refused or nerrs else 0
 
 
 def unlogged_attacks(root, slug):
@@ -1806,25 +1874,34 @@ def _sha12(path):
         return None
 
 
+def _shown_lines(text):
+    """The first CASE_SHOWN_LINES lines of a case part, joined, and how many lines were left out."""
+    rows = text.splitlines()
+    return "\n".join(rows[:CASE_SHOWN_LINES]), max(len(rows) - CASE_SHOWN_LINES, 0)
+
+
 def owned_cases(root, notes):
-    """The designer's cases for the report and the PR: [{name, in, out}] with each file's sha1 (12 hex digits), and
-    the hand case (named hand, else the first by name) with its input and expected output, 20 lines each."""
+    """The designer's cases for the report and the PR, in name order: [{name, in, out, shown_in, left_in, shown_out,
+    left_out}]. in and out are each file's sha1 (12 hex digits); shown_* is the part's first lines, left_* the count
+    cut. An unreadable part shows "(unreadable)"."""
     last = _latest_other_reading(notes)
     if not last or not last.get("cases") or not (Path(root) / last["cases"]).is_dir():
-        return [], None
+        return []
     folder = Path(root) / last["cases"]
     names = sorted(p.name[:-3] for p in folder.iterdir() if p.is_file() and p.name.endswith(".in"))
-    if not names:
-        return [], None
-    cases = [{"name": s, "in": _sha12(folder / f"{s}.in"), "out": _sha12(folder / f"{s}.out")} for s in names]
-    chosen = "hand" if "hand" in names else names[0]
 
-    def head(path):
+    def part(path):
         try:
-            return "\n".join(path.read_text(encoding="utf-8").splitlines()[:CASE_TAIL_LINES])
+            return _shown_lines(path.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError):
-            return "(unreadable)"
-    return cases, {"name": chosen, "in": head(folder / f"{chosen}.in"), "out": head(folder / f"{chosen}.out")}
+            return "(unreadable)", 0
+    cases = []
+    for s in names:
+        shown_in, left_in = part(folder / f"{s}.in")
+        shown_out, left_out = part(folder / f"{s}.out")
+        cases.append({"name": s, "in": _sha12(folder / f"{s}.in"), "out": _sha12(folder / f"{s}.out"),
+                      "shown_in": shown_in, "left_in": left_in, "shown_out": shown_out, "left_out": left_out})
+    return cases
 
 
 def _owned_now(root, slug, task, notes):
@@ -2012,13 +2089,13 @@ def verify(root, slug, refreeze=True):  # noqa: C901
     human_not_verbatim = human_unquoted(task, request_text, load_notes(root, slug))
     inputs_left = input_warnings(task) + reading_quote_warnings(task, request_text)
     warnings = (check_warnings(task, request_text, load_notes(root, slug)) + coverage_warnings(task) + length_warnings(task)
-                + inputs_left
+                + inputs_left + narrowing_problems(task, request_text)
                 + (late_attacks(root, slug, red) if standard else []))
     fails_path = d / "fails.json"  # consecutive failing verifies per criterion, for the escalation rule
     fails = _state(fails_path, {})
     fails = {r["id"]: fails.get(r["id"], 0) + 1 if r["status"] == "failing" and not first else 0 for r in results}
     fails_path.write_text(json.dumps(fails))  # the intended red run is not a failed attempt
-    cases_now, hand_now = owned_cases(root, ran_notes)
+    cases_now = owned_cases(root, ran_notes)
     timing, started_path = None, _dir(root, slug) / "started"
     if started_path.exists():  # wall clock from `herd init`, so it includes any waiting on the human
         started = started_path.read_text().strip()
@@ -2028,7 +2105,7 @@ def verify(root, slug, refreeze=True):  # noqa: C901
     ev = {"task": slug, "goal": task["goal"], "at": now(), "head": head, "dirty": dirty,
           "route": task.get("route", "standard"), "test_budget": task.get("test_budget"),
           "known_limits": task.get("known_limits"), "notes": load_notes(root, slug),
-          "inputs": task.get("inputs"), "inputs_left": inputs_left, "red": {"failed": red.get("failed", 0), "total": red.get("total", 0), "code_before": red.get("code_before"),
+          "inputs": task.get("inputs"), "inputs_left": inputs_left, "assumptions": assumptions(task, request_text), "red": {"failed": red.get("failed", 0), "total": red.get("total", 0), "code_before": red.get("code_before"),
                   "code_hidden": hidden, "stashed": red.get("stashed") or []} if red else None, "red_unreadable": red_unreadable, "timing": timing,
           "human_not_verbatim": human_not_verbatim, "risk": risk_of(root, start, changed if changed is not None else changed_since(root, "HEAD", snap)),
           "legacy": bool(start.get("legacy") or not start), "human_changed": human_changed, "human_corrected": corrected, "checks_changed": checks_changed, "human_checks_changed": human_checks,
@@ -2037,7 +2114,7 @@ def verify(root, slug, refreeze=True):  # noqa: C901
           "fingerprint": fingerprint(root, snap), "content": task_content(root, slug, snap), "task_sha": _task_sha(root, slug),
           "verified_inputs": _verify_inputs(root, slug, ran_notes),
           "results": results, "summary": summary, "attacks": attacks, "seconds": checks_s,
-          "owned": owned_on, "owned_files": owned_files(root, slug), "owned_cases": cases_now, "owned_hand": hand_now}
+          "owned": owned_on, "owned_files": owned_files(root, slug), "owned_cases": cases_now}
     (_dir(root, slug) / "evidence.json").write_text(json.dumps(ev, indent=2))
     return ev
 
@@ -2390,6 +2467,11 @@ def report(ev, notes=None):  # noqa: C901
              f"Run at {ev['at']} on commit {ev['head'][:12]}" + (" plus uncommitted changes" if ev.get("dirty") else ""),
              f"Result: {s['passing']} passing, {s['failing']} failing, {s['unchecked']} unchecked"]
     lines[2:2] = _owned_changed_lines(notes)  # first, above the criteria
+    if ev.get("assumptions"):
+        lines += ["", NARROWING_HEADING, ""] + [f"- {x}" for x in ev["assumptions"]] + [""]
+    cases = cases_lines(ev)
+    if cases:
+        lines += ([""] if lines[-1] else []) + cases + [""]
     if ev.get("route") == "quick":
         lines.append("Route: quick")
     if ev.get("design"):
@@ -2458,18 +2540,37 @@ def report(ev, notes=None):  # noqa: C901
     return "\n".join(lines) + "\n"
 
 
+def cases_lines(ev):
+    """The hand-solved cases, shown after the limits: each case's input and expected output in a fence, cut to
+    CASE_SHOWN_LINES lines with the count left out. Herd never runs the designer's answers: the human reads them.
+    Nothing without cases; evidence without the shown text (older versions) shows none."""
+    blocks = []
+    for c in ev.get("owned_cases") or []:
+        if "shown_in" not in c:
+            continue
+        name = " ".join(c["name"].split())
+        for label, shown, left in (("input", c["shown_in"], c["left_in"]),
+                                   ("expected output", c["shown_out"], c["left_out"])):
+            fence = _ticks(shown, least=3)
+            block = [f"Case {name}, {label}:", fence, shown, fence]
+            if left:
+                block.append(f"{left} more line{'' if left == 1 else 's'} left out.")
+            blocks.append(block)
+    if not blocks:
+        return []
+    out = ["## Hand-solved cases", ""]
+    for i, block in enumerate(blocks):
+        out += ([""] if i else []) + block
+    return out
+
+
 def owned_lines(ev):
-    """The designer's cases: each name with the sha1 (12 hex digits) of its .in and .out, then the hand case, 20
-    lines of input and of expected output. Herd never runs the designer's answers: these are for the human to read."""
+    """The designer's cases by name, with the sha1 (12 hex digits) of each .in and .out. The cases themselves are
+    in the hand-solved section after the limits."""
     out = []
     if ev.get("owned_cases"):
         out += ["", f"Owned cases, designer's, frozen at the first verify ({len(ev['owned_cases'])}):"]
         out += [f"- {c['name']}: in {c['in'] or 'missing'}, out {c['out'] or 'missing'}" for c in ev["owned_cases"]]
-    h = ev.get("owned_hand")
-    if h:
-        for label, text in (("input", h["in"]), ("expected output", h["out"])):
-            fence = _ticks(text, least=3)
-            out += ["", f"Hand case {h['name']}, {label} (first {CASE_TAIL_LINES} lines):", fence, text, fence]
     return out
 
 
@@ -2543,6 +2644,11 @@ def pr_body(root, slug):  # noqa: C901
                  + (" plus uncommitted changes." if ev.get("dirty") else "."))
     proven = [r for r in results if r["status"] == "passing" and not r.get("zero_tests")]
     zero = sum(bool(r.get("zero_tests")) for r in results)
+    if ev.get("assumptions"):
+        head += [NARROWING_HEADING, ""] + [f"- {x}" for x in ev["assumptions"]] + [""]
+    cases = cases_lines(ev)
+    if cases:
+        head += ([""] if head[-1] else []) + cases + [""]
     lines = head + [f"**Result:** {len(proven)} of {len(results)} criteria proven by a passing check "
                     f"({s['failing']} failing, {s['unchecked']} unchecked"
                     + (f", {zero} passed without running any test" if zero else "") + ").", "", fresh, ""]

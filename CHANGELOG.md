@@ -2,6 +2,16 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.15.0
+
+The designer's hand-solved cases bind the builder: `herd verify` runs the program on each case and compares the whole output, so a coarser or narrower reading fails a check the builder cannot rewrite (issue #190).
+
+- **Added:** `owned/cases` in the task folder: `<name>.in` and `<name>.out` pairs, written by the designer before any code. `herd note --tried --attack other-reading --example "prog {in}" --cases <folder>` runs the program once per case, by name, and compares the whole stdout line by line (trailing blank lines and line ends aside). The first failing case is the fault, with its input and both outputs.
+- **Added:** the owned folder and the other-reading note are frozen at the first `herd verify` (`owned.json`). A change fails the attack, the guard denies writes to the folder, and a line added since the start that names the owned cases fails verify. `herd note --owned-changed "<reason>"` re-freezes at the next full verify, and the report shows the reason first under "Changed after red". At high risk the human's own message must state the reason before `herd done` passes.
+- **Changed:** on the standard route, tasks at medium and high risk need `--cases` for the other-reading attack; `--expect` stays for low risk and for tasks started before this version. `--cases` and `--expect` cannot be logged together.
+- **Changed:** the skills (adversarial, run, designer) say to write the cases before any code. No `TestBudgets` word budget changed.
+- **Known limits:** the reach check reads text lines only (not `.md`, `.rst`, `.txt`, or binary files), so an encoded path is not seen. The guard sees only the writes it detects. Generated cases from a reference (issue #191) are not built. The hand answers are the designer's claim, shown in the report. At high risk the confirmation is read from the session logs `herd init` and `herd reopen` recorded: an agent that reopens the task from its own `claude -p` session could state the reason itself. Not tried in a live session.
+
 ## 0.14.14
 
 A check, attack command, `--refuses` or `--example` that was only `printf ...` counted as evidence, while the same command with `echo` was refused as running no project code (issue #173).

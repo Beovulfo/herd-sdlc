@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 from scripts import herd
-from tests.test_harness_rules import APP_CHECK, NO_INPUTS, REQUEST, TASK, Base
+from tests.test_harness_rules import APP_CHECK, NO_INPUTS, REQUEST, TASK, Base, unmark_owned
 
 NARROWED = TASK.replace('text = "It must return 1 for any call"', 'text = "It must return 1 for one call"')
 
@@ -41,12 +41,15 @@ class TestQuote(Base):
 
 
 class TestVerbatimBlock(Base):
+    owned = False  # 0.15.0: --expect at medium or high risk (G5 needs cases): the marker is removed
+
     def ready(self, text=TASK, request=True):
         if request:
             self.start(text)
         else:
             herd.init_task(self.root, "t1", "Add f() to app.py")  # no --request: nothing to quote
             (self.root / ".herd/tasks/t1/task.toml").write_text(text)
+            unmark_owned(self.root, "t1")  # 0.15.0: the --expect form at medium risk
         self.red_then_build()
         self.log_attacks()
         return herd.verify(self.root, "t1")
@@ -115,6 +118,8 @@ class TestVerbatimBlock(Base):
 
 
 class TestRequiredFields(Base):
+    owned = False  # 0.15.0: --expect at medium or high risk (G5 needs cases): the marker is removed
+
     def ready(self, text, risk=None):
         self.start(text)
         if risk:
@@ -169,6 +174,8 @@ class TestInputsRefused(Base):
     `inputs = "..."` inside each [[criteria]] table and ignored the 0.9.0 warning)."""
     MISPLACED = NO_INPUTS.replace('check = {}'.format(json.dumps(APP_CHECK)),
                                   'inputs = "Maps from 5 generated layout families"\ncheck = {}'.format(json.dumps(APP_CHECK)))
+
+    owned = False  # 0.15.0: --expect at medium or high risk (G5 needs cases): the marker is removed
 
     def ready(self, text, risk=None):
         self.start(text)
@@ -250,6 +257,8 @@ class TestCorrections(Base):
     the human's change (a Haiku run re-split its quotes after a reviewer FAIL and could not finish)."""
     REQ = "Build it. It must return 1 for any call. It must be fast. Errors print one line."
 
+    owned = False  # 0.15.0: --expect at medium or high risk (G5 needs cases): the marker is removed
+
     def toml(self, *crit):
         head = 'goal = "g"\ntest_budget = "probes"\nknown_limits = "none"\ninputs = []\n'
         return head + "".join(f'\n[[criteria]]\nid = "{cid}"\ntext = {json.dumps(text)}\nsource = "{src}"\n'
@@ -259,6 +268,7 @@ class TestCorrections(Base):
     def ready(self, *crit, request=True):
         herd.init_task(self.root, "t1", "g", request=self.REQ if request else None)
         (self.root / ".herd/tasks/t1/task.toml").write_text(self.toml(*crit))
+        unmark_owned(self.root, "t1")  # 0.15.0: the --expect form at medium risk
         (self.root / "tests").mkdir(exist_ok=True)
         (self.root / "tests/test_app.py").write_text("import app\n")
         herd.verify(self.root, "t1")  # red

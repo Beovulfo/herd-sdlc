@@ -223,6 +223,7 @@ class TestGitCalls(unittest.TestCase):
         self.herd("init", "t1", "Add a greeting")
         T.no_design(self.root)
         (self.root / ".herd/tasks/t1/task.toml").write_text(ONE)
+        T.unmark_owned(self.root, "t1")  # 0.15.0: these attacks log the --expect form
         for a in herd.ATTACKS:
             herd.add_note(self.root, "t1", "tried", f"{a} attack", attack=a, check=T.OK, **T.PROGRAMS.get(a, {}))
         (self.root / "greet.txt").write_text("hello")

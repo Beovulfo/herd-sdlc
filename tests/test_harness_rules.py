@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 from scripts import herd
-from tests.test_herd_cli import OK, PROGRAMS, run_herd, stub_first_verify_refusal
+from tests.test_herd_cli import OK, PROGRAMS, run_herd, stub_first_verify_refusal, unmark_owned
 
 REQUEST = "Add f() to app.py. It must return 1 for any call."
 APP_CHECK = "python3 -c \"import app; assert app.f() == 1\""
@@ -72,9 +72,13 @@ class Base(unittest.TestCase):
     def cli(self, *args):
         return run_herd(self.root, *args)
 
+    owned = True  # 0.15.0: init marks the task owned (designer's cases); a class that logs only --expect sets False
+
     def start(self, text=TASK, goal="Add f() to app.py"):
         herd.init_task(self.root, "t1", goal, request=REQUEST)
         (self.root / ".herd/tasks/t1/task.toml").write_text(text)
+        if not self.owned:  # --expect at medium or high risk needs the cases (G5): these tests check the --expect rule
+            unmark_owned(self.root, "t1")
 
     def red_then_build(self):
         """Red first done right: a test file, the failing verify, then the code."""
@@ -91,6 +95,8 @@ class Base(unittest.TestCase):
 
 
 class TestRedFirst(Base):
+    owned = False  # 0.15.0: --expect at medium or high risk (G5 needs cases): the marker is removed
+
     def test_code_before_the_first_verify_is_flagged_and_needs_a_reason(self):
         self.start()
         (self.root / "app.py").write_text("def f():\n    return 1\n")  # code before any check ran
@@ -160,6 +166,8 @@ class TestRiskAndReview(Base):
         self.assertIn("Risk: high", herd.report(ev))
 
 class TestFrozenHumanCriteria(Base):
+    owned = False  # 0.15.0: --expect at medium or high risk (G5 needs cases): the marker is removed
+
     def test_a_human_criterion_changed_or_removed_after_the_first_verify_blocks_done(self):
         self.start()
         self.red_then_build()
@@ -190,6 +198,8 @@ class TestFrozenHumanCriteria(Base):
 
 
 class TestFinalReport(Base):
+    owned = False  # 0.15.0: --expect at medium or high risk (G5 needs cases): the marker is removed
+
     def test_done_prints_the_final_report_from_evidence_and_notes(self):
         self.start()
         self.red_then_build()
@@ -256,6 +266,8 @@ class TestWarningsAndEscalation(Base):
 
 
 class TestCommitBeforeDone(Base):
+    owned = False  # 0.15.0: --expect at medium or high risk (G5 needs cases): the marker is removed
+
     def ready(self):
         self.start()
         self.red_then_build()
@@ -284,6 +296,8 @@ class TestCommitBeforeDone(Base):
 
 class TestReviewFindings(Base):
     """The holes a fresh-context review found in the first version of these rules."""
+
+    owned = False  # 0.15.0: --expect at medium or high risk (G5 needs cases): the marker is removed
 
     def test_files_dirty_before_init_are_not_the_agents_code(self):
         (self.root / "app.py").write_text("x = 1\n")  # the human's uncommitted work
@@ -350,6 +364,8 @@ class TestReviewFindings(Base):
 
 class TestSecondReview(Base):
     """The holes a second fresh-context review found."""
+
+    owned = False  # 0.15.0: --expect at medium or high risk (G5 needs cases): the marker is removed
 
     def ready(self, text=TASK):
         self.start(text)
@@ -455,6 +471,8 @@ class TestSecondReview(Base):
 class TestThirdReview(Base):
     """The holes a third fresh-context review found."""
 
+    owned = False  # 0.15.0: --expect at medium or high risk (G5 needs cases): the marker is removed
+
     def test_a_faked_upgrade_keeps_the_risk_and_needs_a_reason(self):
         herd.init_task(self.root, "t1", "Change auth/session.py", request="Change auth/session.py")
         (self.root / ".herd/tasks/t1/task.toml").write_text(TASK)
@@ -530,6 +548,8 @@ class TestThirdReview(Base):
 
 class TestNarrowedClaims(Base):
     """Lesson from 12 Haiku runs: a limit that narrows the human's any/every claim reaches the human."""
+
+    owned = False  # 0.15.0: --expect at medium or high risk (G5 needs cases): the marker is removed
 
     def test_a_limit_that_narrows_an_any_claim_is_not_proven_and_warned(self):
         narrowed = TASK.replace('known_limits = "Repeated calls are not timed."',
@@ -729,6 +749,8 @@ class TestStopRecord(Base):
     """Part C of docs/designs/herd-guardrails.md: stopped.json for every stop without `herd done`."""
     FIELDS = {"at", "reason", "detail", "problems", "evidence", "elapsed_s", "gate_blocks", "resumable", "next"}
 
+    owned = False  # 0.15.0: --expect at medium or high risk (G5 needs cases): the marker is removed
+
     def record(self):
         return json.loads((self.root / ".herd/tasks/t1/stopped.json").read_text())
 
@@ -890,6 +912,8 @@ class TestStopRecord(Base):
 
 class TestStopRecordAttacks(Base):
     """The adversarial pass on the stop record (skills/run/adversarial.md)."""
+
+    owned = False  # 0.15.0: --expect at medium or high risk (G5 needs cases): the marker is removed
 
     def record(self):
         return json.loads((self.root / ".herd/tasks/t1/stopped.json").read_text())

@@ -1,4 +1,4 @@
-"""Issue #216: `narrowings` in task.toml, the quote check, and 'Assumptions not in your request'."""
+"""Issue #216: `narrowings` in task.toml, the quote check, and 'Limits the design adds'."""
 import json
 import random
 import unittest
@@ -7,7 +7,7 @@ from pathlib import Path
 from tests.test_herd_cli import SKILLS, Base, herd, run_herd
 
 REQUEST = "Read the list of products (id:short name).\nPrint one line per product."
-HEADING = "## Assumptions not in your request"
+HEADING = "## Limits the design adds"
 CRITERIA = '\n[[criteria]]\nid = "C1"\ntext = "t"\nsource = "agent-proposed"\ncheck = "test -n x && python3 -c 1"\n'
 BUDGET = 'test_budget = "t"\nknown_limits = "k"\ninputs = []\n'
 
@@ -126,27 +126,34 @@ class TestSection(Narrow):
     def section(self, text):
         return text.split(HEADING + "\n\n", 1)[1].split("\n\n", 1)[0].splitlines()
 
-    def test_quoteless_entry_is_shown_at_the_top_and_done_passes(self):
+    def test_every_entry_is_shown_with_its_quote_and_done_passes(self):
         md, body = self.done(entry("id an integer") + entry("one line each", "one line per product"))
         for text, after in ((md, "| id | status |"), (body, "**Result:**")):
-            self.assertEqual(self.section(text), ["- id an integer"])
+            self.assertEqual(self.section(text), ["- id an integer", '- one line each (quote: "one line per product")'])
             self.assertLess(text.index(HEADING), text.index(after))
 
-    def test_no_section_when_all_quoted_or_empty(self):
-        md, body = self.done(entry("one line each", "one line per product"))
+    def test_no_section_when_empty(self):
+        md, body = self.done("narrowings = []")
         self.assertNotIn(HEADING, md + body)
 
-    def test_a_bad_quote_never_hides_a_limit(self):
+    def test_a_bad_quote_is_never_shown_as_yours(self):
         md, body = self.done(entry("id an integer", "an integer id"))
-        self.assertEqual(self.section(md), ["- id an integer"])
-        self.assertEqual(self.section(body), ["- id an integer"])
+        want = ['- id an integer (quote not in your request: "an integer id")']
+        self.assertEqual(self.section(md), want)
+        self.assertEqual(self.section(body), want)
 
     def test_generated_entries_are_all_counted(self):
         rng = random.Random(7)
         rows = [(rng.choice(["same limit", f"limit {i}", f"two\nlines {i}", f"## head {i}"]),
-                 rng.choice([None, "id:short name", "not there"])) for i in range(40)]
+                 rng.choice([None, "id:short name", "(id:short name).\nPrint", "not there"])) for i in range(40)]
         task = {"narrowings": [{"limit": x} | ({} if q is None else {"quote": q}) for x, q in rows]}
-        want = [" ".join(x.split()) for x, q in rows if q is None or REQUEST.find(q) < 0]
+        want = []
+        for x, q in rows:
+            line = " ".join(x.split())
+            if q is not None:
+                label = "quote" if REQUEST.find(q) >= 0 else "quote not in your request"
+                line += f' ({label}: "{" ".join(q.split())}")'
+            want.append(line)
         self.assertEqual(herd.assumptions(task, REQUEST), want)
 
     def test_a_wrongly_shaped_value_is_still_shown(self):

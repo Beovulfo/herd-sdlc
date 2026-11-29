@@ -39,7 +39,7 @@ flowchart LR
 
 `herd init` records your request itself: the text of your latest `/herd:run` message in the session log. `--request` counts only when there is none; a differing one is kept as a decision note.
 
-The designer lists every limit it puts on a valid input in top-level `narrowings` in task.toml (`narrowings = []` if none). `herd check` fails on a missing list, a bad entry or a `quote` that is not a literal substring of the request, and the entries without a verified quote appear as "Assumptions not in your request" in `evidence.md` and the PR description (0.17.0).
+The designer lists every limit it puts on a valid input in top-level `narrowings` in task.toml (`narrowings = []` if none). `herd check` fails on a missing list, a bad entry or a `quote` that is not a literal substring of the request, and `evidence.md` and the PR description list every narrowing under "Limits the design adds", each with its quote when it has one, marked as in your request or not (0.17.0). The quote check does not prove the quote allows the limit, so the human judges each one.
 
 Every criterion has a `check`, a shell command where exit 0 means pass. Before any code, the agent also logs six standard attacks, so they shape the design. On the standard route the first `herd verify` refuses while one has no note. For `recount`, `refusal` and `other-reading`, `--covered-by <criterion id>` reuses a criterion's check instead of a second test.
 

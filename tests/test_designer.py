@@ -16,7 +16,8 @@ BRIEF = ("Challenge your own understanding of the request and its business conte
          "Be specific: every success criterion you propose and every input form must state exactly what the program "
          "accepts, what it does with it and what it refuses, so that no choice is left unstated. Then update your Herd "
          "task to match your decisions (the human's criteria stay word for word), write your attacks and run herd "
-         "verify.")
+         "verify."
+         " When the request describes output in steps, events, lines, records or state, say in a criterion text, not only in `coverage`, what one of them is, and name every case or input that must produce it.")
 TASK = '''goal = "Add a greeting"
 test_budget = "one check"
 known_limits = "none known"

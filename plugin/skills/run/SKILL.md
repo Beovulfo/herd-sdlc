@@ -6,9 +6,9 @@ argument-hint: "<the task, one or two sentences>"
 
 # Herd run: goal in, evidence out
 
-Work the task to the end without waiting. You deliver code plus **evidence** that the criteria pass. "Done" means `herd done` succeeded, not that you say so. A Stop hook enforces it.
+Work the task to the end without waiting on the human. You deliver code plus **evidence** that the criteria pass. "Done" means `herd done` succeeded, not that you say so. A Stop hook enforces this while your task is active.
 
-`herd <command>` means `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/herd.py" <command>`, written out in full every time, never stored in a shell variable, run from the project root (or the task's worktree). Checks in `task.toml` too.
+`herd <command>` means `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/herd.py" <command>`, written out in full every time, never stored in a shell variable, run from the project root (or the task's worktree). Checks in `task.toml` run from there too.
 
 Reference files hold the detail of a step. When a step names one, open it and read all of it before you act on that step. A summary in this file never replaces it: [quick.md](quick.md) (quick route), [worktree.md](worktree.md) (own worktree), [adversarial.md](adversarial.md) (every standard-route task), [pr.md](pr.md) (pull request).
 

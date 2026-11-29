@@ -125,7 +125,32 @@ source = "agent-proposed"
 check = {check}
 '''
 
-VACUOUS = re.compile(r"(true|:|exit 0|(?:echo|printf)\b.*|test -[fe] \S+)")
+VACUOUS = re.compile(r"(true|:|exit( \d+)?|(?:echo|printf)\b.*|test -[fe] \S+)")  # one command of a chain
+CHAIN = ("&&", "||", ";", "|", "&", "\n")
+
+
+def vacuous(cmd):
+    """True when cmd runs no project code: each command of its chain is `true`, `:`, `exit N`, echo, printf or
+    `test -f/-e PATH`, and none substitutes one (`$(...)`, backticks; a single-quoted one is text)."""
+    cmd = cmd.strip()
+    if re.search(r"\$\(|`", re.sub(r"'[^']*'", "", cmd)):
+        return False
+    lex = shlex.shlex(cmd, posix=False, punctuation_chars=True)  # keeps quotes, so a quoted `;` is not a chain
+    lex.whitespace = " \t\r"  # a newline separates commands
+    try:
+        parts, cur = [], []
+        for t in lex:
+            if t in CHAIN:
+                parts.append(cur)
+                cur = []
+            else:
+                cur.append(t)
+    except ValueError:  # unbalanced quotes
+        return bool(VACUOUS.fullmatch(cmd))
+    parts = [p for p in parts + [cur] if p]
+    return bool(parts) and all(VACUOUS.fullmatch(" ".join(p)) for p in parts)  # ponytail: `\$(` escaped is not seen
+
+
 PER_FILE_LINT = {
     "python": ('ruff check {file}', '["**/*.py"]'),
     "node": ('npx eslint {file}', '["**/*.js", "**/*.jsx", "**/*.ts", "**/*.tsx"]'),
@@ -643,9 +668,12 @@ def _pr_base(root, branch):
     An unpushed `herd/<slug>` branch passes on the base its task recorded."""
     if branch.startswith("herd/") and not _git(root, "branch", "-r", "--list", f"*/{branch}"):
         # cut from an unpushed task branch (a cancelled task's, issue #184): keep what that task targeted
-        recorded = _dir(root, branch[5:]) / "base"
-        if recorded.is_file() and recorded.read_text().strip():
-            return recorded.read_text().strip()
+        try:
+            recorded = (_dir(root, branch[5:]) / "base").read_text().strip()
+        except (OSError, ValueError):  # missing, or bytes that are not text
+            recorded = ""
+        if recorded and _git(root, "for-each-ref", "--count=1", f"refs/heads/{recorded}", f"refs/remotes/*/{recorded}"):
+            return recorded  # a base that no longer exists is ignored: the logic below decides
     upstream = _git(root, "rev-parse", "--abbrev-ref", f"{branch}@{{upstream}}").decode().strip()
     remote, _, name = upstream.partition("/")
     if name and not _git(root, "rev-parse", "--verify", "-q", f"refs/remotes/{remote}/{branch}"):
@@ -900,7 +928,7 @@ def check_warnings(task, request=None, notes=()):
                        "the human's words and put your own scenario in a separate agent-proposed criterion")
     for c in task.get("criteria", []):
         check = c.get("check")
-        if isinstance(check, str) and check.strip() and VACUOUS.fullmatch(check.strip()):
+        if isinstance(check, str) and check.strip() and vacuous(check):
             out.append(f"{c.get('id', '?')}: check `{check.strip()}` does not run project code, so it proves little")
     return out
 
@@ -1423,7 +1451,7 @@ def _program_fault(kind, p, expect=None):
 
 def vacuous_program(cmd):
     """VACUOUS for a --refuses or --example command, except one that pipes into a program (`echo x | prog`)."""
-    if not VACUOUS.fullmatch(cmd.strip()):
+    if not vacuous(cmd):
         return False
     lex = shlex.shlex(cmd, posix=False, punctuation_chars=True)  # keeps quotes, so a quoted `|` is not a pipe
     try:
@@ -1479,7 +1507,7 @@ def _covered(a, cid, results):
         return
     a["status"] = "nocheck" if r["status"] == "unchecked" else r["status"]
     a["exit_code"], a["output_tail"], a["zero_tests"] = r["exit_code"], r["output_tail"], r["zero_tests"]
-    a["vacuous"] = a["status"] == "passing" and bool(VACUOUS.fullmatch(r["check"].strip()))
+    a["vacuous"] = a["status"] == "passing" and vacuous(r["check"])
 
 
 def run_attacks(root, notes, results):
@@ -1503,7 +1531,7 @@ def run_attacks(root, notes, results):
             a["output_tail"] = out[-TAIL_CHARS:]
             a["status"] = "passing" if a["exit_code"] == 0 else "failing"
             a["zero_tests"] = a["status"] == "passing" and ran_zero_tests(out)
-            a["vacuous"] = bool(VACUOUS.fullmatch(a["check"]))  # runs no project code: proves nothing
+            a["vacuous"] = vacuous(a["check"])  # runs no project code: proves nothing
             _run_programs(root, n, a, ran)
         elif a["covered_by"] and a["attack"] in COVERABLE:
             _covered(a, a["covered_by"], results)
@@ -3261,8 +3289,7 @@ def _note_command(root, args):
                          else "no note text")
     number = add_note(root, _slug_arg(root, []), kinds[flags[0]], rest[0], **opts)
     check = opts["check"]
-    vacuous = [check] if check and VACUOUS.fullmatch(check.strip()) else []
-    for cmd in vacuous + [opts[k] for k in PROGRAM_FLAGS if opts[k] and vacuous_program(opts[k])]:
+    for cmd in ([check] if check and vacuous(check) else []) + [opts[k] for k in PROGRAM_FLAGS if opts[k] and vacuous_program(opts[k])]:
             print(f"warning: `{cmd.strip()}` runs no project code, so it does not count for {opts['attack']}",
                   file=sys.stderr)
     about = "" if number is None else f" #{number}" if kinds[flags[0]] == "open" else f", closes open #{number}"
@@ -3338,6 +3365,9 @@ def main(argv):  # noqa: C901
                     print(json.dumps(out))
         elif cmd == "verify":
             only, args = _opt(args, "--only")
+            if only is not None and "--red" in args:
+                print("herd: `--only` cannot be used with `--red`: --red runs every check once, before any code", file=sys.stderr)
+                return 1
             if only is not None:
                 ok, lines = verify_only(root, _slug_arg(root, [a for a in args if a not in ("--verbose", "--fresh")]), only)
                 print("\n".join(lines))
@@ -3383,6 +3413,11 @@ def main(argv):  # noqa: C901
                         wrong = ["no criterion has a check"]
                     if wrong:
                         print(f"red first not met: {'; '.join(wrong)}: tighten the check or fix its command")
+                        return 1
+                    early = (ev.get("red") or {}).get("code_before")
+                    if early:
+                        print(f"red first not met: code already existed before the first verify: {', '.join(early[:5])}"
+                              + (" and more" if len(early) > 5 else ""))
                         return 1
                     print(f"{len(ran)} of {len(ran)} criteria failing, as expected before the build")
                     return 0

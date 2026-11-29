@@ -244,6 +244,17 @@ class TestHygiene(Base):
         for check in ("python3 -m unittest", "pytest -q", "grep -q hello out.txt && ./run", ""):
             self.assertEqual(self.warn(check), [], check)
 
+    def test_chained_commands_are_not_vacuous(self):  # 0.14.14 release review
+        for check in ("printf x && python3 -m unittest", "echo start; pytest", "echo a || make test",
+                      "echo $(date)", "echo `date`", "echo \"$(date)\"", "echo a | python3 prog.py", "true\npytest"):
+            self.assertEqual(self.warn(check), [], check)
+        for check in ("echo 'a && b'", "echo 'a;b'", "echo '$(date)'", "echo a; true", "echo no >&2; exit 1",
+                      "test -f x && echo ok"):
+            self.assertEqual(len(self.warn(check)), 1, check)
+        self.assertTrue(herd.vacuous_program("echo a || true"))  # the --refuses/--example rule is unchanged
+        self.assertFalse(herd.vacuous_program("echo a | true"))
+        self.assertFalse(herd.vacuous_program("echo a && python3 prog.py"))
+
     def test_hygiene_cli_prints_warning_and_exits_zero(self):
         self.task(TASK.replace("test -f greet.txt", "true"))
         p = run_herd(self.root, "check")
@@ -1234,6 +1245,23 @@ class TestCli(Base):
         self.assertEqual(rc, 1, out)
         self.assertIn("red first not met: C1 ran zero tests", out)
 
+    def test_red_flag_refuses_when_code_existed_before_red(self):  # 0.14.14 release review
+        self.red_task()
+        (self.root / "early.py").write_text("x = 1\n")  # code written before the first verify
+        rc, out, _ = self.run_cli("verify", "--red")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("code already existed before the first verify: early.py", out)
+        self.assertNotIn("as expected before the build", out)
+
+    def test_only_with_red_is_refused(self):  # 0.14.14 release review
+        self.red_task()
+        for args in (("--only", "C1", "--red"), ("--red", "--only", "C1")):
+            rc, out, err = self.run_cli("verify", *args)
+            self.assertEqual((rc, out), (1, ""), args)
+            self.assertEqual(len(err.strip().splitlines()), 1, err)
+            self.assertIn("`--only` cannot be used with `--red`", err)
+            self.assertNotIn("Traceback", err)
+
     def test_done_without_review_at_medium_and_high_risk(self):
         for risk in ("medium", "high"):
             with self.subTest(risk=risk):
@@ -1583,6 +1611,26 @@ class TestTaskBranch(Base):
             self.assertEqual(self._base("b"), "trunk")
         finally:
             shutil.rmtree(origin, ignore_errors=True)
+
+    def cancelled_a(self, base_bytes):
+        """Cancel task a on start's unpushed herd/a branch, then overwrite the base it recorded."""
+        self.assertEqual(self.cli("init", "a", "g").returncode, 0)
+        self.assertEqual(self.cli("cancel", "a", "--reason", "x").returncode, 0)
+        (self.root / ".herd/tasks/a/base").write_bytes(base_bytes)
+
+    def test_init_ignores_a_recorded_base_that_is_gone(self):  # 0.14.14 release review
+        self.cancelled_a(b"deleted-branch\n")
+        p = self.cli("init", "b", "g")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertNotIn("Traceback", p.stderr)
+        self.assertEqual(self._base("b"), "herd/a")  # the old logic: herd/a is the branch init was cut from, not a pushed one
+        self.assertNotEqual(self._base("b"), "deleted-branch")
+
+    def test_init_ignores_an_unreadable_recorded_base(self):  # 0.14.14 release review
+        self.cancelled_a(b"\xff\xfe")
+        p = self.cli("init", "b", "g")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertNotIn("Traceback", p.stderr)
 
     def test_init_from_a_pushed_task_branch_keeps_it_as_the_base(self):
         origin = self.root.parent / (self.root.name + "-up.git")

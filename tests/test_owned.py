@@ -539,8 +539,9 @@ class TestOwnedDocs(unittest.TestCase):
         for name in ("README.md", "docs/how-it-works.md"):
             for want in ("--cases", "--owned-changed"):
                 self.assertIn(want, self.read(name), name)
-        entry = self.read("CHANGELOG.md").split("\n## 0.15.0\n")[1].split("\n## ")[0]  # its own release, not the newest
-        for want in ("#190", "--cases"):
+        entries = self.read("CHANGELOG.md").split("\n## ")  # by version: later releases go on top
+        entry = next(e for e in entries if e.startswith("0.15.0\n"))
+        for want in ("0.15.0", "#190", "--cases"):
             self.assertIn(want, entry)
 
     def test_owned_docs_usage_names_the_flags(self):

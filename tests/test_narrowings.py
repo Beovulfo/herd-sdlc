@@ -180,6 +180,7 @@ class TestHandCases(Narrow):
             for name, (given, expected) in cases.items():
                 (folder / f"{name}.in").write_text(given)
                 (folder / f"{name}.out").write_text(expected)
+            herd.add_note(self.root, "t1", "case-check", "cases checked", verdict="consistent")  # issue #219
             for a in herd.ATTACKS:
                 more = PROGRAMS.get(a, {})
                 if a == "other-reading":

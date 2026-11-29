@@ -73,6 +73,23 @@ class TestDocsSync(unittest.TestCase):
             self.assertEqual([g for g in globs if g not in floor], [])
         self.assertNotIn("| `[review]`", text)
 
+    def test_how_it_works_gives_the_latest_benchmark(self):  # issue #210
+        lines = read("README.md").splitlines()
+        head = next(x for x in lines if x.startswith("| Measure, latest"))
+        version = re.search(r"Herd (\d+\.\d+\.\d+)", head).group(1)
+        def figure(start, column):
+            return row("\n".join(lines), start).split("|")[column].split("\u00b1")[0].strip()
+        want = [f"Herd {version}"] + [figure(m, c) for m in ("| Runs with every store valid", "| Cost per run |")
+                                      for c in (2, 4, 6)]
+        notes = read("docs/how-it-works.md").split("## Benchmark notes")[1]
+        self.assertEqual([w for w in want if w not in notes], [])
+
+    def test_claude_layout_names_every_folder(self):  # issue #210
+        text = read("CLAUDE.md")
+        folders = [d for top in ("docs", "examples") for d in (ROOT / top).iterdir()
+                   if d.is_dir() and not d.name.startswith((".", "__"))]
+        self.assertEqual(sorted(d.name for d in folders if f"{d.name}/" not in text), [])
+
     def test_attacks_are_all_named(self):
         for text in (read("plugin/skills/run/adversarial.md"), herd.USAGE["note"]):
             self.assertEqual([a for a in herd.ATTACKS if a not in text], [], text[:80])

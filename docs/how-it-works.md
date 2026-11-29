@@ -21,7 +21,7 @@ CI tests Python 3.13, and also 3.11 and 3.12 when code changes. For a trivial ch
 
 ```mermaid
 flowchart LR
-    A[Goal] --> B[Intake and risk floor<br/>branch herd/slug<br/>opt-in: own worktree]
+    A[Goal] --> B[Intake and risk floor<br/>branch herd/slug<br/>optional: own worktree]
     B -->|standard| C[Criteria with checks]
     B -->|trivial: quick route| Q[One criterion, one check]
     C --> K[Plan 6 attacks<br/>each with a check]
@@ -80,7 +80,7 @@ All settings: [Settings](https://github.com/Beovulfo/herd-sdlc/wiki/Settings).
 
 ## Mutation testing
 
-A green suite shows the tests pass, not that they would fail on a bug. Mutation testing changes the code (flips a comparison, drops a branch, swaps a string) and reports each change no test catches. It is local and opt-in, not in CI: a run takes minutes per group.
+A green suite shows the tests pass, not that they would fail on a bug. Mutation testing changes the code (flips a comparison, drops a branch, swaps a string) and reports each change no test catches. You run it by hand on your machine, not in CI: a run takes minutes per group.
 
 ```sh
 python3 tests/mutate.py gate                  # or guard, done, verify, triage
@@ -107,7 +107,9 @@ Limits: mutmut runs, for each mutant, only the tests that called the mutated fun
 
 ## Benchmark notes
 
-The task is a route optimizer for picking a shopping list in a supermarket, run with Claude Sonnet 5.5 and Claude Haiku 5.5, 6 runs each. The 0.3.1 round, including both no plugin columns, used emulated sessions; the 0.12.1 arm used real headless sessions, so the two differ in method.
+The latest results (2026-11-29, strict scoring): Herd 0.15.0 (Sonnet designs, Haiku builds) was fully correct in 6 of 6 runs at $0.48 per run; bare Sonnet in 2 of 6 at $0.52; bare Opus in 0 of 3 at $2.51. Per-arm table and limits: [README](../README.md#benchmark).
+
+Earlier rounds: the task is a route optimizer for picking a shopping list in a supermarket, run with Claude Sonnet 5.5 and Claude Haiku 5.5, 6 runs each. The 0.3.1 round, including both no plugin columns, used emulated sessions; the 0.12.1 arm used real headless sessions, so the two differ in method.
 
 In 0.14.0 (see [changelog](../CHANGELOG.md)), end to end, a Sonnet design with a Haiku build scored 39.3 of 40 stores on tiers S, M, L, against 38.0 for Haiku alone; the changelog does not state the run count for this.
 

@@ -11,6 +11,7 @@ review the evidence. Requirements: [`docs/PRD.md`](docs/PRD.md). Changes: [`CHAN
 - `tests/`: `test_*.py` files, by module or by feature.
 - `docs/designs/`: specs, written with the Elephant-Goldfish Model (Herd dogfoods its own method). `docs/spikes/`: experiments. `docs/backlog.md`: deferred ideas. `docs/how-it-works.md`: the detail behind the README (run steps, models, settings, benchmark notes).
 - `examples/supermarket-route/`: the benchmark, with and without Herd.
+- `examples/design-eval/`: the design-step eval. `docs/launch/`: launch drafts.
 - `examples/bus-transfer/`: the second benchmark; when `examples/` changed, CI runs its verifier tests `test_bus_verify` and `test_bus_probe` from `examples/bus-transfer/verifier/` (with `BUS_FULL=1` for `test_bus_verify`).
 
 ## Checks

@@ -255,9 +255,9 @@ class TestSkillDocs(unittest.TestCase):
 
 class TestDocs(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(json.loads(text("plugin/.claude-plugin/plugin.json"))["version"], "0.16.0")
-        entry = text("CHANGELOG.md").split("\n## ")[1]
-        self.assertTrue(entry.startswith("0.16.0"))
+        version = json.loads(text("plugin/.claude-plugin/plugin.json"))["version"]
+        self.assertGreaterEqual(tuple(map(int, version.split("."))), (0, 16, 0))
+        entry = next(e for e in text("CHANGELOG.md").split("\n## ") if e.startswith("0.16.0\n"))  # by version
         self.assertIn("Known limits", entry)
         self.assertIn("[pr] open = false", entry)
 

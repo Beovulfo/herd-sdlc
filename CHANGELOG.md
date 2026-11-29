@@ -17,6 +17,7 @@ A check, attack command, `--refuses` or `--example` that was only `printf ...` c
 
 - **Fixed:** `printf` is vacuous like `echo` for `herd check`, `herd verify`, `herd note` and `herd done`. As with `echo`, a `--refuses` or `--example` command that pipes into a program (`printf 'milk\n' | python3 prog.py`) still counts.
 - **Changed:** the test fixtures that used `printf` as a passing attack command now run `expr` and `ls`.
+- **Fixed:** `herd init` after `herd cancel` recorded the cancelled task's unpushed branch `herd/<slug>` as the PR base, so `herd pr` failed with "Base ref must be a branch" (issue #184). A task cut from an unpushed `herd/<slug>` branch now takes the base that task recorded (`main`, or the upstream name of the #148 case); a pushed `herd/<slug>` branch stays the base.
 - **Known limits:** the rule is a short list of command shapes: `sh -c 'printf ok'` or `cat file` runs no project code and is not refused. Not tried in a live session.
 
 The guard allowed `(cd sub); git push`, `x=$(date); git push --force`, `x="$(echo ")"; git push)"`, `git clean --f`, `git clean --fo` and `chmod -w .herd/active` during a task. Mutation testing found it (issue #178, part of #157).

@@ -2,6 +2,15 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## Unreleased
+
+Mutation testing of the rule-enforcing code (issue #157). A green suite shows the tests pass, not that they would fail on a bug. Tests and a local script only: nothing under `plugin/` changed, so the plugin version stays.
+
+- **Added:** `tests/mutate.py GROUP` (gate, guard, done, verify, triage) runs mutmut 3.9.0 through `uvx`, so nothing is added to the project and the standard-library rule holds. It mutates one group's functions in a copy of the repository and prints each surviving mutant at its source line. Not in CI: a group takes 1 to 30 minutes. How to run it and the scope: `docs/how-it-works.md`, "Mutation testing".
+- **Added:** tests for the survivors in gate (`tests/test_gate_mutants.py`), guard (`tests/test_guard_mutants.py`), done (`tests/test_done_mutants.py`) and triage (`tests/test_herd_triage.py`). Before, no test covered the guard's session-log rule, and most of the Stop gate's and `herd done`'s messages were not checked word for word.
+- **Found:** the guard allows `(cd sub); git push`, `x=$(date); git push --force`, a `git push` inside a `$(...)` with a quoted `)`, `git clean --f` and `--fo` (git reads both as `--force`), and `chmod -w .herd/active`. Not fixed here: issue #178.
+- **Known limits:** mutmut picks, per mutant, only the tests that called the function in the same process, so a test that reaches it only through a `herd.py` subprocess is not picked. The verify group was sampled (285 of 1174 mutants) to keep the run under about 2 hours. Survivors marked equivalent are listed with a reason in the pull request that closes #157.
+
 ## 0.14.14
 
 A check, attack command, `--refuses` or `--example` that was only `printf ...` counted as evidence, while the same command with `echo` was refused as running no project code (issue #173).

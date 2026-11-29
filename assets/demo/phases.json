@@ -1,23 +1,27 @@
 {
-  "_masks": "[start_s, end_s, y_top, y_bottom]: hide the account usage notice under the prompt at the start",
-  "masks": [[1.8, 5.3, 232, 258], [5.1, 10.1, 251, 278]],
+  "_masks": "[start_s, end_s, y_top, y_bottom] with an optional x_left, x_right: hide the account plan in the header, a free-review notice in the slash menu, and a free-review tip from a hook. Specific to this recording.",
+  "masks": [
+    [0, 39.95, 79, 99, 278, 420],
+    [0.85, 0.95, 291, 314],
+    [349.35, 350.85, 505, 548],
+    [350.85, 352.65, 428, 470],
+    [352.65, 358.95, 370, 411]
+  ],
   "phases": [
-    [0, "intake", "The human sends one message: a goal and two examples."],
-    [11.5, "intake", "Intake: herd status, no task yet. Sonnet designs here; a Haiku builder will write the code."],
-    [17, "intake", "herd init starts the task on its own branch, herd/slugify. Risk: medium."],
-    [19, "criteria", "Criteria: Sonnet writes the checks and tests before any slugify code."],
-    [41.3, "second", "Second look: herd design-brief makes Sonnet challenge its own reading of the request."],
-    [97, "red", "Red first: attacks logged, then herd verify before any code. 0 of 5 pass: this failure is expected."],
-    [102.5, "build", "Build: a Haiku herd-builder subagent writes the code in the background."],
-    [104, "build", "Stop gate: Herd blocks Sonnet from finishing early, 3 times, then lets it wait."],
-    [198, "build", "The builder reports: all tests pass, herd verify 5 of 5."],
-    [200.4, "break", "Break it: Sonnet does not take the builder's word. It reads the code and probes it."],
-    [220, "break", "Found: some Unicode numbers are dropped, and invisible filler characters survive."],
-    [233.3, "break", "Two regression tests fail first, then the fix: 16 tests pass."],
-    [240.3, "break", "Every Unicode code point in 5 positions: 5,570,560 inputs, 0 failures."],
-    [265.6, "verify", "Logs its notes and limits, commits, runs herd verify and herd done."],
-    [270.5, "evidence", "herd done: 5 of 5 criteria proven, with the commit and an evidence file."],
-    [277, "evidence", "Final report: what is proven and what is not, decisions and limits."],
-    [292, "evidence", "end"]
+    [0, "goal", "The human sends one message: a goal and two examples. Then they wait."],
+    [10, "goal", "Goal: herd status. Sonnet 5.5 designs here; a Haiku 5.5 builder will write the code."],
+    [18, "criteria", "Criteria: herd init starts branch herd/slugify; Sonnet writes checks and tests before any code."],
+    [60, "second", "Second look: herd design-brief makes Sonnet challenge its own reading of the request."],
+    [65, "case", "Hand-solved case: titles with their expected slugs, written by hand before any code."],
+    [71.5, "attacks", "Attacks: six standard attacks logged, each with a check or the reason it cannot apply."],
+    [74, "red", "Red: herd verify --red before any code. All 4 criteria fail, as expected."],
+    [77, "build", "Build: a Haiku 5.5 herd-builder subagent writes slugify until the checks pass."],
+    [204, "build", "Break it: Sonnet reads the code, then a fresh agent attacks it."],
+    [258, "build", "Real bugs found. Sonnet adds regression tests; the Haiku builder fixes them."],
+    [331, "verify", "Verify: Sonnet probes more inputs, commits, then herd verify: 4 passing, 0 failing."],
+    [354, "done", "Done: herd done accepts the task. 4 of 4 criteria proven, with an evidence file."],
+    [359.5, "pr", "Evidence ready for the PR. No pull request: this demo repository has no GitHub remote."],
+    [360.3, "pr", "The report: not proven, caveats, decisions, limits. You review the evidence."],
+    [368, "pr", "end"]
   ]
 }

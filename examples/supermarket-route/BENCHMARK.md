@@ -173,3 +173,20 @@ python3 examples/supermarket-route/images/make_images.py
 ```
 
 The raw output of every run is in [`runs/results/`](runs/results), and per-run tokens, requests, tool calls, time and cost are in [`runs/usage.json`](runs/usage.json).
+
+## Latest: Herd 0.15.0 and the Sonnet comparison (2026-11-29)
+
+Real headless `claude -p` sessions with all hooks, the same prompt and the same hidden verifier (48 stores) and bad-input probe.
+A Sonnet 5.5 subagent designs in every leg. Haiku 5.5 builds, except in the Sonnet leg. Mean ± sd:
+
+| Result | Haiku + Herd 0.15.0 (6 runs) | Haiku + Herd 0.14.14 (6) | Haiku + Herd 0.14.13 (6) | Sonnet + Herd 0.14.14 (3) |
+| --- | --- | --- | --- | --- |
+| Valid stores, of 48 | 48.0 ± 0.0 | 46.7 ± 2.1 | 32.0 ± 24.8 | 48.0 ± 0.0 |
+| Runs with every store valid | 6 of 6 | 4 of 6 | 4 of 6 | 3 of 3 |
+| Bad inputs handled, of 6 | 6.0 ± 0.0 | 6.0 ± 0.0 | 5.8 ± 0.4 | 6.0 ± 0.0 |
+| Cost per run | $0.48 ± 0.10 | $0.59 ± 0.10 | $0.42 ± 0.13 | $1.17 ± 0.24 |
+| Active minutes per run | 9.3 ± 0.9 | 11.0 ± 3.1 | 8.1 ± 1.3 | 26.3 ± 8.3 |
+
+One task; 6 runs per leg (3 for Sonnet); the Sonnet leg ran on Herd 0.14.14, not 0.15.0.
+These numbers are copied from the [wiki page](https://github.com/Beovulfo/herd-sdlc/wiki/Benchmark), which has the per-run data.
+The run outputs are not in this repository, so `test_scoring` does not reproduce them.

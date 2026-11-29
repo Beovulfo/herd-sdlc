@@ -1,6 +1,6 @@
 ---
 name: herd-designer
-description: "Herd's designer for a standard-route task. Spawn it with the model `herd status` prints after `Design:`, before any code, to run init, criteria and inputs, the second look, the six attacks and red. A hook records its model. Call the Agent tool with `run_in_background: false`."
+description: "Herd's designer for a standard-route task. Spawn it with the model `herd status` prints after `Design:`, before any code, to run init, criteria and inputs, the second look, the six attacks and red. A hook records its model. Call the Agent tool with `run_in_background: false`; if it offers no such parameter, spawn, end your turn and wait for the completion notification."
 tools: Read, Grep, Glob, Bash, Edit, Write, Skill
 model: inherit
 ---

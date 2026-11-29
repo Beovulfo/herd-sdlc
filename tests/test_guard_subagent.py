@@ -1,8 +1,10 @@
 """Issue #181: the guard on an Agent call made from a subagent, and the route docs say for an orchestrating agent."""
 import json
+import os
 import re
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from scripts import herd
 from tests.test_herd_guard import Base
@@ -28,6 +30,12 @@ class TestSpike(unittest.TestCase):
 
 
 class TestGuardFromSubagent(Base):
+    def setUp(self):  # headless: an omitted `run_in_background` is denied (issue #213)
+        super().setUp()
+        headless = mock.patch.dict(os.environ, {"CLAUDE_CODE_ENTRYPOINT": "sdk-cli"})
+        headless.start()
+        self.addCleanup(headless.stop)
+
     def hook(self, **change):
         hook = recorded()
         hook["cwd"] = str(self.root)

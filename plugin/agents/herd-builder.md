@@ -1,6 +1,6 @@
 ---
 name: herd-builder
-description: "Herd's builder, for a session whose own model is not the `build` model. Spawn it with the model `herd status` prints after `Build:`, once the design is red. Call the Agent tool with `run_in_background: false`."
+description: "Herd's builder, for a session whose own model is not the `build` model. Spawn it with the model `herd status` prints after `Build:`, once the design is red. Call the Agent tool with `run_in_background: false`; if it offers no such parameter, spawn, end your turn and wait for the completion notification."
 tools: Read, Grep, Glob, Bash, Edit, Write, Skill
 model: inherit
 ---

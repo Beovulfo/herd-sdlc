@@ -70,7 +70,7 @@ Optional, in `herd.toml` at project root. All of them: [Settings](https://github
 
 On the supermarket route benchmark, Haiku + Herd 0.15.0 solved 48 of 48 stores in 6 of 6 runs at $0.48 per run, next to $1.17 for Sonnet + Herd 0.14.14.
 
-| Measure | Haiku + Herd 0.15.0 (6 runs) | Haiku + Herd 0.14.14 (6) | Haiku + Herd 0.14.13 (6) | Sonnet + Herd 0.14.14 (3) |
+| Measure, latest | Haiku + Herd 0.15.0 (6 runs) | Haiku + Herd 0.14.14 (6) | Haiku + Herd 0.14.13 (6) | Sonnet + Herd 0.14.14 (3) |
 | --- | --- | --- | --- | --- |
 | Valid stores, of 48 | 48.0 ± 0.0 | 46.7 ± 2.1 | 32.0 ± 24.8 | 48.0 ± 0.0 |
 | Runs with every store valid | 6 of 6 | 4 of 6 | 4 of 6 | 3 of 3 |

@@ -12,6 +12,8 @@ LATE = "other-reading attack was logged after the first verify"
 
 
 class TestOtherReading(Base):
+    owned = False  # 0.15.0: --expect at medium or high risk (G5 needs cases): the marker is removed
+
     def built(self, text=TASK):
         self.start(text)
         self.red_then_build()

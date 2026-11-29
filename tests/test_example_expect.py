@@ -43,6 +43,8 @@ OUTPUTS = generated_outputs()
 
 
 class Case(Base):
+    owned = False  # 0.15.0: --expect at medium or high risk (G5 needs cases): the marker is removed
+
     def setUp(self):
         super().setUp()
         self.start()

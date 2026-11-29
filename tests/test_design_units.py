@@ -8,6 +8,8 @@ PLUGIN = ROOT / "plugin"
 BRIEF_SRC = (PLUGIN / "scripts/herd.py").read_text()
 CRITERIA = (PLUGIN / "skills/criteria/SKILL.md").read_text()
 RUN = (PLUGIN / "skills/run/SKILL.md").read_text()
+ADVERSARIAL = (PLUGIN / "skills/run/adversarial.md").read_text()
+DESIGNER = (PLUGIN / "agents/herd-designer.md").read_text()
 
 # The new sentences, each a fragment that must appear in its file.
 NEW_TEXT = {
@@ -15,7 +17,15 @@ NEW_TEXT = {
     "criteria unit": (CRITERIA, "what one unit is"),
     "criteria spread": (CRITERIA, "real spread of values"),
     "run": (RUN, "never stored in a shell variable"),
+    "adversarial cases": (ADVERSARIAL, "owned/cases"),
+    "adversarial change": (ADVERSARIAL, "--owned-changed"),
+    "designer cases": (DESIGNER, "owned/cases"),
+    "run cases": (RUN, "--cases"),
+    "owned file fault": (BRIEF_SRC, "owned file changed"),
+    "owned note fault": (BRIEF_SRC, "note is frozen since the first herd verify"),
+    "owned reach fault": (BRIEF_SRC, "names the owned cases"),
 }
+OWN_ROUTES = re.compile(r"\b(standard|quick) route\b", re.I)  # Herd's own two terms
 DOMAIN = re.compile(r"\b(grids?|cells?|picks?|routes?|stores?|shops?|supermarkets?|aisles?|shelf|shelves)\b", re.I)
 
 
@@ -34,7 +44,7 @@ class TestDesignUnits(unittest.TestCase):
     def test_no_domain_words_in_new_text(self):
         for name, (text, frag) in NEW_TEXT.items():
             line = next(ln for ln in text.splitlines() if frag in ln)
-            self.assertIsNone(DOMAIN.search(line), (name, line))
+            self.assertIsNone(DOMAIN.search(OWN_ROUTES.sub("", line)), (name, line))
 
 
 if __name__ == "__main__":

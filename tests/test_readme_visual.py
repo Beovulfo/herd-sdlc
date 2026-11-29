@@ -15,7 +15,7 @@ MOVED = "docs/how-it-works.md"
 MOVED_FACTS = ["--covered-by", "--expect", "--fresh", "herd done` refuses a design", "No second model reviews",
                "matches any model id that contains it", "The values are read at `herd init`",
                "[worktree] required = true", "[pr] open = true", "Untrusted input is refused",
-               "`herd pr` (opt-in)", "never merges", "The 0.3.1 round", "[models]", "design = \"sonnet\"",
+               "`herd pr` is on by default", "never merges", "The 0.3.1 round", "[models]", "design = \"sonnet\"",
                "build = \"haiku\""]
 # links the old README offered: each must still be there, or be in how-it-works
 KEPT_LINKS = ["wiki/Quickstart", "wiki/Settings", "wiki/How-Herd-works", "wiki/Example", "wiki/Attacks",
@@ -65,8 +65,9 @@ class TestFirstScreen(unittest.TestCase):  # issue #201
     def test_two_short_lines_say_what_you_write_and_get_back(self):
         for line in self.lines:
             self.assertLessEqual(len(re.sub(r"<[^>]+>", " ", line).split()), 30, line)
-        for s in ("goal", "success criteria", "autopilot", "evidence", "pull request if you ask"):
+        for s in ("goal", "success criteria", "autopilot", "evidence", "evidence as a pull request."):
             self.assertIn(s, self.lines[0])
+        self.assertNotIn("if you ask", self.lines[0])
 
     def test_headline_matches_benchmark_source(self):
         source = read("examples/supermarket-route/BENCHMARK.md").split("| Measure, latest")[1].split("\n\n")[0]
@@ -89,11 +90,13 @@ class TestFirstScreen(unittest.TestCase):  # issue #201
 
     def test_quickstart_says_how_to_get_a_pull_request(self):
         quick = read("README.md").split("## Quickstart")[1].split("\n## ")[0]
-        found = [x for x in quick.splitlines() if "and open a PR" in x]
+        found = [x for x in quick.splitlines() if "opens a pull request" in x]
         self.assertEqual(len(found), 1)
-        for s in ("pull request", "description is the evidence", "`gh`", "GitHub remote", "`[pr] open = true`",
-                  "`herd.toml`", "default"):
+        for s in ("pull request", "description is the evidence", "`gh`", "GitHub remote", "`[pr] open = false`",
+                  "`herd.toml`", "by default"):
             self.assertIn(s, found[0])
+        self.assertNotIn("makes it the default", read("README.md"))
+        self.assertNotIn("`herd pr` is opt-in", read("docs/launch/show-hn.md"))
 
 
 class TestSize(unittest.TestCase):  # C1

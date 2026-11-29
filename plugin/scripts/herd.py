@@ -639,7 +639,13 @@ def _branch(root):
 
 def _pr_base(root, branch):
     """The branch `herd pr` targets for a task cut from `branch`: `branch` itself, or, when `branch` is not on its
-    remote but tracks a remote branch (as `git worktree add -b work <path> origin/main` makes it), that branch."""
+    remote but tracks a remote branch (as `git worktree add -b work <path> origin/main` makes it), that branch.
+    An unpushed `herd/<slug>` branch passes on the base its task recorded."""
+    if branch.startswith("herd/") and not _git(root, "branch", "-r", "--list", f"*/{branch}"):
+        # cut from an unpushed task branch (a cancelled task's, issue #184): keep what that task targeted
+        recorded = _dir(root, branch[5:]) / "base"
+        if recorded.is_file() and recorded.read_text().strip():
+            return recorded.read_text().strip()
     upstream = _git(root, "rev-parse", "--abbrev-ref", f"{branch}@{{upstream}}").decode().strip()
     remote, _, name = upstream.partition("/")
     if name and not _git(root, "rev-parse", "--verify", "-q", f"refs/remotes/{remote}/{branch}"):

@@ -162,4 +162,4 @@ A real interactive `/herd:run` (`vhs`, default settings, no `CLAUDE_CODE_FORK_SU
 
 The task notes hold no `guard` note and no Stop gate block was found in the session log. `design.json` recorded the designer (`"matches": true`), and `evidence.md` shows `Design: claude-sonnet-5-5, herd-designer (sonnet asked)` and `6 passing, 0 failing, 0 unchecked`.
 
-Not shown by this run: a spawn that omits the key. The model sent `false` both times. The omitted case is covered by the recorded `default` input above, replayed through the guard in `tests/test_guard_interactive.py`.
+Those two calls sent `false`, so a last probe covered the omitted key: a real interactive session with the 0.16.2 hooks loaded spawned `herd:herd-designer` with no `run_in_background` key (`CLAUDE_CODE_ENTRYPOINT=cli`). The call returned `async_launched` and the session log holds no guard denial. The probe had no active task, so its Stop shows only that the session was not blocked.

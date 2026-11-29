@@ -20,6 +20,7 @@ A task is done when its criteria pass, proven by commands. Criteria live in `.he
 7. **Fail first.** `herd verify --red` before code exits 0 when every check fails; exit 1 names a check that already passes or ran zero tests, or says no criterion has one. Human criteria are then frozen.
 8. **Say what is not tested** (medium and high risk: `herd done` refuses while these or `inputs` are empty). Top-level `test_budget`: what is and is not tested, at which level. `known_limits`: when the claim may fail.
 9. **Validate.** `herd check` (run by every `herd verify`) warns about checks that run no project code (only `true`, `:`, `exit N`, `echo`, `printf`, `test -f/-e PATH`), vague `coverage`, limits that narrow an any/every claim and a missing `inputs`.
+10. Top-level `narrowings = []`, or one `[[narrowings]]` per limit on valid input: `limit`, plus `quote` (exact request text) if stated. Refusing invalid input needs none.
 
 ## Format
 

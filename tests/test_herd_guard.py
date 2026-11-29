@@ -456,6 +456,45 @@ class TestGuardRound3(Base):
             self.assertIsNone(self.bash(cmd), cmd)
 
 
+class TestIssue178(Base):
+    """Issue #178, found by mutation testing (#157): a denied command after `)`, inside a quoted `$(...)` or
+    `<(...)`, a long flag shorter than 5 characters, and a chmod mode that starts with `-`."""
+    DENY = ["(cd sub); git push", "x=$(date); git push --force", 'x="$(echo ")"; git push)"',
+            "git clean --f", "git clean --fo", "chmod -w .herd/active",
+            "(ls)&& git push", "(ls)|git push", "x=$(ls)&&git push", "cat <(git push)", "diff a >(git push)",
+            'x="$(echo "$(date)"; git push)"', "chmod -R -w .herd/active", "chmod a-w .herd/tasks/t1/notes.jsonl",
+            "git push --fo", "git commit --no-v -m x"]
+    ALLOW = ["(cd sub); git status", "x=$(date); git log", 'x="$(echo ")"; git status)"', "git clean -n",
+             "git clean --dry-run", "git clean --d", "chmod -w notes.txt", "chmod -R 755 build",
+             'git commit -m "a ); git push"', "echo ');git push'", "(ls)&& git status"]
+
+    def test_denied(self):
+        for cmd in self.DENY:
+            with self.subTest(cmd=cmd):
+                self.assertDenied(self.bash(cmd), cmd)
+
+    def test_broken_part_still_denied(self):  # one-bad-part: an unclosed quote or $( never hides a denied part
+        for cmd in ['git push; echo "unclosed', "x=$(git push", 'x="$(ls; git push', "(git push", "echo 'a; git push"]:
+            with self.subTest(cmd=cmd):
+                self.assertDenied(self.bash(cmd), cmd)
+
+    def test_random_wrapped_chains(self):  # refusal: deny exactly when a denied part is in, known by construction
+        rng = random.Random(178)
+        denied = [c for c, _ in DENIED]
+        wraps = ["({})", "( {} )", "$({})", '"$({})"', "x=$({})", 'x="$(echo \")\"; {})"', "<({})", "{{ {}; }}"]
+        seps = [");", ")&&", ")|", "; ", " && ", "\n"]
+        for _ in range(150):
+            parts = [rng.choice(ALLOWED[:6] + denied) for _ in range(rng.randint(1, 4))]
+            full = "".join(rng.choice(wraps).format(p) + rng.choice(seps) for p in parts)
+            with self.subTest(full=full):
+                self.assertEqual(self.bash(full) is not None, any(p in denied for p in parts), full)
+
+    def test_allowed(self):
+        for cmd in self.ALLOW:
+            with self.subTest(cmd=cmd):
+                self.assertIsNone(self.bash(cmd), cmd)
+
+
 class TestWiring(unittest.TestCase):
     def test_guard_hook_is_registered(self):
         entries = json.loads(HOOKS.read_text())["hooks"]["PreToolUse"]

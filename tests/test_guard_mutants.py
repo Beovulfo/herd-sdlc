@@ -84,8 +84,9 @@ class TestTaskState(GuardCase):
         out = herd.guard(self.root, {"tool_name": "Bash", "tool_input": {"command": "touch .herd/active"}})
         self.assertIn(".herd/active", self.reason(out))
 
-    def test_background_agent_reason_and_note(self):
-        out = herd.guard(self.root, {"tool_name": "Agent", "tool_input": {"subagent_type": "herd:herd-builder"}})
+    def test_background_agent_reason_and_note(self):  # headless: an omitted value is denied (issue #213)
+        with mock.patch.dict("os.environ", {"CLAUDE_CODE_ENTRYPOINT": "sdk-cli"}):
+            out = herd.guard(self.root, {"tool_name": "Agent", "tool_input": {"subagent_type": "herd:herd-builder"}})
         self.assertEqual(self.reason(out), "Herd guard: `herd:herd-builder` cannot run in the background (received no `run_in_background`): call the "
                                            "Agent tool again with `run_in_background: false`.")
         self.assertEqual(self.notes()[-1]["text"], "Agent: background herd:herd-builder")

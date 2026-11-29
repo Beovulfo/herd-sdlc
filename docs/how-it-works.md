@@ -34,7 +34,7 @@ flowchart LR
     F -->|failing| D
     F -->|passing| G[herd done<br/>evidence report]
     S[Stop hook] -.->|blocks finishing until the conditions hold| G
-    G -->|opt-in| P[herd pr<br/>PR with the evidence]
+    G -->|on by default| P[herd pr<br/>PR with the evidence]
 ```
 
 `herd init` records your request itself: the text of your latest `/herd:run` message in the session log. `--request` counts only when there is none; a differing one is kept as a decision note.
@@ -51,7 +51,7 @@ Untrusted input is refused, not tolerated: contradictory entries, or a broken en
 
 The designer and builder subagents must run in the foreground: the guard denies `herd:herd-designer` or `herd:herd-builder` with `run_in_background` not `false`, with or without a task, because a main session that waits on one tries to stop and uses up the Stop gate. An orchestrating agent (a subagent that is handed a Herd task) sends the same call: its hook input carries `run_in_background: false` too, plus `agent_id` and `agent_type` (spike S6, [`docs/spikes/s6-subagent-agent-call.md`](spikes/s6-subagent-agent-call.md)), and the guard allows it. A denial names the value it received. A nested `/herd:run` that ends in a `herd done` refusal for a missing design is not proven to work; the route proven to work is to start a headless `claude -p "/herd:run ..."` session in the project and take its result.
 
-`herd done` writes the evidence report. With `herd pr` (opt-in) that report is the pull request description; Herd never merges. Once the PR exists, every `herd verify` rewrites that description from the latest evidence (body only; a failed `gh` call is one warning line). Lines after Herd's footer line, such as `Closes #N`, are kept, also by `herd pr` and `herd done`. `herd pr --draft` opens a draft and `--milestone NAME` sets the milestone, on a new or an open PR; a flag left out changes nothing, and any other flag is refused before anything is pushed. During a task the guard denies `git push` and names `herd pr` instead.
+`herd done` writes the evidence report. `herd pr` is on by default, and that report is the pull request description; Herd never merges. With no GitHub remote (`origin` not on github.com or ssh.github.com) or no `gh` on PATH, `herd pr` prints one line (`no pull request: ...`), exits 0 and pushes nothing; `herd done` names the same reason in its `Proven:` line and in `evidence.md`. `[pr] open = false` turns the PR off (`--yes` overrides it once). `herd done` asks for a commit only where a PR is on and can open. A broken `herd.toml` or a non-boolean `open` refuses `herd pr` without `--yes`, since a push cannot be undone. Once the PR exists, every `herd verify` rewrites that description from the latest evidence (body only; a failed `gh` call is one warning line). Lines after Herd's footer line, such as `Closes #N`, are kept, also by `herd pr` and `herd done`. `herd pr --draft` opens a draft and `--milestone NAME` sets the milestone, on a new or an open PR; a flag left out changes nothing, and any other flag is refused before anything is pushed. During a task the guard denies `git push` and names `herd pr` instead.
 
 ## Models
 
@@ -74,7 +74,7 @@ All optional, in `herd.toml` at the project root. Without it, Herd uses these de
 | `[floor]` | `high`: `migrations/**`, `auth/**`, `billing/**`, `herd.toml`; `medium`: `api/**`; any other path is medium | Risk floor by path; a high floor means one approval question and no quick route |
 | `[models]` | `design = "sonnet"`, `build = "haiku"` | Which model designs and which builds ([Models](#models)) |
 | `[worktree] required = true` | off | Every task starts in its own git worktree |
-| `[pr] open = true` | off | Herd may push the task branch and open its pull request |
+| `[pr] open = false` | on | Herd pushes the task branch and opens its pull request; `[pr] open = true` also allows a non-GitHub origin, such as GitHub Enterprise or an SSH alias |
 
 All settings: [Settings](https://github.com/Beovulfo/herd-sdlc/wiki/Settings).
 

@@ -101,6 +101,7 @@ TEMPLATE = '''goal = {goal}
 # source = "human" for criteria the human wrote, "agent-proposed" for ones you added.
 # An empty check is allowed: the criterion is then `unchecked` and never counts as met.
 # For a `human` criterion add `coverage = "what the check proves and what it does not"`.
+# Top level, always: `narrowings = []`, or one [[narrowings]] table per limit (`limit`, and `quote` copied from the request).
 # Top level, needed at medium and high risk: test_budget = "what is and is not tested",
 # known_limits = "when the claim may fail", and one [[inputs]] table per input (inputs = [] if none):
 #
@@ -306,7 +307,8 @@ DESIGN_BRIEF = ("Challenge your own understanding of the request and its busines
                 "what the program accepts, what it does with it and what it refuses, so that no choice is left "
                 "unstated. Then update your Herd task to match your decisions (the human's criteria stay word for "
                 "word), write your attacks and run herd verify."
-                " When the request describes output in steps, events, lines, records or state, say in a criterion text, not only in `coverage`, what one of them is, and name every case or input that must produce it.")
+                " When the request describes output in steps, events, lines, records or state, say in a criterion text, not only in `coverage`, what one of them is, and name every case or input that must produce it."
+                " List in `narrowings` every limit you put on a valid input.")
 
 
 def read_models(root):
@@ -1004,6 +1006,64 @@ def reading_quote_warnings(task, request):
             if isinstance(x, dict) and not any(_quotes(r, request) for r in _readings(x)[:1])]
 
 
+NARROWING_HEADING = "## Assumptions not in your request"
+
+
+def _nonempty(v):
+    return isinstance(v, str) and bool(v.strip())
+
+
+def _narrowing_name(i, x):
+    limit = x.get("limit")
+    return f"'{' '.join(limit.split())}'" if _nonempty(limit) else f"#{i}"
+
+
+def narrowing_problems(task, request):
+    """Why task["narrowings"] is refused: a missing key (not on the quick route), a bad shape, or a quote that is
+    not a literal substring of the stored request. Each names `narrowings` and the entry."""
+    if "narrowings" not in task:
+        return [] if task.get("route") == "quick" else [
+            "narrowings is missing: add `narrowings = []` at the top level, before the first table "
+            "(or one [[narrowings]] table per limit you put on a valid input)"]
+    ns = task["narrowings"]
+    if not isinstance(ns, list):
+        return ["narrowings must be a list: write `narrowings = []` or one [[narrowings]] table per limit"]
+    out = []
+    for i, x in enumerate(ns, 1):
+        if not isinstance(x, dict):
+            out.append(f"narrowings #{i}: an entry must be a table with `limit` and an optional `quote`")
+            continue
+        name = _narrowing_name(i, x)
+        if not _nonempty(x.get("limit")):
+            out.append(f"narrowings {name}: limit must be a non-empty string")
+        out += [f"narrowings {name}: unknown key `{k}` (only `limit` and `quote`)" for k in x
+                if k not in ("limit", "quote")]
+        if "quote" in x:
+            q = x["quote"]
+            if not _nonempty(q):
+                out.append(f"narrowings {name}: quote must be a non-empty string")
+            elif request is None:
+                out.append(f"narrowings {name}: quote cannot be checked, no request is stored (`herd init --request`)")
+            elif q not in request:
+                out.append(f"narrowings {name}: quote is not a literal substring of the request: {q!r}")
+    return out
+
+
+def assumptions(task, request):
+    """One line per narrowing with no verified quote (a missing key is none): what the human has not seen in the request."""
+    ns = task.get("narrowings")
+    if ns is None:
+        return []
+    out = []
+    for x in ns if isinstance(ns, list) else [ns]:
+        if isinstance(x, dict):
+            if _nonempty(x.get("quote")) and request is not None and x["quote"] in request:
+                continue
+            x = x.get("limit", "")
+        out.append(" ".join(str(x).split()))
+    return out
+
+
 def _check_command(root, slug):
     """`herd check`: exit 1 for an invalid task.toml, or an unquoted first reading at medium or high risk."""
     task = load_task(root, slug)
@@ -1016,14 +1076,15 @@ def _check_command(root, slug):
         changed = changed_since(root, start.get("head"), snap)
         changed = changed if changed is not None else changed_since(root, "HEAD", snap)
         refused = full_rules({"route": task.get("route", "standard"), "risk": risk_of(root, start, changed)})
-    for line in errs or ([] if refused else ["ok"]):
+    nerrs = narrowing_problems(task, request)
+    for line in errs or ([] if refused or nerrs else ["ok"]):
         print(line)
-    for w in quotes if refused else []:
+    for w in nerrs + (quotes if refused else []):
         print(f"error: {w}", file=sys.stderr)
     for w in (check_warnings(task, request, load_notes(root, slug)) + coverage_warnings(task) + length_warnings(task)
               + ([] if refused else quotes)):
         print(f"warning: {w}")
-    return 1 if errs or refused else 0
+    return 1 if errs or refused or nerrs else 0
 
 
 def unlogged_attacks(root, slug):
@@ -2012,7 +2073,7 @@ def verify(root, slug, refreeze=True):  # noqa: C901
     human_not_verbatim = human_unquoted(task, request_text, load_notes(root, slug))
     inputs_left = input_warnings(task) + reading_quote_warnings(task, request_text)
     warnings = (check_warnings(task, request_text, load_notes(root, slug)) + coverage_warnings(task) + length_warnings(task)
-                + inputs_left
+                + inputs_left + narrowing_problems(task, request_text)
                 + (late_attacks(root, slug, red) if standard else []))
     fails_path = d / "fails.json"  # consecutive failing verifies per criterion, for the escalation rule
     fails = _state(fails_path, {})
@@ -2028,7 +2089,7 @@ def verify(root, slug, refreeze=True):  # noqa: C901
     ev = {"task": slug, "goal": task["goal"], "at": now(), "head": head, "dirty": dirty,
           "route": task.get("route", "standard"), "test_budget": task.get("test_budget"),
           "known_limits": task.get("known_limits"), "notes": load_notes(root, slug),
-          "inputs": task.get("inputs"), "inputs_left": inputs_left, "red": {"failed": red.get("failed", 0), "total": red.get("total", 0), "code_before": red.get("code_before"),
+          "inputs": task.get("inputs"), "inputs_left": inputs_left, "assumptions": assumptions(task, request_text), "red": {"failed": red.get("failed", 0), "total": red.get("total", 0), "code_before": red.get("code_before"),
                   "code_hidden": hidden, "stashed": red.get("stashed") or []} if red else None, "red_unreadable": red_unreadable, "timing": timing,
           "human_not_verbatim": human_not_verbatim, "risk": risk_of(root, start, changed if changed is not None else changed_since(root, "HEAD", snap)),
           "legacy": bool(start.get("legacy") or not start), "human_changed": human_changed, "human_corrected": corrected, "checks_changed": checks_changed, "human_checks_changed": human_checks,
@@ -2390,6 +2451,8 @@ def report(ev, notes=None):  # noqa: C901
              f"Run at {ev['at']} on commit {ev['head'][:12]}" + (" plus uncommitted changes" if ev.get("dirty") else ""),
              f"Result: {s['passing']} passing, {s['failing']} failing, {s['unchecked']} unchecked"]
     lines[2:2] = _owned_changed_lines(notes)  # first, above the criteria
+    if ev.get("assumptions"):
+        lines += ["", NARROWING_HEADING, "", ""] + [f"- {x}" for x in ev["assumptions"]] + [""]
     if ev.get("route") == "quick":
         lines.append("Route: quick")
     if ev.get("design"):
@@ -2543,6 +2606,8 @@ def pr_body(root, slug):  # noqa: C901
                  + (" plus uncommitted changes." if ev.get("dirty") else "."))
     proven = [r for r in results if r["status"] == "passing" and not r.get("zero_tests")]
     zero = sum(bool(r.get("zero_tests")) for r in results)
+    if ev.get("assumptions"):
+        head += [NARROWING_HEADING, "", ""] + [f"- {x}" for x in ev["assumptions"]] + [""]
     lines = head + [f"**Result:** {len(proven)} of {len(results)} criteria proven by a passing check "
                     f"({s['failing']} failing, {s['unchecked']} unchecked"
                     + (f", {zero} passed without running any test" if zero else "") + ").", "", fresh, ""]

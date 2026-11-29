@@ -22,6 +22,7 @@ TASK = '''goal = "Add a greeting"
 test_budget = "One file check; no unit tests"
 known_limits = "Only the file is checked, not its text"
 inputs = []
+narrowings = []
 
 [[criteria]]
 id = "C1"
@@ -2129,6 +2130,7 @@ WT_TASK = '''goal = "Write out.txt"
 test_budget = "One file check"
 known_limits = "none"
 inputs = []
+narrowings = []
 
 [[criteria]]
 id = "C1"

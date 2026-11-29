@@ -8,7 +8,9 @@ Goal: issue #213. In an interactive terminal the guard denied every `herd:herd-d
 3. Results. In `default` the model reported that its Agent tool offers no `run_in_background` parameter; the spawn had no `run_in_background` key and returned `async_launched`: it ran in the background, and the Stop hook fired about one second later with the subagent still `running`. When the subagent finished, the session got a new turn, and that `Stop` had an empty `background_tasks`. In `fork0` the key was `false` and the spawn returned `completed`: foreground. In `frontmatter` `background: false` in the agent frontmatter did not force the foreground: the spawn returned `async_launched`. The `headless` session sent `run_in_background: false`.
 4. Environment: the `default` and `fork0` hook runs recorded no `CLAUDE_CODE_ENTRYPOINT`; `fork0` recorded `CLAUDE_CODE_FORK_SUBAGENT=0`. `CLAUDE_CODE_ENTRYPOINT=cli` was seen only in the interactive `frontmatter` run, and `sdk-cli` only in `headless`.
 
-Result: an interactive session omits `run_in_background` and the spawn runs in the background. Setting `run_in_background: false` runs it in the foreground. Headless sessions offer the parameter and send it.
+Result: by default an interactive session offers no `run_in_background` and the spawn runs in the background. With `CLAUDE_CODE_FORK_SUBAGENT=0` the call carries `false` and runs in the foreground. Headless sessions offer the parameter and send it.
+
+Seen later in an end-to-end `/herd:run` (default settings): the model sent `run_in_background: false` for `herd:herd-builder` although the tool did not offer it, and the call still returned `async_launched`. So a `false` in the hook input does not prove a foreground spawn.
 
 ## Recorded inputs
 Paths are shortened: `<project>` is the project folder, and the session transcript is under `~/.claude/projects/<project>/`. Fields the guard does not read are dropped.
@@ -147,5 +149,5 @@ Paths are shortened: `<project>` is the project folder, and the session transcri
 
 ## What this means for the guard
 - Interactive default: the key is absent and the spawn is background. The guard allows the omitted key unless `CLAUDE_CODE_ENTRYPOINT` is `sdk-cli`, and the Stop gate waits while a Herd subagent is `running` in `background_tasks`.
-- `run_in_background: false` (the spawn lines and agent descriptions ask for it): foreground, allowed everywhere.
+- `run_in_background: false` (the spawn lines and agent descriptions ask for it): allowed everywhere. It runs in the foreground only where the parameter is offered, so the Stop gate does not rely on it.
 - `true`: denied everywhere.

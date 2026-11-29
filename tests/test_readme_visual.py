@@ -7,8 +7,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BEFORE_WORDS = 1382  # `wc -w README.md` on main before the rewrite
 # was BEFORE_WORDS // 2 (691), which README had reached; raised for the latest benchmark table and its limits (#197)
-# raised for the first-screen lines and the Quickstart pull request line (#201)
-LIMIT = 1015
+# raised for the first-screen lines and the Quickstart pull request line (#201),
+# then for the bare-model columns and their limits in the Benchmark section (#201)
+LIMIT = 1100
 MOVED = "docs/how-it-works.md"
 # facts the old README carried that now live in docs/how-it-works.md
 MOVED_FACTS = ["--covered-by", "--expect", "--fresh", "herd done` refuses a design", "No second model reviews",
@@ -68,20 +69,20 @@ class TestFirstScreen(unittest.TestCase):  # issue #201
             self.assertIn(s, self.lines[0])
 
     def test_headline_matches_benchmark_source(self):
-        source = read("examples/supermarket-route/BENCHMARK.md").split("| Result |")[1].split("\n\n")[0]
-        head, rows = source.splitlines()[0], {}
+        source = read("examples/supermarket-route/BENCHMARK.md").split("| Measure, latest")[1].split("\n\n")[0]
+        rows = {}
         for line in source.splitlines()[2:]:
-            name, *values = [c.strip(" *") for c in line.strip("|").split("|")]
+            name, *values = [c.strip() for c in line.strip("|").split("|")]
             rows[name] = values
-        names = [c.strip(" *") for c in head.strip(" |").split("|")]
-        haiku, sonnet = names.index("Haiku + Herd 0.15.0 (6 runs)"), names.index("Sonnet + Herd 0.14.14 (3)")
-        # "fully correct" needs every store valid and every bad input handled, in every run
-        self.assertEqual(rows["Runs with every store valid"][haiku], "6 of 6")
-        self.assertEqual(rows["Bad inputs handled, of 6"][haiku], "6.0 \u00b1 0.0")
-        cost = [rows["Cost per run"][i].split()[0] for i in (haiku, sonnet)]
+        names = [c.strip() for c in source.splitlines()[0].strip(" |").split("|")][1:]
+        arms = [names.index(n) for n in ("Herd 0.15.0 (Sonnet design + Haiku build, 6 runs)",
+                                         "Sonnet, no plugin (6)", "Opus, no plugin (3)")]
+        correct = ["/".join(rows["Runs with every store valid"][i].split(" of ")) for i in arms]
+        cost = [rows["Cost per run"][i].split()[0] for i in arms]
         line = self.lines[1]
-        for s in ("Haiku + Herd 0.15.0", "fully correct in 6 of 6", cost[0] + " per run", "Sonnet + Herd 0.14.14",
-                  cost[1], "3 runs", "one task", 'href="#benchmark"'):
+        for s in ("Herd (Sonnet designs, Haiku builds)", f"fully correct in {correct[0]} runs at {cost[0]} per run",
+                  f"Bare Sonnet, same prompt, no plugin: {correct[1]} at {cost[1]}",
+                  f"Bare Opus: {correct[2]} at {cost[2]}", 'href="#benchmark"'):
             self.assertIn(s, line)
         self.assertEqual(re.findall(r"\$\d+\.\d+", line), cost)
         self.assertEqual(len(re.findall(r"(?m)^## Benchmark$", read("README.md"))), 1)

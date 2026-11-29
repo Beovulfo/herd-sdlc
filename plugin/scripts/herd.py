@@ -292,13 +292,14 @@ def active_slug(root):
 DEFAULT_MODELS = {"design": "sonnet", "build": "haiku"}
 DESIGNER, BUILDER = "herd:herd-designer", "herd:herd-builder"  # plugin agents: a project's own copy does not count
 SESSION_FILE = "herd-session.json"  # in the checkout's git dir: the session log the pre-init hook last saw, and its request
-# the exact text measured in the design eval: keep it word for word
+# the exact text measured in the design eval: keep it word for word (the last sentence came after that measurement)
 DESIGN_BRIEF = ("Challenge your own understanding of the request and its business context: do not assume you already "
                 "know everything. Write ANSWERS.md, saying what you first assumed and what you decided after thinking "
                 "it through. Be specific: every success criterion you propose and every input form must state exactly "
                 "what the program accepts, what it does with it and what it refuses, so that no choice is left "
                 "unstated. Then update your Herd task to match your decisions (the human's criteria stay word for "
-                "word), write your attacks and run herd verify.")
+                "word), write your attacks and run herd verify."
+                " When the request describes output in steps, events, lines, records or state, say in a criterion text, not only in `coverage`, what one of them is, and name every case or input that must produce it.")
 
 
 def read_models(root):

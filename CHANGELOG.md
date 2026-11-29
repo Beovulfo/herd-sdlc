@@ -50,6 +50,13 @@ Mutation testing of the rule-enforcing code (issue #157). A green suite shows th
 - **Found:** the guard allows `(cd sub); git push`, `x=$(date); git push --force`, a `git push` inside a `$(...)` with a quoted `)`, `git clean --f` and `--fo` (git reads both as `--force`), and `chmod -w .herd/active`. Listed under #178, fixed in this release.
 - **Known limits:** mutmut picks, per mutant, only the tests that called the function in the same process, so a test that reaches it only through a `herd.py` subprocess is not picked. The verify group was sampled (285 of 1174 mutants) to keep the run under about 2 hours. Survivors marked equivalent are listed with a reason in the pull request that closes #157.
 
+A 2026-11-29 benchmark of 0.14.14 (Haiku builds, Sonnet designs, 6 runs per leg) showed loosely read requests. One run lost every case: the request said the output goes "step by step", the criteria never said what one step is, so the builder chose a coarser step and its own checks passed. One run covered only some of the cases the request named. Two runs got a check that required every one of N items to meet a threshold when only the average did, so the check never passed and the run ended at the Stop gate. A builder also stored the `herd` command in a shell variable and its calls failed with exit 127.
+
+- **Changed:** the second-look brief (`herd design-brief`) has one more sentence: when the request describes output in steps, events, lines, records or state, say in a criterion text, not only in `coverage`, what one of them is, and name every case or input that must produce it. The brief's earlier text is unchanged; the design eval that measured it predates this sentence, so the sentence itself is not measured.
+- **Changed:** the criteria skill says the same in one line under "Outcomes, not steps", and warns to check the real spread of values before requiring all N items to meet a threshold. To stay in its word budget the skill drops the list of vacuous commands in rule 9 and two clauses that `herd done` and `herd verify` already enforce. The run skill says to write each `herd` command out in full every time, never stored in a shell variable.
+- **Added:** `tests/test_design_units.py` checks the new text is present and has no word from the benchmark's domain.
+- **Known limits:** the new sentences are advice to a model: no code can decide whether a criterion names its unit. Not tried in a live session.
+
 ## 0.14.13
 
 `herd pr` failed when the task started on a branch that was never pushed. An orchestrator that makes each worktree with `git worktree add -b work <path> origin/main` and runs a plain `herd init` there got a recorded base of `work`, so `gh pr create --base work` was refused: the base branch is not on the remote.

@@ -417,7 +417,8 @@ class TestOwnedChanged(Case):
         self.verify()
         body = herd.pr_body(self.root, "t1")
         self.assertLess(body.index("Changed after red"), body.index(self.REASON))
-        self.assertIn("Hand case hand", body)
+        self.assertIn("Case hand, input:", body)
+        self.assertIn("Case hand, expected output:", body)
 
     def test_owned_changed_high_risk_confirmed(self):
         self.assertEqual(self.problems_after_change("high", self.human(f"confirmed, {self.REASON}.")), [])

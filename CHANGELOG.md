@@ -2,6 +2,17 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.18.0
+
+Before red, a second look at the designer's hand-solved cases against the request: a checker subagent judges them, and the first verify is refused until its note exists (issue #219).
+
+- **Added:** `herd note --case-check --verdict consistent "text"`, or `--verdict contradiction --case a,b "text"`. A case is each `.in` file under `owned/`, named by its file name without `.in`. Herd records the verdict, the case names and the owned files itself. A refused note writes nothing.
+- **Added:** `herd case-brief` prints the request, the criteria and each hand-solved case in full, with the two commands that record one note.
+- **Added:** `plugin/agents/herd-checker.md`, which the main session spawns on the design model in the foreground before red. The first contradiction sends the design back once. The verdict after it is final: the open points of a later contradiction show under "Limits the design adds".
+- **Changed:** `herd verify` refuses the first verify, writing nothing, while owned cases have no second look for their current files, and after the first contradiction until another note. The designer stops after its attacks and no longer runs red; step 4 of the run skill does the second look and red.
+- **Changed:** the run skill's word budget rose from 1080 to 1123 for this step.
+- **Known limits:** Herd cannot tell whether the checker judged well or ran on the design model. Case edits after red are not looked at again. The session itself could record the note. No live checker run or benchmark was measured.
+
 ## 0.17.0
 
 Limits the designer adds to a valid input now have a place in task.toml, and every one shows in the report under "Limits the design adds", with its quote when it has one (issue #216).

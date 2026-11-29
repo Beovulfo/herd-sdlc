@@ -39,11 +39,16 @@ class Case(Base):
         self.case("hand", "a 1\nb 2\nc 3\n", "A 1\nB 2\nC 3\n")
         self.prog(GOOD)
 
+    def second_look(self):
+        """Issue #219: a consistent second look at the cases as they are now; the first verify refuses without it."""
+        herd.add_note(self.root, "t1", "case-check", "checked", verdict="consistent")
+
     def case(self, name, given, expected):
         (self.root / CASES).mkdir(parents=True, exist_ok=True)
         (self.root / CASES / f"{name}.in").write_text(given)
         if expected is not None:
             (self.root / CASES / f"{name}.out").write_bytes(expected.encode())
+        self.second_look()  # every case a test writes has its second look, as the run skill does before red
 
     def prog(self, text, name="prog.py"):
         (self.root / name).write_text(text)
@@ -149,11 +154,12 @@ class TestCases(Case):
         self.assertIn("case hand: ", self.entry()["example_fault"])
 
     def refused(self, want, **kw):
+        notes = herd.load_notes(self.root, "t1")
         p = self.note(**kw)
         self.assertEqual(p.returncode, 1, p.stdout)
         self.assertNotIn("Traceback", p.stderr)
         self.assertIn(want, p.stderr)
-        self.assertEqual(herd.load_notes(self.root, "t1"), [])
+        self.assertEqual(herd.load_notes(self.root, "t1"), notes)  # a refused note writes nothing
 
     def test_cases_note_refuses_a_folder_outside_owned(self):
         (self.root / "mine").mkdir()
@@ -557,6 +563,8 @@ class TestBadOwned(Case):
         self.case("zz", "d\n", "D\n")
         self.logged()
         damage()
+        if (self.root / CASES).is_dir():  # the damage is what this test checks, not the second look before red
+            self.second_look()
         p = run_herd(self.root, "verify")
         self.assertNotIn("Traceback", p.stdout + p.stderr)
         self.assertEqual(self.entry()["status"], "failing")

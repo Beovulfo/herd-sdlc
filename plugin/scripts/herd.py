@@ -166,7 +166,8 @@ SCALED = re.compile(r"\b(scales?|sizes?|largest?|big|biggest|huge|time limit|tim
                     r"runtime|latency|up to \d+)\b", re.I)
 # "review" is never written since 0.13.0; it stays so the notes of a 0.12.x task are still counted and shown
 NOTE_KINDS = ("found", "fixed", "open", "tried", "decision", "late-red", "review", "human-change", "guard",
-              "owned-changed")
+              "owned-changed", "case-check")
+CASE_VERDICTS = ("consistent", "contradiction")  # issue #219: the second look at the hand-solved cases
 # red first: files that do not count as code written before the first verify
 DOC_EXT = (".md", ".rst", ".txt",  # docs, and setup and config files
            ".toml", ".json", ".yaml", ".yml", ".cfg", ".ini", ".lock")
@@ -300,6 +301,7 @@ def active_slug(root):
 
 DEFAULT_MODELS = {"design": "sonnet", "build": "haiku"}
 DESIGNER, BUILDER = "herd:herd-designer", "herd:herd-builder"  # plugin agents: a project's own copy does not count
+CHECKER = "herd:herd-checker"  # the second look at the hand-solved cases, on the design model, before red (#219)
 SESSION_FILE = "herd-session.json"  # in the checkout's git dir: the session log the pre-init hook last saw, and its request
 # the exact text measured in the design eval: keep it word for word (the last sentence came after that measurement)
 DESIGN_BRIEF = ("Challenge your own understanding of the request and its business context: do not assume you already "
@@ -1973,6 +1975,75 @@ def unchanged_evidence(root, slug):
     return None
 
 
+def case_check_problem(root, slug, notes):
+    """Issue #219: None when red may run, else why not. Only the note fields decide: the verdict, the case names
+    and the owned files the note recorded. Owned cases with no second look for their current files refuse red.
+    The first contradiction sends the design back; the verdict after it is final."""
+    if not _owned_case_files(root, slug):
+        return None
+    checks = [n for n in notes if n.get("kind") == "case-check"]
+    if not checks or checks[-1].get("files") != owned_files(root, slug):
+        return ("no second look at the hand-solved cases for their current files: run `herd case-brief`, then spawn "
+                "herd:herd-checker (see the run skill)")
+    if _contradictions(notes) == checks[-1:]:
+        names = ", ".join(checks[-1].get("case_names") or [])
+        return (f"the second look found an open point in case {names}: send the design back once to herd:herd-designer "
+                "(spawn it again with the open points), then spawn herd:herd-checker once more; that verdict is final")
+    return None
+
+
+def _contradictions(notes):
+    return [n for n in notes if n.get("kind") == "case-check" and n.get("verdict") == "contradiction"]
+
+
+def case_limits(notes):
+    """Issue #219: one line per contradiction after the first one, which sent the design back: open points, final."""
+    return [f"Open after the second look, case {', '.join(n.get('case_names') or [])}: "
+            + " ".join(n["text"].split())
+            for n in _contradictions(notes)[1:]]
+
+
+CASE_INSTRUCTION = ("Read each case's input and expected output against the request. The question: does the expected "
+                    "output do what the request asks, step by step, in every unit it names, and does it contradict a "
+                    "criterion? Judge only: change no file.")
+
+
+def _read_or_none(path):
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def case_brief(root, slug):
+    """Issue #219: what herd:herd-checker reads: the request, the criteria and each hand-solved case, with the two
+    commands that record its one note. Judge only: nothing here is a verdict."""
+    task = load_task(root, slug)
+    errs = validate_task(task)
+    if errs:
+        raise ValueError("; ".join(errs))
+    req_path = _dir(root, slug) / "request.md"
+    req = "(none stored)" if not req_path.exists() else _read_or_none(req_path)
+    lines = [CASE_INSTRUCTION, "", "Request:", "(unreadable)" if req is None else req.rstrip("\n") if req.strip() else "(empty)"]
+    lines += ["", "Criteria:"]
+    lines += [f"{c['id']}: {c['text']}" for c in task["criteria"]]
+    lines += ["", "Hand-solved cases:"]
+    for path in _owned_case_files(root, slug):
+        lines += ["", f"Case {path.name[:-3]} ({path.relative_to(_owned_dir(root, slug)).as_posix()})"]
+        for label, part in (("input", path), ("expected output", path.with_suffix(".out"))):
+            text = _read_or_none(part) if part.exists() else None
+            if text is None:
+                lines.append(f"{label}: {'(unreadable)' if part.exists() else '(missing)'}")
+                continue
+            body = text.rstrip("\n")
+            fence = _ticks(body, least=3)
+            lines += [f"{label}:", fence, body, fence]
+    lines += ["", "Record exactly one note:",
+              f'  python3 {SELF} note --case-check --verdict consistent "<what you checked>"',
+              f'  python3 {SELF} note --case-check --verdict contradiction --case <names> "<each open point>"']
+    return "\n".join(lines)
+
+
 def verify(root, slug, refreeze=True):  # noqa: C901
     task = load_task(root, slug)
     errs = validate_task(task)
@@ -1988,6 +2059,10 @@ def verify(root, slug, refreeze=True):  # noqa: C901
         raise ValueError("first verify refused: no ANSWERS.md; no check was run and nothing was written\n  the second "
                          "look comes before red: run `herd design-brief` and answer it in "
                          f"{_dir(root, slug) / 'ANSWERS.md'}")
+    if standard and not (_dir(root, slug) / "red.json").exists():
+        problem = case_check_problem(root, slug, load_notes(root, slug))  # issue #219: the second look before red
+        if problem:
+            raise ValueError(f"first verify refused: {problem}; no check was run and nothing was written")
     d = _dir(root, slug)
     owned_on = _owned_marked(root, slug, task)  # owned.json is written by the first verify, read before red.json
     owned_first = not (d / "red.json").exists() and not (d / "evidence.json").exists()
@@ -2105,7 +2180,7 @@ def verify(root, slug, refreeze=True):  # noqa: C901
     ev = {"task": slug, "goal": task["goal"], "at": now(), "head": head, "dirty": dirty,
           "route": task.get("route", "standard"), "test_budget": task.get("test_budget"),
           "known_limits": task.get("known_limits"), "notes": load_notes(root, slug),
-          "inputs": task.get("inputs"), "inputs_left": inputs_left, "assumptions": assumptions(task, request_text), "red": {"failed": red.get("failed", 0), "total": red.get("total", 0), "code_before": red.get("code_before"),
+          "inputs": task.get("inputs"), "inputs_left": inputs_left, "assumptions": assumptions(task, request_text) + case_limits(ran_notes), "red": {"failed": red.get("failed", 0), "total": red.get("total", 0), "code_before": red.get("code_before"),
                   "code_hidden": hidden, "stashed": red.get("stashed") or []} if red else None, "red_unreadable": red_unreadable, "timing": timing,
           "human_not_verbatim": human_not_verbatim, "risk": risk_of(root, start, changed if changed is not None else changed_since(root, "HEAD", snap)),
           "legacy": bool(start.get("legacy") or not start), "human_changed": human_changed, "human_corrected": corrected, "checks_changed": checks_changed, "human_checks_changed": human_checks,
@@ -2211,8 +2286,40 @@ def _check_closes(root, slug, kind, closes):
     return number
 
 
+def _owned_case_files(root, slug):
+    """Issue #219: every .in file under the task's owned folder, any subfolder: the designer's hand-solved cases.
+    A case's name is its file name without .in."""
+    base = _owned_dir(root, slug)
+    return sorted(p for p in base.rglob("*.in") if p.is_file()) if base.is_dir() else []
+
+
+def _case_note(root, slug, verdict, case):
+    """The fields of a case-check note, from the arguments and the owned cases. Only the verdict and the case
+    names decide; the note text never does. Raises ValueError (the note writes nothing) on a bad verdict, no case,
+    --case with consistent, a contradiction without --case, or a name that is no case."""
+    if verdict not in CASE_VERDICTS:
+        raise ValueError(f"--verdict must be one of: {', '.join(CASE_VERDICTS)}")
+    files = _owned_case_files(root, slug)
+    if not files:
+        raise ValueError("--case-check needs a case: owned/ holds no .in file (the designer's hand-solved cases)")
+    if verdict == "consistent":
+        if case is not None:
+            raise ValueError("--case goes with --verdict contradiction only")
+        return {"verdict": verdict, "files": owned_files(root, slug)}
+    if case is None:
+        raise ValueError('--verdict contradiction needs --case "a,b": the names of the cases with an open point')
+    known = {p.name[:-3] for p in files}
+    names = list(dict.fromkeys(x.strip() for x in case.split(",")))
+    unknown = [x for x in names if x not in known]
+    if unknown:
+        raise ValueError(f"--case names no case in owned/: {', '.join(repr(x) for x in unknown)}; "
+                         f"the cases are: {', '.join(sorted(known))}")
+    return {"verdict": verdict, "case_names": names, "files": owned_files(root, slug)}
+
+
 def add_note(root, slug, kind, text, attack=None, check=None, timeout=None, extra=None, refuses=None,  # noqa: C901
-             example=None, covered_by=None, expect=None, expect_changed=None, closes=None, cases=None):
+             example=None, covered_by=None, expect=None, expect_changed=None, closes=None, cases=None,
+             verdict=None, case=None):
     """Append a note to the task's log: one of NOTE_KINDS (found, fixed, open for a known limit, tried for an
     adversarial attempt, decision, late-red, human-change).
 
@@ -2240,6 +2347,12 @@ def add_note(root, slug, kind, text, attack=None, check=None, timeout=None, extr
         raise ValueError('--attack other-reading "n/a:" needs a reason')
     if kind == "owned-changed" and not (_dir(root, slug) / "owned.json").exists():
         raise ValueError("--owned-changed goes after the first herd verify: the owned folder is not frozen until then")
+    if kind == "case-check":
+        case_fields = _case_note(root, slug, verdict, case)
+    elif verdict is not None or case is not None:
+        raise ValueError("--verdict and --case go with --case-check")
+    else:
+        case_fields = {}
     if cases is not None:
         if example is None:
             raise ValueError("--cases goes with --example: the command runs once per case, {in} is the case's input path")
@@ -2260,6 +2373,7 @@ def add_note(root, slug, kind, text, attack=None, check=None, timeout=None, extr
     given = {"attack": attack or None, "check": check, "covered_by": covered_by, **programs, "cases": cases}
     rec.update({k: v.strip() for k, v in given.items() if v is not None})
     rec.update(expected)
+    rec.update(case_fields)
     if timeout is not None:
         rec["timeout_s"] = timeout
     rec.update(extra or {})
@@ -3133,7 +3247,7 @@ WRAPPERS = {"env": ("-u", "-C", "-S", "--unset", "--chdir", "--split-string"),
             "command": (), "time": (), "nohup": (), "exec": ("-a",), "nice": ("-n",),
             "timeout": ("-s", "-k", "--signal", "--kill-after"),  # then a duration
             "xargs": ("-n", "-I", "-P", "-L", "-d", "-s", "-E", "-a")}
-HERD_AGENTS = ("herd:herd-designer", "herd:herd-builder")  # the guard's Agent rule; a spawn may omit run_in_background (#213)
+HERD_AGENTS = (DESIGNER, BUILDER, CHECKER)  # the guard's Agent rule; a spawn may omit run_in_background (#213)
 HOOK_COMMANDS = ("gate", "preinit", "guard", "design-hook")  # Claude Code runs these; the agent never needs to
 KEYWORDS = ("if", "then", "do", "else", "elif", "while", "until", "!", "{", "}")
 SEPARATORS = {"&&", "||", ";", ";;", "|", "|&", "&", "(", ")"}
@@ -3886,12 +4000,13 @@ def _slug_arg(root, args, none_ok=False):
 USAGE = {
     "init": 'herd init <slug> "<goal>" [--request "<message>"] [--quick "<check>"] [--worktree]',
     "check": "herd check [slug]",
-    "note": 'herd note --found|--fixed [--closes N (the open note it resolves)]|--open|--decision|--late-red|--human-change|--owned-changed|--tried [--attack bad-input|collision|one-bad-part|recount|refusal|other-reading --check "<command>" [--timeout S] | --covered-by <criterion id> (recount, refusal, other-reading) [--refuses "<command>"] [--example "<command>" [--cases DIR (inside owned/, each {in} a case)] | --expect "<text>" [--expect-changed "<reason>"]]] "text"',
+    "note": 'herd note --found|--fixed [--closes N (the open note it resolves)]|--open|--decision|--late-red|--human-change|--owned-changed|--case-check --verdict consistent|contradiction [--case a,b (the case names with an open point; contradiction only)]|--tried [--attack bad-input|collision|one-bad-part|recount|refusal|other-reading --check "<command>" [--timeout S] | --covered-by <criterion id> (recount, refusal, other-reading) [--refuses "<command>"] [--example "<command>" [--cases DIR (inside owned/, each {in} a case)] | --expect "<text>" [--expect-changed "<reason>"]]] "text"',
     "detect": "herd detect",
     "lint": "herd lint [--suggest]   (without --suggest: the PostToolUse hook, reads hook JSON on stdin)",
     "verify": "herd verify [slug] [--verbose] [--fresh] [--red] [--only <id>]   (an unchanged tree runs no check unless --fresh; "
               "--red: before any code, exit 0 only if every check fails; "
               "--only: run one criterion or attack, write nothing; refreshes the task's PR description)",
+    "case-brief": "herd case-brief [slug]   (the second look at the hand-solved cases: what herd:herd-checker reads, before red)",
     "status": "herd status [slug] [--json]   (--json: the stop record, or null)",
     "design-brief": "herd design-brief   (the second look, answered in the task's ANSWERS.md before the attacks)",
     "design-hook": "herd design-hook   (the SubagentStop hook for herd-designer, reads hook JSON on stdin)",
@@ -3924,10 +4039,10 @@ def _opt(args, flag):
 def _note_command(root, args):
     kinds = {"--found": "found", "--fixed": "fixed", "--open": "open", "--tried": "tried",
              "--decision": "decision", "--late-red": "late-red", "--human-change": "human-change",
-             "--owned-changed": "owned-changed"}
+             "--owned-changed": "owned-changed", "--case-check": "case-check"}
     opts = {}
     for name in ("attack", "check", "timeout", "covered_by", "expect", "expect_changed", "closes", "cases",
-                 *PROGRAM_FLAGS):
+                 "verdict", "case", *PROGRAM_FLAGS):
         opts[name], args = _opt(args, f"--{name.replace('_', '-')}")
     try:
         opts["timeout"] = None if opts["timeout"] is None else float(opts["timeout"])
@@ -4009,6 +4124,13 @@ def main(argv):  # noqa: C901
                 raise
             except ValueError as e:  # refused by add_note: it names the flag; show the usage too
                 raise UsageError(str(e)) from None
+        elif cmd == "case-brief":
+            slug = _slug_arg(root, args)
+            if not _owned_case_files(root, slug):
+                print("herd: no case to check: owned/ holds no .in file (the designer's hand-solved cases)",
+                      file=sys.stderr)
+                return 1
+            print(case_brief(root, slug))
         elif cmd == "detect":
             print(json.dumps(herd_detect.detect(root), indent=2))
         elif cmd == "lint":

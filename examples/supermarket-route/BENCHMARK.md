@@ -176,6 +176,24 @@ The raw output of every run is in [`runs/results/`](runs/results), and per-run t
 
 ## Latest: Herd 0.15.0 and the Sonnet comparison (2026-11-29)
 
+| Measure, latest (2026-11-29, strict scoring) | Herd 0.15.0 (Sonnet design + Haiku build, 6 runs) | Sonnet + Herd 0.14.14 (3) | Sonnet, no plugin (6) | Haiku, no plugin (3) | Opus, no plugin (3) |
+| --- | --- | --- | --- | --- | --- |
+| Valid stores, of 48 | 48.0 ± 0.0 | 48.0 ± 0.0 | 23.8 ± 26.1 | 21.7 ± 16.6 | 7.7 ± 6.6 |
+| Runs with every store valid | 6 of 6 | 3 of 3 | 2 of 6 | 0 of 3 | 0 of 3 |
+| Bad inputs handled, of 6 | 6.0 ± 0.0 | 6.0 ± 0.0 | 4.3 ± 0.8 | 5.0 ± 1.0 | 4.0 ± 1.0 |
+| Cost per run | $0.48 ± 0.10 | $1.17 ± 0.24 | $0.52 ± 0.04 | $0.13 ± 0.07 | $2.51 ± 0.26 |
+| Active minutes per run | 9.3 ± 0.9 | 26.3 ± 8.3 | 9.9 ± 5.5 | 9.9 ± 4.0 | 12.6 ± 1.5 |
+
+Mean ± sd. Fully correct means every store valid; bad inputs are a separate row.
+Limits: one task, 3 to 6 runs per leg; claude-*-5-5 models, Claude Code 2.1.332.
+
+3 of the 6 bare-Sonnet runs and 1 Opus run lost every store: they added a fixed time (handover, setup or turns) the request did not ask for.
+With that time set to 0, bare Sonnet scores 47.8 of 48. The other bare losses are diagonal moves and crashes on unreachable products.
+
+Per-run data: [Benchmark wiki](https://github.com/Beovulfo/herd-sdlc/wiki/Benchmark).
+
+The earlier Herd legs, scored on the same day:
+
 Real headless `claude -p` sessions with all hooks, the same prompt and the same hidden verifier (48 stores) and bad-input probe.
 A Sonnet 5.5 subagent designs in every leg. Haiku 5.5 builds, except in the Sonnet leg. Mean ± sd:
 

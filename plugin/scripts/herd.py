@@ -214,6 +214,7 @@ PROGRAM_FLAGS = {"refuses": ("bad-input", "collision", "one-bad-part"), "example
 OWNED_NOTE_FIELDS = (("text", "--text"), ("check", "--check"), ("covered_by", "--covered-by"), ("example", "--example"),
                      ("cases", "--cases"), ("expect", "--expect"), ("timeout_s", "--timeout"))
 CASE_LINE_CHARS, CASE_TAIL_LINES = 120, 20  # a case's expected and actual line in a fault; its tail, per part
+CASE_SHOWN_LINES = 40  # a hand-solved case's input or expected output, shown whole up to this many lines
 OWNED_SKIP_SUFFIX = (".md", ".rst", ".txt")  # the reach check (G4) reads no prose
 # at medium and high risk the attacks that need one, unless n/a
 REQUIRED_PROGRAMS = (("collision", "refuses", "input that contradicts itself, which the program must refuse; "
@@ -1873,25 +1874,34 @@ def _sha12(path):
         return None
 
 
+def _shown_lines(text):
+    """The first CASE_SHOWN_LINES lines of a case part, joined, and how many lines were left out."""
+    rows = text.splitlines()
+    return "\n".join(rows[:CASE_SHOWN_LINES]), max(len(rows) - CASE_SHOWN_LINES, 0)
+
+
 def owned_cases(root, notes):
-    """The designer's cases for the report and the PR: [{name, in, out}] with each file's sha1 (12 hex digits), and
-    the hand case (named hand, else the first by name) with its input and expected output, 20 lines each."""
+    """The designer's cases for the report and the PR, in name order: [{name, in, out, shown_in, left_in, shown_out,
+    left_out}]. in and out are each file's sha1 (12 hex digits); shown_* is the part's first lines, left_* the count
+    cut. An unreadable part shows "(unreadable)"."""
     last = _latest_other_reading(notes)
     if not last or not last.get("cases") or not (Path(root) / last["cases"]).is_dir():
-        return [], None
+        return []
     folder = Path(root) / last["cases"]
     names = sorted(p.name[:-3] for p in folder.iterdir() if p.is_file() and p.name.endswith(".in"))
-    if not names:
-        return [], None
-    cases = [{"name": s, "in": _sha12(folder / f"{s}.in"), "out": _sha12(folder / f"{s}.out")} for s in names]
-    chosen = "hand" if "hand" in names else names[0]
 
-    def head(path):
+    def part(path):
         try:
-            return "\n".join(path.read_text(encoding="utf-8").splitlines()[:CASE_TAIL_LINES])
+            return _shown_lines(path.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError):
-            return "(unreadable)"
-    return cases, {"name": chosen, "in": head(folder / f"{chosen}.in"), "out": head(folder / f"{chosen}.out")}
+            return "(unreadable)", 0
+    cases = []
+    for s in names:
+        shown_in, left_in = part(folder / f"{s}.in")
+        shown_out, left_out = part(folder / f"{s}.out")
+        cases.append({"name": s, "in": _sha12(folder / f"{s}.in"), "out": _sha12(folder / f"{s}.out"),
+                      "shown_in": shown_in, "left_in": left_in, "shown_out": shown_out, "left_out": left_out})
+    return cases
 
 
 def _owned_now(root, slug, task, notes):
@@ -2085,7 +2095,7 @@ def verify(root, slug, refreeze=True):  # noqa: C901
     fails = _state(fails_path, {})
     fails = {r["id"]: fails.get(r["id"], 0) + 1 if r["status"] == "failing" and not first else 0 for r in results}
     fails_path.write_text(json.dumps(fails))  # the intended red run is not a failed attempt
-    cases_now, hand_now = owned_cases(root, ran_notes)
+    cases_now = owned_cases(root, ran_notes)
     timing, started_path = None, _dir(root, slug) / "started"
     if started_path.exists():  # wall clock from `herd init`, so it includes any waiting on the human
         started = started_path.read_text().strip()
@@ -2104,7 +2114,7 @@ def verify(root, slug, refreeze=True):  # noqa: C901
           "fingerprint": fingerprint(root, snap), "content": task_content(root, slug, snap), "task_sha": _task_sha(root, slug),
           "verified_inputs": _verify_inputs(root, slug, ran_notes),
           "results": results, "summary": summary, "attacks": attacks, "seconds": checks_s,
-          "owned": owned_on, "owned_files": owned_files(root, slug), "owned_cases": cases_now, "owned_hand": hand_now}
+          "owned": owned_on, "owned_files": owned_files(root, slug), "owned_cases": cases_now}
     (_dir(root, slug) / "evidence.json").write_text(json.dumps(ev, indent=2))
     return ev
 
@@ -2459,6 +2469,9 @@ def report(ev, notes=None):  # noqa: C901
     lines[2:2] = _owned_changed_lines(notes)  # first, above the criteria
     if ev.get("assumptions"):
         lines += ["", NARROWING_HEADING, ""] + [f"- {x}" for x in ev["assumptions"]] + [""]
+    cases = cases_lines(ev)
+    if cases:
+        lines += ([""] if lines[-1] else []) + cases + [""]
     if ev.get("route") == "quick":
         lines.append("Route: quick")
     if ev.get("design"):
@@ -2527,18 +2540,37 @@ def report(ev, notes=None):  # noqa: C901
     return "\n".join(lines) + "\n"
 
 
+def cases_lines(ev):
+    """The hand-solved cases, shown after the limits: each case's input and expected output in a fence, cut to
+    CASE_SHOWN_LINES lines with the count left out. Herd never runs the designer's answers: the human reads them.
+    Nothing without cases; evidence without the shown text (older versions) shows none."""
+    blocks = []
+    for c in ev.get("owned_cases") or []:
+        if "shown_in" not in c:
+            continue
+        name = " ".join(c["name"].split())
+        for label, shown, left in (("input", c["shown_in"], c["left_in"]),
+                                   ("expected output", c["shown_out"], c["left_out"])):
+            fence = _ticks(shown, least=3)
+            block = [f"Case {name}, {label}:", fence, shown, fence]
+            if left:
+                block.append(f"{left} more line{'' if left == 1 else 's'} left out.")
+            blocks.append(block)
+    if not blocks:
+        return []
+    out = ["## Hand-solved cases", ""]
+    for i, block in enumerate(blocks):
+        out += ([""] if i else []) + block
+    return out
+
+
 def owned_lines(ev):
-    """The designer's cases: each name with the sha1 (12 hex digits) of its .in and .out, then the hand case, 20
-    lines of input and of expected output. Herd never runs the designer's answers: these are for the human to read."""
+    """The designer's cases by name, with the sha1 (12 hex digits) of each .in and .out. The cases themselves are
+    in the hand-solved section after the limits."""
     out = []
     if ev.get("owned_cases"):
         out += ["", f"Owned cases, designer's, frozen at the first verify ({len(ev['owned_cases'])}):"]
         out += [f"- {c['name']}: in {c['in'] or 'missing'}, out {c['out'] or 'missing'}" for c in ev["owned_cases"]]
-    h = ev.get("owned_hand")
-    if h:
-        for label, text in (("input", h["in"]), ("expected output", h["out"])):
-            fence = _ticks(text, least=3)
-            out += ["", f"Hand case {h['name']}, {label} (first {CASE_TAIL_LINES} lines):", fence, text, fence]
     return out
 
 
@@ -2614,6 +2646,9 @@ def pr_body(root, slug):  # noqa: C901
     zero = sum(bool(r.get("zero_tests")) for r in results)
     if ev.get("assumptions"):
         head += [NARROWING_HEADING, ""] + [f"- {x}" for x in ev["assumptions"]] + [""]
+    cases = cases_lines(ev)
+    if cases:
+        head += ([""] if head[-1] else []) + cases + [""]
     lines = head + [f"**Result:** {len(proven)} of {len(results)} criteria proven by a passing check "
                     f"({s['failing']} failing, {s['unchecked']} unchecked"
                     + (f", {zero} passed without running any test" if zero else "") + ").", "", fresh, ""]

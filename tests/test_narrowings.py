@@ -4,11 +4,12 @@ import random
 import unittest
 from pathlib import Path
 
-from tests.test_herd_cli import SKILLS, Base, herd, run_herd
+from tests.test_herd_cli import OK, PROGRAMS, SKILLS, Base, herd, run_herd
 
 REQUEST = "Read the list of products (id:short name).\nPrint one line per product."
 HEADING = "## Limits the design adds"
 CRITERIA = '\n[[criteria]]\nid = "C1"\ntext = "t"\nsource = "agent-proposed"\ncheck = "test -n x && python3 -c 1"\n'
+UPPER = 'python3 -c "import sys; sys.stdout.write(open(sys.argv[1]).read().upper())" {in}'
 BUDGET = 'test_budget = "t"\nknown_limits = "k"\ninputs = []\n'
 
 
@@ -164,6 +165,74 @@ class TestSection(Narrow):
     def test_verify_warns_of_a_missing_key(self):
         self.make("", attacks=True)
         self.assertTrue(any("narrowings" in w for w in herd.verify(self.root, "t1")["warnings"]))
+
+
+class TestHandCases(Narrow):
+    """The designer's hand-solved cases, near the top of evidence.md and the PR description."""
+    HEAD = "## Hand-solved cases"
+    OWNED = ".herd/tasks/t1/owned/cases"
+
+    def done(self, cases, narrowings="narrowings = []"):
+        self.make(narrowings, attacks=not cases)
+        if cases:  # a task marked for owned cases (the real 0.15.0 form), so no `attacks()`, which unmarks it
+            folder = self.root / self.OWNED
+            folder.mkdir(parents=True, exist_ok=True)
+            for name, (given, expected) in cases.items():
+                (folder / f"{name}.in").write_text(given)
+                (folder / f"{name}.out").write_text(expected)
+            for a in herd.ATTACKS:
+                more = PROGRAMS.get(a, {})
+                if a == "other-reading":
+                    more = {"example": UPPER, "cases": self.OWNED}
+                herd.add_note(self.root, "t1", "tried", f"{a} attack, two readings: a, b", attack=a, check=OK, **more)
+        (self.root / "greet.txt").write_text("hello")
+        herd.verify(self.root, "t1")
+        p = run_herd(self.root, "done")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        return (self.root / ".herd/tasks/t1/evidence.md").read_text(), herd.pr_body(self.root, "t1")
+
+    def test_every_case_is_shown_whole_after_the_limits_and_before_the_results(self):
+        md, body = self.done({"b": ("q\n", "Q\n"), "a": ("x 1\n```\ny\n", "X 1\n```\nY\n")},
+                             entry("id an integer"))
+        for text, after in ((md, "| id | status |"), (body, "**Result:**")):
+            self.assertIn("- id an integer\n\n" + self.HEAD + "\n", text)
+            want = ["Case a, input:\n````\nx 1\n```\ny\n````", "Case a, expected output:\n````\nX 1\n```\nY\n````",
+                    "Case b, input:\n```\nq\n```", "Case b, expected output:\n```\nQ\n```"]
+            at = [text.index(w) for w in want]
+            self.assertEqual(at, sorted(at))
+            self.assertLess(text.index(self.HEAD), at[0])
+            self.assertLess(at[-1], text.index(after))
+            self.assertEqual(text.count("Case a, input:"), 1)
+            self.assertNotIn("left out", text)
+
+    def test_shown_without_narrowings(self):
+        md, body = self.done({"a": ("q\n", "Q\n")})
+        for text, after in ((md, "| id | status |"), (body, "**Result:**")):
+            self.assertNotIn(HEADING, text)
+            self.assertLess(text.index(self.HEAD), text.index(after))
+
+    def test_absent_without_cases(self):
+        md, body = self.done({})
+        self.assertNotIn(self.HEAD, md + body)
+
+    def test_long_input_and_output_are_cut_to_40_lines(self):
+        given = "".join(f"row {i}\n" for i in range(1, 42))
+        md, body = self.done({"long": (given, given.upper()), "full": ("z\n" * 40, "Z\n" * 40)})
+        for text in (md, body):
+            self.assertIn("row 40\n```\n1 more line left out.", text)
+            self.assertIn("ROW 40\n```\n1 more line left out.", text)
+            self.assertNotIn("row 41", text)
+            self.assertNotIn("ROW 41", text)
+            self.assertEqual(text.count("left out."), 2)
+            self.assertEqual(text.split("Case full, input:\n```\n", 1)[1].split("\n```", 1)[0], "\n".join(["z"] * 40))
+
+    def test_cut_count_is_recounted_on_generated_lengths(self):
+        rng = random.Random(40)
+        for _ in range(30):
+            n = rng.randrange(0, 200)
+            shown, left = herd._shown_lines("".join(f"{i}\n" for i in range(n)))
+            self.assertEqual(len(shown.split("\n")) if shown else 0, min(n, 40))
+            self.assertEqual(left, max(n - 40, 0))
 
 
 class TestBrief(unittest.TestCase):

@@ -124,7 +124,7 @@ class TestSection(Narrow):
         return (self.root / ".herd/tasks/t1/evidence.md").read_text(), herd.pr_body(self.root, "t1")
 
     def section(self, text):
-        return text.split(HEADING + "\n", 1)[1].split("\n\n", 2)[1].splitlines()
+        return text.split(HEADING + "\n\n", 1)[1].split("\n\n", 1)[0].splitlines()
 
     def test_quoteless_entry_is_shown_at_the_top_and_done_passes(self):
         md, body = self.done(entry("id an integer") + entry("one line each", "one line per product"))

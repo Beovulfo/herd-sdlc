@@ -2452,7 +2452,7 @@ def report(ev, notes=None):  # noqa: C901
              f"Result: {s['passing']} passing, {s['failing']} failing, {s['unchecked']} unchecked"]
     lines[2:2] = _owned_changed_lines(notes)  # first, above the criteria
     if ev.get("assumptions"):
-        lines += ["", NARROWING_HEADING, "", ""] + [f"- {x}" for x in ev["assumptions"]] + [""]
+        lines += ["", NARROWING_HEADING, ""] + [f"- {x}" for x in ev["assumptions"]] + [""]
     if ev.get("route") == "quick":
         lines.append("Route: quick")
     if ev.get("design"):
@@ -2607,7 +2607,7 @@ def pr_body(root, slug):  # noqa: C901
     proven = [r for r in results if r["status"] == "passing" and not r.get("zero_tests")]
     zero = sum(bool(r.get("zero_tests")) for r in results)
     if ev.get("assumptions"):
-        head += [NARROWING_HEADING, "", ""] + [f"- {x}" for x in ev["assumptions"]] + [""]
+        head += [NARROWING_HEADING, ""] + [f"- {x}" for x in ev["assumptions"]] + [""]
     lines = head + [f"**Result:** {len(proven)} of {len(results)} criteria proven by a passing check "
                     f"({s['failing']} failing, {s['unchecked']} unchecked"
                     + (f", {zero} passed without running any test" if zero else "") + ").", "", fresh, ""]

@@ -3334,7 +3334,11 @@ def guard(root, hook):  # noqa: C901
     inp = inp if isinstance(inp, dict) else {}
     if tool == "Agent":  # in the background, the main session stops while it waits and uses up the Stop gate
         kind = inp.get("subagent_type")
-        if kind not in HERD_AGENTS or inp.get("run_in_background") is False:
+        if kind in HERD_AGENTS and inp.get("run_in_background") is False:
+            if slug:
+                _recover(root, slug, kind)
+            return None
+        if kind not in HERD_AGENTS:
             return None
         got = (f"received `run_in_background: {json.dumps(inp['run_in_background'])}`" if "run_in_background" in inp
                else "received no `run_in_background`")  # shows what a subagent's call really sent (issue #181)
@@ -3403,11 +3407,38 @@ def _deny(root, slug, tool, rule, reason):
                                    "permissionDecisionReason": reason}}
 
 
+def _recover(root, slug, kind):
+    """Note `Agent: recovered background <kind>` when this allowed call retries the latest denial of its kind: the
+    latest of the two guard notes for that kind is the denial. Never blocks: notes that cannot be read or written
+    only cost the note."""
+    try:
+        texts = [n.get("text") for n in load_notes(root, slug) if isinstance(n, dict) and n.get("kind") == "guard"]
+        denied, recovered = f"Agent: background {kind}", f"Agent: recovered background {kind}"
+        if next((t for t in reversed(texts) if t in (denied, recovered)), None) == denied:
+            add_note(root, slug, "guard", recovered)
+    except Exception as e:  # noqa: BLE001 - a broken notes file never turns an allowed call into an error
+        print(f"herd guard: allowed, but the recovery note could not be written: {e!r}"[:300], file=sys.stderr)
+
+
 def guard_line(notes):
-    """`Guard: N denied (git push x2, .env x1)`, or None when nothing was denied."""
-    rules = [str(n.get("text") or "?").split(": ", 1)[-1] for n in notes if n.get("kind") == "guard"]
-    return (f"Guard: {len(rules)} denied (" + ", ".join(f"{r} x{rules.count(r)}" for r in dict.fromkeys(rules)) + ")"
-            if rules else None)
+    """`Guard: N denied (git push x2, .env x1)`, `Guard: M recovered (background herd:herd-designer x1)` or both
+    joined by `; `; None when there are no guard notes. A recovered denial is no longer counted as denied."""
+    rules, retried = [], []
+    for n in notes:
+        if n.get("kind") != "guard":
+            continue
+        text = str(n.get("text") or "?")
+        kind = next((k for k in HERD_AGENTS if text == f"Agent: recovered background {k}"), None)
+        if kind:
+            retried.append(f"background {kind}")
+        else:
+            rules.append(text.split(": ", 1)[-1])
+    left = [(r, rules.count(r) - retried.count(r)) for r in dict.fromkeys(rules)]
+    denied = [f"{r} x{c}" for r, c in left if c > 0]
+    recovered = [f"{r} x{retried.count(r)}" for r in dict.fromkeys(retried)]
+    parts = ([f"{sum(c for _, c in left if c > 0)} denied ({', '.join(denied)})"] if denied else []) + (
+        [f"{len(retried)} recovered ({', '.join(recovered)})"] if recovered else [])
+    return f"Guard: {'; '.join(parts)}" if parts else None
 
 
 # ---- gate -----------------------------------------------------------------

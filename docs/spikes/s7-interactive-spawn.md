@@ -151,3 +151,15 @@ Paths are shortened: `<project>` is the project folder, and the session transcri
 - Interactive default: the key is absent and the spawn is background. The guard allows the omitted key unless `CLAUDE_CODE_ENTRYPOINT` is `sdk-cli`, and the Stop gate waits while a Herd subagent is `running` in `background_tasks`.
 - `run_in_background: false` (the spawn lines and agent descriptions ask for it): allowed everywhere. It runs in the foreground only where the parameter is offered, so the Stop gate does not rely on it.
 - `true`: denied everywhere.
+
+## End-to-end check of the change
+A real interactive `/herd:run` (`vhs`, default settings, no `CLAUDE_CODE_FORK_SUBAGENT`, main model `opus`, plugin 0.16.2) added `slugify` to a one-file demo repository. The session log shows two Herd spawns, both `async_launched`:
+
+| subagent | model | `run_in_background` sent |
+| --- | --- | --- |
+| `herd:herd-designer` | `claude-sonnet-5-5` | `false` |
+| `herd:herd-builder` | `claude-haiku-5-5` | `false` |
+
+The task notes hold no `guard` note and no Stop gate block was found in the session log. `design.json` recorded the designer (`"matches": true`), and `evidence.md` shows `Design: claude-sonnet-5-5, herd-designer (sonnet asked)` and `6 passing, 0 failing, 0 unchecked`.
+
+Not shown by this run: a spawn that omits the key. The model sent `false` both times. The omitted case is covered by the recorded `default` input above, replayed through the guard in `tests/test_guard_interactive.py`.

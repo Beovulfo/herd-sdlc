@@ -1894,7 +1894,7 @@ def unchanged_evidence(root, slug):
     return None
 
 
-def verify(root, slug):  # noqa: C901
+def verify(root, slug, refreeze=True):  # noqa: C901
     task = load_task(root, slug)
     errs = validate_task(task)
     if errs:
@@ -1928,7 +1928,7 @@ def verify(root, slug):  # noqa: C901
         results.append(r)
     summary = {s: sum(r["status"] == s for r in results) for s in ("passing", "failing", "unchecked")}
     ran_notes = load_notes(root, slug)  # a note logged while the attacks run makes the next verify run again
-    owned_fault, owned_lost = owned_step(root, slug, ran_notes, owned_on, owned_first, full=True)
+    owned_fault, owned_lost = owned_step(root, slug, ran_notes, owned_on, owned_first, full=refreeze or owned_first)
     reach = owned_reach(root, slug, ran_notes, _state(d / "start.json", {})) if owned_on else None
     attacks = run_attacks(root, ran_notes, {r["id"]: r for r in results}, owned=owned_fault or reach)
     checks_s = _elapsed(checks_began)
@@ -2371,16 +2371,20 @@ def _rule_lines(ev, notes):
     return out
 
 
+def _owned_changed_lines(notes):
+    """Why the designer's cases moved after red: the first thing a human reads in the report and the PR."""
+    changed = [n for n in notes if n["kind"] == "owned-changed"]
+    return ["Changed after red (owned cases):",
+            *[f"- {n['text']} (noted at {_note_when(n)})" for n in changed], ""] if changed else []
+
+
 def report(ev, notes=None):  # noqa: C901
     s = ev["summary"]
     notes = ev.get("notes") or [] if notes is None else notes
     lines = [f"# Evidence: {ev['task']}", "", f"Goal: {ev['goal']}",
              f"Run at {ev['at']} on commit {ev['head'][:12]}" + (" plus uncommitted changes" if ev.get("dirty") else ""),
              f"Result: {s['passing']} passing, {s['failing']} failing, {s['unchecked']} unchecked"]
-    changed = [n for n in notes if n["kind"] == "owned-changed"]
-    if changed:  # first, above the criteria: a human reads why the owned cases moved after red
-        lines[2:2] = ["Changed after red (owned cases; the next full verify re-freezes them):",
-                      *[f"- {n['text']} (noted at {_note_when(n)})" for n in changed], ""]
+    lines[2:2] = _owned_changed_lines(notes)  # first, above the criteria
     if ev.get("route") == "quick":
         lines.append("Route: quick")
     if ev.get("design"):
@@ -2522,6 +2526,7 @@ def pr_body(root, slug):  # noqa: C901
         return "\n".join(head + ["No evidence yet: `herd verify` has not run. The next `herd pr` replaces this."]
                          + foot) + "\n"
     s, results = ev["summary"], ev["results"]
+    head += _owned_changed_lines(notes)
     if design := design_line(root, slug):
         head += [design, ""]
     stale = _stale(root, slug, ev)
@@ -3355,10 +3360,11 @@ def missing_programs(ev):
         if a is None or a["status"] == "na" or not (flag == "example" or full_rules(ev)):
             continue
         lacks = flag if not a.get(flag) else "expect" if flag == "example" and not a.get("expect") else None
-        if flag == "example" and a.get("example") and ev.get("owned") and full_rules(ev):  # D5: cases stand for the text
+        owned = flag == "example" and bool(ev.get("owned")) and full_rules(ev)  # D5: cases stand for the text
+        if owned and a.get("example"):
             lacks = None if a.get("cases") else "cases"
         if lacks:
-            flags = f'--{flag} "<cmd>"' + (' --cases "<folder>"' if lacks == "cases" else
+            flags = f'--{flag} "<cmd>"' + (' --cases "<folder>"' if owned else
                                            ' --expect "<text>"' if flag == "example" else "")
             out.append(f"{name} has no --{lacks}: log it again with `herd note --tried --attack {name} {proof(a)} "
                        f'{flags} "what it shows"` ({what}), then run `herd verify`')
@@ -3439,16 +3445,15 @@ def problems(root, slug):  # noqa: C901
     return out
 
 
-def _ts(text):
-    try:
-        return datetime.fromisoformat(str(text).replace("Z", "+00:00"))
-    except ValueError:
-        return None
+# how a user line starts when Claude Code, not the human, wrote its text
+NOT_TYPED = ("<task-notification>", "<system-reminder>", "<local-command-stdout>", "<local-command-stderr>",
+             "<bash-stdout>", "<bash-stderr>")
 
 
 def _human_texts(start):
-    """(time, text) of the human's own messages in the task's session logs: type user, not a sidechain or meta
-    message, and text content only (a tool result is not the human's words)."""
+    """(time, text) of the human's own messages in the task's session logs: type user and text content only (a tool
+    result is not the human's words). Sidechain, meta and compact-summary lines, lines whose origin is not the human
+    (a task notification) and command output are skipped: they can quote the reason without the human saying it."""
     logs = [start.get("session"), *(start.get("sessions") if isinstance(start.get("sessions"), list) else [])]
     out = []
     for log in logs:
@@ -3463,7 +3468,11 @@ def _human_texts(start):
                 m = json.loads(line)
             except ValueError:
                 continue
-            if not isinstance(m, dict) or m.get("type") != "user" or m.get("isSidechain") or m.get("isMeta"):
+            if (not isinstance(m, dict) or m.get("type") != "user" or m.get("isSidechain") or m.get("isMeta")
+                    or m.get("isCompactSummary")):
+                continue
+            origin = m.get("origin")
+            if isinstance(origin, dict) and origin.get("kind") != "human":
                 continue
             content = m["message"].get("content") if isinstance(m.get("message"), dict) else None
             if isinstance(content, str):
@@ -3472,7 +3481,8 @@ def _human_texts(start):
                 texts = [b.get("text") for b in content if isinstance(b, dict) and b.get("type") == "text"]
             else:
                 texts = []
-            out += [(_ts(m.get("timestamp")), t) for t in texts if isinstance(t, str)]
+            out += [(_when(m.get("timestamp")), t) for t in texts
+                    if isinstance(t, str) and not t.lstrip().startswith(NOT_TYPED)]
     return out
 
 
@@ -3484,7 +3494,7 @@ def owned_confirm_problems(root, slug, notes):
     for n in notes:
         if n["kind"] != "owned-changed":
             continue
-        after = _ts(n.get("at"))
+        after = _when(n.get("at"))
         if not any(when is not None and after is not None and when > after and n["text"] in t for when, t in texts):
             out.append("owned change not confirmed by the human: a message of the human's, sent after the note, must "
                        f'state its reason: "{n["text"]}"')
@@ -3808,7 +3818,7 @@ def main(argv):  # noqa: C901
                     print(f"unchanged since the verify at {ev['at']}: no check run, evidence kept "
                           "(`herd verify --fresh` runs every check)")
                 else:
-                    ev = verify(root, slug)
+                    ev = verify(root, slug, refreeze=not red)
                 s = ev["summary"]
                 took = "" if kept else f" (checks took {ev['seconds']:.1f} s)"  # a skipped verify ran nothing
                 print(f"{s['passing']} passing, {s['failing']} failing, {s['unchecked']} unchecked{took}")

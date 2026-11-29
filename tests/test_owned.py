@@ -396,6 +396,28 @@ class TestOwnedChanged(Case):
             self.human(says, isMeta=True), tool, {"type": "assistant", "timestamp": "2099-01-01T00:00:00Z",
                                                   "message": {"role": "assistant", "content": says}}))
 
+    def test_owned_changed_high_risk_text_nobody_typed_does_not_count(self):
+        says = f"yes: {self.REASON}"
+        self.assertTrue(self.problems_after_change(
+            "high", self.human(says, isCompactSummary=True), self.human(says, origin={"kind": "task-notification"}),
+            self.human(f"<task-notification>{says}"), self.human(f"<local-command-stdout>{says}")))
+
+    def test_owned_changed_red_never_refreezes(self):
+        self.frozen()
+        before = self.owned_json()
+        self.changed(self.REASON)
+        self.fix_answer()
+        run_herd(self.root, "verify", "--red", "--fresh")
+        self.assertEqual(self.owned_json(), before)
+
+    def test_owned_changed_is_in_the_pr_body(self):
+        self.frozen()
+        self.changed(self.REASON)
+        self.verify()
+        body = herd.pr_body(self.root, "t1")
+        self.assertLess(body.index("Changed after red"), body.index(self.REASON))
+        self.assertIn("Hand case hand", body)
+
     def test_owned_changed_high_risk_confirmed(self):
         self.assertEqual(self.problems_after_change("high", self.human(f"confirmed, {self.REASON}.")), [])
 

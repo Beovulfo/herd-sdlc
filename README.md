@@ -9,6 +9,8 @@
 
 <p align="center"><strong>Shift left, with autopilot.</strong></p>
 
+<p align="center">You write the goal and your success criteria. Herd runs the rest on autopilot and returns code plus evidence, as a pull request if you ask.<br>Herd (Sonnet designs, Haiku builds): fully correct in 6/6 runs at $0.48 per run. Bare Sonnet, same prompt, no plugin: 2/6 at $0.52. Bare Opus: 0/3 at $2.51. <a href="#benchmark">Benchmark</a></p>
+
 <p align="center">
   <a href="https://github.com/Beovulfo/herd-sdlc/actions/workflows/ci.yml"><img alt="tests" src="https://github.com/Beovulfo/herd-sdlc/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="license: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-blue.svg"></a>
@@ -35,6 +37,8 @@ You review evidence, not process. A small Python CLI, standard library only.
 You need Claude Code, Python 3.11 or newer as `python3`, and a git repository; `herd pr` also needs `gh`.
 Then, in your project: `/herd:run Add a --json flag to the export command. Output must be valid JSON with every row.`
 Trivial change? Say "quick fix". More: [Quickstart](https://github.com/Beovulfo/herd-sdlc/wiki/Quickstart).
+
+Add "and open a PR" to the request and Herd opens a pull request whose description is the evidence (needs `gh` and a GitHub remote); `[pr] open = true` in `herd.toml` makes it the default.
 
 ## How it works
 
@@ -68,18 +72,21 @@ Optional, in `herd.toml` at project root. All of them: [Settings](https://github
 
 ## Benchmark
 
-On the supermarket route benchmark, Haiku + Herd 0.15.0 solved 48 of 48 stores in 6 of 6 runs at $0.48 per run, next to $1.17 for Sonnet + Herd 0.14.14.
+Herd (Sonnet designs, Haiku builds) was fully correct in 6 of 6 runs at $0.48 per run; bare Sonnet, same prompt, no plugin, in 2 of 6 at $0.52; bare Opus in 0 of 3 at $2.51.
 
-| Measure, latest | Haiku + Herd 0.15.0 (6 runs) | Haiku + Herd 0.14.14 (6) | Haiku + Herd 0.14.13 (6) | Sonnet + Herd 0.14.14 (3) |
-| --- | --- | --- | --- | --- |
-| Valid stores, of 48 | 48.0 ± 0.0 | 46.7 ± 2.1 | 32.0 ± 24.8 | 48.0 ± 0.0 |
-| Runs with every store valid | 6 of 6 | 4 of 6 | 4 of 6 | 3 of 3 |
-| Bad inputs handled, of 6 | 6.0 ± 0.0 | 6.0 ± 0.0 | 5.8 ± 0.4 | 6.0 ± 0.0 |
-| Cost per run | $0.48 ± 0.10 | $0.59 ± 0.10 | $0.42 ± 0.13 | $1.17 ± 0.24 |
-| Active minutes per run | 9.3 ± 0.9 | 11.0 ± 3.1 | 8.1 ± 1.3 | 26.3 ± 8.3 |
+| Measure, latest (2026-11-29, strict scoring) | Herd 0.15.0 (Sonnet design + Haiku build, 6 runs) | Sonnet + Herd 0.14.14 (3) | Sonnet, no plugin (6) | Haiku, no plugin (3) | Opus, no plugin (3) |
+| --- | --- | --- | --- | --- | --- |
+| Valid stores, of 48 | 48.0 ± 0.0 | 48.0 ± 0.0 | 23.8 ± 26.1 | 21.7 ± 16.6 | 7.7 ± 6.6 |
+| Runs with every store valid | 6 of 6 | 3 of 3 | 2 of 6 | 0 of 3 | 0 of 3 |
+| Bad inputs handled, of 6 | 6.0 ± 0.0 | 6.0 ± 0.0 | 4.3 ± 0.8 | 5.0 ± 1.0 | 4.0 ± 1.0 |
+| Cost per run | $0.48 ± 0.10 | $1.17 ± 0.24 | $0.52 ± 0.04 | $0.13 ± 0.07 | $2.51 ± 0.26 |
+| Active minutes per run | 9.3 ± 0.9 | 26.3 ± 8.3 | 9.9 ± 5.5 | 9.9 ± 4.0 | 12.6 ± 1.5 |
 
-Mean ± sd. One task and few runs (6 per leg, 3 for Sonnet) limit these numbers.
-The Sonnet leg ran on 0.14.14, not 0.15.0. Sonnet designs in every leg; Haiku builds in the Haiku legs.
+Mean ± sd. Fully correct means every store valid; bad inputs are a separate row.
+Limits: one task, 3 to 6 runs per leg; claude-*-5-5 models, Claude Code 2.1.332.
+
+3 of the 6 bare-Sonnet runs and 1 Opus run lost every store: they added a fixed time (handover, setup or turns) the request did not ask for.
+With that time set to 0, bare Sonnet scores 47.8 of 48. The other bare losses are diagonal moves and crashes on unreachable products.
 
 Per-run data: [Benchmark wiki](https://github.com/Beovulfo/herd-sdlc/wiki/Benchmark). Method: [BENCHMARK.md](examples/supermarket-route/BENCHMARK.md).
 

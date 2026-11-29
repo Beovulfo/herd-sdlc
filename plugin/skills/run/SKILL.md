@@ -19,7 +19,7 @@ Run `herd status` first: it prints `Design:` and `Build:` lines (before init, al
 - `Design: here`: do them yourself.
 - `Design: spawn herd:herd-designer with model M`: spawn it with the Agent tool on `model` M, in the foreground (a full name the tool rejects: pass its tier). Give it the request verbatim, the full `herd` command, the project folder, whether to use `--worktree`, and the paths of adversarial.md and worktree.md. Never design first or rewrite its criteria or attacks. Then continue at step 5.
 - `Build: spawn herd:herd-builder with model M`: after step 5, spawn it for step 6 with the full `herd` command, the task folder and this skill's folder. Then do steps 7 to 9 yourself. `Build: here`: build yourself.
-- Handed this task as an orchestrating agent (a subagent)? Foreground Herd subagent calls pass the guard, but a nested session has not been proven to end in a passing `herd done`. The proven route is a headless `claude -p "/herd:run ..."` session started in the project: run it and take its result.
+- A background orchestrating agent? Run `claude -p "/herd:run ..."` instead.
 
 ## Steps
 

@@ -9,7 +9,7 @@
 
 <p align="center"><strong>Shift left, with autopilot.</strong></p>
 
-<p align="center">You write the goal and your success criteria. Herd runs the rest on autopilot and returns code plus evidence as a pull request.<br>Herd (Sonnet designs, Haiku builds): fully correct in 6/6 runs at $0.48 per run. Bare Sonnet, same prompt, no plugin: 2/6 at $0.52. Bare Opus: 0/3 at $2.51. <a href="#benchmark">Benchmark</a></p>
+<p align="center">You write the goal and your success criteria. Herd runs the rest on autopilot and returns code plus evidence, as a pull request if you ask.<br>Herd (Sonnet designs, Haiku builds): fully correct in 6/6 runs at $0.48 per run. Bare Sonnet, same prompt, no plugin: 2/6 at $0.52. Bare Opus: 0/3 at $2.51. <a href="#benchmark">Benchmark</a></p>
 
 <p align="center">
   <a href="https://github.com/Beovulfo/herd-sdlc/actions/workflows/ci.yml"><img alt="tests" src="https://github.com/Beovulfo/herd-sdlc/actions/workflows/ci.yml/badge.svg"></a>
@@ -34,11 +34,11 @@ You review evidence, not process. A small Python CLI, standard library only.
 /plugin install herd@herd-sdlc
 ```
 
-Needs Claude Code, Python 3.11+ (`python3`), a git repository; for the pull request (`herd pr`), a GitHub remote and `gh`.
+You need Claude Code, Python 3.11 or newer as `python3`, and a git repository; `herd pr` also needs `gh`.
+Then, in your project: `/herd:run Add a --json flag to the export command. Output must be valid JSON with every row.`
+Trivial change? Say "quick fix". More: [Quickstart](https://github.com/Beovulfo/herd-sdlc/wiki/Quickstart).
 
-Then, in your project: `/herd:run Add a --json flag to the export command. Output must be valid JSON with every row.` Trivial change? Say "quick fix". More: [Quickstart](https://github.com/Beovulfo/herd-sdlc/wiki/Quickstart).
-
-Herd opens a pull request whose description is the evidence by default (needs `gh` and a GitHub remote); `[pr] open = false` in `herd.toml` turns it off.
+Add "and open a PR" to the request and Herd opens a pull request whose description is the evidence (needs `gh` and a GitHub remote); `[pr] open = true` in `herd.toml` makes it the default.
 
 ## How it works
 
@@ -68,7 +68,7 @@ Optional, in `herd.toml` at project root. All of them: [Settings](https://github
 | `[floor]` | `high`: `migrations/**`, `auth/**`, `billing/**`, `herd.toml`; `medium`: `api/**`; any other path is medium |
 | `[models]` | `design = "sonnet"`, `build = "haiku"` |
 | `[worktree] required = true` | off |
-| `[pr] open = false` | on; skipped without GitHub/gh; `herd verify` refreshes description; `--draft`, `--milestone NAME` |
+| `[pr] open = true` | off; `herd verify` refreshes description; `--draft`, `--milestone NAME` |
 
 ## Benchmark
 
@@ -126,7 +126,7 @@ New here? Try a [good first issue](https://github.com/Beovulfo/herd-sdlc/labels/
 
 ## Status
 
-Version 0.16.2 ([changelog](CHANGELOG.md)). The local autopilot works; CI tests Python 3.11, 3.12 and 3.13.
+Version 0.15.0 ([changelog](CHANGELOG.md)). The local autopilot works; CI tests Python 3.11, 3.12 and 3.13.
 Not yet done: many live runs across project types, and issue-to-pull-request automation on GitHub.
 Checks run as shell commands with your permissions: read a task file as you read code.
 

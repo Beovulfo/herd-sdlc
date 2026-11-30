@@ -75,7 +75,6 @@ import subprocess
 import time
 import tomllib
 import unicodedata
-import urllib.parse
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -2212,9 +2211,7 @@ def final_report(root, slug, ev, notes):
     done = (f"{ev['goal']}; committed on {branch} at {ev['head'][:7]}" if not ev.get("dirty")
             else f"{ev['goal']}; not committed, on {branch}")
     pr = _dir(root, slug) / "pr"
-    skip = None if pr.exists() else pr_skip(root)  # the default applies and no pull request is possible: say why
-    where = (str((_dir(root, slug) / "evidence.md").relative_to(root)) + (f" and {pr.read_text().strip()}" if pr.exists() else "")
-             + (f"; {skip}" if skip else ""))
+    where = str((_dir(root, slug) / "evidence.md").relative_to(root)) + (f" and {pr.read_text().strip()}" if pr.exists() else "")
     gaps = [f"{r['id']} {r['status']}" for r in results if r["status"] != "passing"]
     gaps += [f"{r['id']} ran zero tests" for r in results if r.get("zero_tests")]
     gaps += _still_open(notes) + _refusals_not_run(ev) + _rule_lines(ev, notes)
@@ -2632,76 +2629,13 @@ def pr_title(goal, slug, limit=72):
     return cut + "..."
 
 
-PR_SILENCE = " (set [pr] open = false to silence this)"
-PR_NO_REMOTE = "no pull request: this repository has no GitHub remote" + PR_SILENCE
-PR_NO_GH = "no pull request: the GitHub CLI `gh` is not on PATH" + PR_SILENCE
-GITHUB_HOSTS = ("github.com", "ssh.github.com")
-GIT_URL_SCHEMES = ("https", "http", "ssh", "git")
-
-
-def pr_state(root):
-    """What herd.toml says about the pull request: "default" (no file, or no `open` under `[pr]`), "open"
-    (`[pr] open = true`), "off" (`open = false`), or "invalid": a broken file or value, which a push must not
-    follow, so `herd pr` refuses it unless `--yes`. A push cannot be undone, so doubt means invalid."""
-    try:
-        text = (Path(root) / "herd.toml").read_text(encoding="utf-8")
-    except FileNotFoundError:
-        return "default"
-    except (OSError, UnicodeDecodeError):
-        return "invalid"
-    try:
-        cfg = tomllib.loads(text).get("pr")
-    except tomllib.TOMLDecodeError:
-        return "invalid"
-    if cfg is None:
-        return "default"
-    if not isinstance(cfg, dict):
-        return "invalid"
-    if "open" not in cfg:
-        return "default"
-    if cfg["open"] is True:
-        return "open"
-    return "off" if cfg["open"] is False else "invalid"
-
-
 def pr_wanted(root):
-    """True when a pull request is on: `[pr] open = true`, or the default (see pr_state)."""
-    return pr_state(root) in ("default", "open")
-
-
-def _github_origin(root):
-    """True when `origin`, as `git remote get-url` prints it (insteadOf expanded), is on github.com or
-    ssh.github.com. Any other host, a local path, file://, or a GitHub name in a path or userinfo is not."""
-    p = subprocess.run(["git", "remote", "get-url", "origin"], cwd=root, capture_output=True, text=True)
-    url = p.stdout.strip() if p.returncode == 0 else ""
-    if not url:
-        return False
+    """True when herd.toml has `[pr] open = true`."""
     try:
-        if "://" in url:
-            parts = urllib.parse.urlsplit(url)
-            return parts.scheme in GIT_URL_SCHEMES and parts.hostname in GITHUB_HOSTS
-        scp = re.fullmatch(r"(?:[^@/]+@)?([^@/:]+):[^\n]*", url)  # [user@]host:path, the scp form of ssh
-        return bool(scp) and scp.group(1).lower() in GITHUB_HOSTS
-    except ValueError:  # a malformed bracketed host
+        cfg = tomllib.loads((Path(root) / "herd.toml").read_text()).get("pr")
+    except (OSError, tomllib.TOMLDecodeError):
         return False
-
-
-def pr_skip(root):
-    """The one line that says why the default cannot open a pull request here, or None: the default applies,
-    and the repository has no GitHub origin, or `gh` is not on PATH. Remote is checked first."""
-    if pr_state(root) != "default":
-        return None
-    if not _github_origin(root):
-        return PR_NO_REMOTE
-    if not shutil.which("gh"):
-        return PR_NO_GH
-    return None
-
-
-def pr_possible(root):
-    """True when `herd pr` can open a pull request here: `[pr] open = true`, or the default with a skip-free
-    repository. Only then `herd done` and the Stop gate ask for a commit."""
-    return pr_state(root) == "open" or (pr_state(root) == "default" and pr_skip(root) is None)
+    return isinstance(cfg, dict) and cfg.get("open") is True
 
 
 def pr_args(args):
@@ -2770,14 +2704,15 @@ def _back_to_draft(root, branch):
 
 
 def open_pr(root, slug, yes=False, draft=False, milestone=None):
-    """Push the task's herd/* branch and open or update its PR with the evidence. On by default (see pr_state);
-    no other branch. `draft` and `milestone` only ever add: without them an existing PR keeps its own."""
-    state = pr_state(root)
-    if not yes and state == "off":
-        raise ValueError("herd pr is off: herd.toml has `[pr] open = false`; pass --yes to open the pull request anyway")
-    if not yes and state == "invalid":
-        raise ValueError("herd pr refuses: herd.toml cannot be read as settings (a push cannot be undone): fix "
-                         "`[pr] open` or the file, or pass --yes")
+    """Push the task's herd/* branch and open or update its PR with the evidence. Opt-in; no other branch.
+    `draft` and `milestone` only ever add: without them an existing PR keeps its own."""
+    try:
+        cfg = tomllib.loads((Path(root) / "herd.toml").read_text()).get("pr")
+    except (OSError, tomllib.TOMLDecodeError):
+        cfg = None
+    if not (yes or (isinstance(cfg, dict) and cfg.get("open") is True)):
+        raise ValueError("herd pr is opt-in: set `[pr] open = true` in herd.toml, or pass --yes when the request "
+                         "asks for a pull request")
     branch = _git(root, "rev-parse", "--abbrev-ref", "HEAD").decode().strip()
     if branch != f"herd/{slug}":
         raise ValueError(f"herd pr pushes only the task's branch herd/{slug}; this is `{branch or 'no branch'}`")
@@ -3731,7 +3666,7 @@ def gate(root, hook):
         done_counter.write_text(str(n + 1))
         commit = (" Commit first: pull requests are on, so `herd done` refuses uncommitted work; if you may not"
                   " commit, say so and stop." if _git(root, "status", "--porcelain", "--", *OWN_FILES).strip()
-                  and (pr_possible(root) or (_dir(root, slug) / "pr").exists()) else "")
+                  and (pr_wanted(root) or (_dir(root, slug) / "pr").exists()) else "")
         return {"decision": "block", "reason": f"Herd task `{slug}`: the evidence passes ({n + 1}/{MAX_BLOCKS})."
                 f"{commit} Run `python3 {SELF} done` to close the task and print the final report, then paste it."}
     (_dir(root, slug) / "done_blocks").unlink(missing_ok=True)  # passing again later reminds about `herd done` again
@@ -3867,9 +3802,6 @@ def main(argv):  # noqa: C901
             args = [a for a in args if a != "--worktree"]
             if len(args) != 2:
                 raise UsageError
-            if _git(root, "rev-parse", "--is-inside-work-tree").strip() != b"true":
-                print("herd: this folder is not a git repository: run `git init` first", file=sys.stderr)
-                return 1
             if worktree:
                 path, base, left, source = init_worktree(root, args[0], args[1], quick_check=quick, request=request)
                 print(f"created worktree {path} on branch herd/{args[0]}, cut from {base}. Work from there: in Claude "
@@ -4024,7 +3956,7 @@ def main(argv):  # noqa: C901
                 print("not done: " + "; ".join(probs), file=sys.stderr)
                 return 1
             if _git(root, "status", "--porcelain", "--", *OWN_FILES).strip():  # work outside a commit
-                if pr_possible(root) or (_dir(root, slug) / "pr").exists():
+                if pr_wanted(root) or (_dir(root, slug) / "pr").exists():
                     print("not done: commit the work first: pull requests are on, and the pull request must hold "
                           "exactly the verified code (commit, then `herd done`)", file=sys.stderr)
                     return 1
@@ -4037,8 +3969,6 @@ def main(argv):  # noqa: C901
                 (_dir(root, slug) / "stopped.json").write_text(json.dumps(stop, indent=2) + "\n")
             ev["design"] = design_line(root, slug)
             text = report(ev, notes)
-            if skip := (None if (_dir(root, slug) / "pr").exists() else pr_skip(root)):
-                text += skip + "\n"  # the reason no pull request was opened, as the Proven line says
             (_dir(root, slug) / "evidence.md").write_text(text)
             (root / ".herd" / "active").unlink(missing_ok=True)
             if verbose:
@@ -4057,10 +3987,6 @@ def main(argv):  # noqa: C901
         elif cmd == "pr":
             slugs, yes, draft, milestone = pr_args(args)
             slug = _slug_arg(root, slugs)
-            load_task(root, slug)  # an unknown task is refused here, before any skip line
-            if not yes and (skip := pr_skip(root)):  # the default applies, no pull request is possible: say why
-                print(skip)
-                return 0
             print(open_pr(root, slug, yes, draft, milestone))
             probs = problems(root, slug)
             if probs:

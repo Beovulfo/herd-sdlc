@@ -2,6 +2,18 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.18.0
+
+Version 0.18.0 is the v0.15.0 plugin plus the 0.16.1 and 0.16.2 guard fixes. The 0.16.0 pull request default and the 0.17.0 narrowings are reverted, because no benchmark in this repository has measured 0.16.0 or 0.17.0.
+
+Why: the latest benchmark of v0.15.0 (Haiku + Herd 0.15.0, 6 runs) solved 48.0 of 48 stores, handled 6.0 of 6 bad inputs, and was fully valid in 6 of 6 runs at $0.48 per run (issue #197). Later versions have no benchmark in this repository, so their quality is not shown to match.
+
+### Removed
+
+- The narrowings list in `task.toml`, with its quote check (0.17.0, #216).
+- The "Limits the design adds" and "Hand-solved cases" sections in `evidence.md` and the pull request description (0.17.0, #216).
+- The pull request opened by default: `herd pr` opens a pull request only with `[pr] open = true` or `--yes` again (0.16.0, #202).
+
 ## 0.17.0
 
 Limits the designer adds to a valid input now have a place in task.toml, and every one shows in the report under "Limits the design adds", with its quote when it has one (issue #216).

@@ -9,7 +9,8 @@ BEFORE_WORDS = 1382  # `wc -w README.md` on main before the rewrite
 # was BEFORE_WORDS // 2 (691), which README had reached; raised for the latest benchmark table and its limits (#197)
 # raised for the first-screen lines and the Quickstart pull request line (#201),
 # then for the bare-model columns and their limits in the Benchmark section (#201)
-LIMIT = 1100
+# then for the `--branch` row of the settings table (0.19.0)
+LIMIT = 1110
 MOVED = "docs/how-it-works.md"
 # facts the old README carried that now live in docs/how-it-works.md
 MOVED_FACTS = ["--covered-by", "--expect", "--fresh", "herd done` refuses a design", "No second model reviews",

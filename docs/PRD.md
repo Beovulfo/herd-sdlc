@@ -2,7 +2,7 @@
 
 Status: Draft v2 (revised after an EGM review; the review reports and v1 are in git history, commit 3ed136e) · Date: 2026-11-22 · Author: Toni
 
-> **Implementation status (version 0.18.0, 2026-11-29).** This PRD specifies the full product, including GitHub automation. What exists today is the local autopilot described in the [README](../README.md), the [wiki](https://github.com/Beovulfo/herd-sdlc/wiki) and the [changelog](../CHANGELOG.md): evidence harness, Stop gate, the run rules it enforces (red first, risk, frozen and verbatim human criteria, `test_budget`, `known_limits`, `coverage` and `inputs` at medium and high risk, commit before done), quick route, detection, lint hook, caveat log, adversarial pass (its six standard attacks enforced at `herd done`), `herd cancel`, the stop record (`stopped.json`), the guard hook, the opt-in `herd pr` step and the opt-in worktree start. The Triage module computes the risk floor of every task. The Arbiter and Escalation modules in `plugin/scripts/` implement the designs in `docs/designs/`, are unit tested, and are not yet wired to GitHub. By default Sonnet designs and Haiku builds, set by `herd.toml` `[models]` ([#102](https://github.com/Beovulfo/herd-sdlc/issues/102)): on the standard route a "be specific" second look comes before the attacks, and `herd done` refuses a design not made on the `design` model. Where this PRD names `.herd/state/<feature>.json`, the local harness keeps `.herd/tasks/<slug>/` instead.
+> **Implementation status (version 0.18.1, 2026-11-30).** This PRD specifies the full product, including GitHub automation. What exists today is the local autopilot described in the [README](../README.md), the [wiki](https://github.com/Beovulfo/herd-sdlc/wiki) and the [changelog](../CHANGELOG.md): evidence harness, Stop gate, the run rules it enforces (red first, risk, frozen and verbatim human criteria, `test_budget`, `known_limits`, `coverage` and `inputs` at medium and high risk, commit before done), quick route, detection, lint hook, caveat log, adversarial pass (its six standard attacks enforced at `herd done`), `herd cancel`, the stop record (`stopped.json`), the guard hook, the opt-in `herd pr` step and the opt-in worktree start and the `--branch` option of `herd init`. The Triage module computes the risk floor of every task. The Arbiter and Escalation modules in `plugin/scripts/` implement the designs in `docs/designs/`, are unit tested, and are not yet wired to GitHub. By default Sonnet designs and Haiku builds, set by `herd.toml` `[models]` ([#102](https://github.com/Beovulfo/herd-sdlc/issues/102)): on the standard route a "be specific" second look comes before the attacks, and `herd done` refuses a design not made on the `design` model. Where this PRD names `.herd/state/<feature>.json`, the local harness keeps `.herd/tasks/<slug>/` instead.
 
 ## 1. Problem
 
@@ -145,7 +145,7 @@ File layouts, schemas (criteria, `herd.toml`, `decisions.md` lines, state record
 
 - Public repository: no employer data, credentials or internal URLs in any file.
 - Context isolation: Goldfish and Arbiter runs get only the artifact and its cited sources. If a fresh context cannot be provided, the step fails and escalates.
-- Least privilege: agents push only to `herd/*` branches; at L1 the human merges.
+- Least privilege: agents push only the task's own branch (`herd/<slug>`, or the name given to `herd init --branch`); at L1 the human merges.
 - Harness: Claude Code first; others after M3.
 
 ## Sources

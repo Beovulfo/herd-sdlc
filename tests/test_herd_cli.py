@@ -22,7 +22,6 @@ TASK = '''goal = "Add a greeting"
 test_budget = "One file check; no unit tests"
 known_limits = "Only the file is checked, not its text"
 inputs = []
-narrowings = []
 
 [[criteria]]
 id = "C1"
@@ -1684,10 +1683,10 @@ class TestTaskBranch(Base):
     def test_no_commit_yet_or_no_git_warns_or_does_nothing(self):
         fresh = Path(tempfile.mkdtemp())
         try:
-            p = self.cli("init", "t1", "g", cwd=fresh)  # not a git repository: refused
-            self.assertEqual(p.returncode, 1)
-            self.assertIn("git init", p.stderr)
+            p = self.cli("init", "t1", "g", cwd=fresh)  # not a git repository
+            self.assertEqual((p.returncode, p.stderr), (0, ""))
             git(fresh, "init", "-q")
+            herd.cancel_task(fresh, "t1")
             p = self.cli("init", "t2", "g", cwd=fresh)  # no commit yet
             self.assertEqual(p.returncode, 0)
             self.assertIn("no commit yet", p.stderr)
@@ -1957,11 +1956,10 @@ class TestPr(Base):
         log = self.gh / "log"
         return log.read_text().splitlines() if log.exists() else []
 
-    def test_refuses_when_switched_off(self):  # 0.16.0: on by default, `[pr] open = false` turns it off
-        (self.root / "herd.toml").write_text("[pr]\nopen = false\n")
+    def test_refuses_without_opt_in(self):
         p = self.herd("pr", "t1")
         self.assertEqual(p.returncode, 1)
-        self.assertIn("open = false", p.stderr)
+        self.assertIn("opt-in", p.stderr)
         self.assertEqual(self.calls(), [])
 
     def test_refuses_off_a_herd_branch(self):
@@ -2130,7 +2128,6 @@ WT_TASK = '''goal = "Write out.txt"
 test_budget = "One file check"
 known_limits = "none"
 inputs = []
-narrowings = []
 
 [[criteria]]
 id = "C1"
@@ -2436,7 +2433,7 @@ class TestBudgets(Base):
     # (3) short skills, rare parts in reference files read only when needed
     def test_skill_word_budgets(self):
         # quality first: 0.3.1 raised run from 800 when the break-it attacks moved back into it
-        budget = {"run": 1080, "criteria": 658, "evidence": 450}  # 0.4.0: rules the CLI enforces left the skill;
+        budget = {"run": 1086, "criteria": 635, "evidence": 450}  # 0.4.0: rules the CLI enforces left the skill;
         # 0.5.0: +10 for resuming from the stop record; 0.6.0: +15 for the guard rule; 0.9.0: criteria +30 for `inputs`;
         # 0.10.0: criteria +20 for the top-level [[inputs]] example (a Haiku run put `inputs` inside [[criteria]])
         # 0.12.9: criteria +45 for `readings` (a sentence and an example line)
@@ -2447,7 +2444,7 @@ class TestBudgets(Base):
         # 0.14.12: run +25 for `herd reopen` (issue #145)
         # 0.14.14: criteria +25 for `herd verify --red` and the vacuity rule (issues #118, #173)
         # 0.16.2: run +20 for waiting on a subagent that runs in the background (issue #213)
-        # 0.17.0: criteria +23 for `narrowings` (issue #216)
+        # 0.18.0: run +6 for the opt-in pull request sentence at its v0.15.0 wording (0.16.0 reverted)
         for name, limit in budget.items():
             self.assertLessEqual(words((SKILLS / name / "SKILL.md").read_text()), limit, name)
 

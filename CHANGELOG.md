@@ -2,6 +2,18 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.18.0
+
+Version 0.18.0 is the v0.15.0 plugin plus the 0.16.1 and 0.16.2 guard fixes.
+
+Why, as given in issue #221: v0.15.0 scored 9 of 9 fully correct runs (48.0 of 48 stores, 6 of 6 bad inputs, $0.50), and every later version scored lower in quality. The published table in `examples/supermarket-route/BENCHMARK.md` covers 6 runs of v0.15.0 ($0.48 per run) and no later version.
+
+### Removed
+
+- The narrowings list in `task.toml`, with its quote check (0.17.0, #216).
+- The "Limits the design adds" and "Hand-solved cases" sections in `evidence.md` and the pull request description (0.17.0, #216).
+- The pull request opened by default: `herd pr` needs `[pr] open = true` or `--yes` again (0.16.0, #202).
+
 ## 0.17.0
 
 Limits the designer adds to a valid input now have a place in task.toml, and every one shows in the report under "Limits the design adds", with its quote when it has one (issue #216).

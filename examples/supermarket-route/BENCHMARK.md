@@ -174,7 +174,23 @@ python3 examples/supermarket-route/images/make_images.py
 
 The raw output of every run is in [`runs/results/`](runs/results), and per-run tokens, requests, tool calls, time and cost are in [`runs/usage.json`](runs/usage.json).
 
-## Latest: Herd 0.15.0 and the Sonnet comparison (2026-11-29)
+## Latest: Herd 0.18.0
+
+| Measure (strict scoring) | Herd 0.18.0 (Sonnet design + Haiku build, 3 runs) | Sonnet + Herd 0.14.14 (3) | Sonnet, no plugin (6) | Haiku, no plugin (3) | Opus, no plugin (3) |
+| --- | --- | --- | --- | --- | --- |
+| Valid stores, of 48 | 48.0 ± 0.0 | 48.0 ± 0.0 | 23.8 ± 26.1 | 21.7 ± 16.6 | 7.7 ± 6.6 |
+| Runs with every store valid | 3 of 3 | 3 of 3 | 2 of 6 | 0 of 3 | 0 of 3 |
+| Bad inputs handled, of 6 | 6.0 ± 0.0 | 6.0 ± 0.0 | 4.3 ± 0.8 | 5.0 ± 1.0 | 4.0 ± 1.0 |
+| Cost per run | $0.51 ± 0.05 | $1.17 ± 0.24 | $0.52 ± 0.04 | $0.13 ± 0.07 | $2.51 ± 0.26 |
+| Active minutes per run | 9.3 ± 0.3 | 26.3 ± 8.3 | 9.9 ± 5.5 | 9.9 ± 4.0 | 12.6 ± 1.5 |
+
+Supermarket-route, Sonnet designer, Haiku 5.5 builder, strict scoring on 48 stores and the 6-case robustness probe; leak audits clean. Mean ± sd.
+
+The 0.18.0 plugin is the v0.15.0 plugin plus the 0.16.1 and 0.16.2 guard fixes. v0.15.0 over 9 runs: 48.0 ± 0.0 valid stores, 9 of 9 fully correct, 6.0 ± 0.0 bad inputs handled, $0.50 ± 0.10 per run, 9.5 ± 1.0 active min. The section below reports 6 runs of v0.15.0.
+
+The 0.18.0 figures and the 9-run v0.15.0 figures are copied from [issue #223](https://github.com/Beovulfo/herd-sdlc/issues/223). The run outputs are not in this repository, so `test_scoring` does not reproduce them. The other columns are the legs described below.
+
+## Herd 0.15.0 and the Sonnet comparison (2026-11-29)
 
 | Measure, latest (2026-11-29, strict scoring) | Herd 0.15.0 (Sonnet design + Haiku build, 6 runs) | Sonnet + Herd 0.14.14 (3) | Sonnet, no plugin (6) | Haiku, no plugin (3) | Opus, no plugin (3) |
 | --- | --- | --- | --- | --- | --- |

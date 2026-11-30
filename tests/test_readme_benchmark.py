@@ -65,11 +65,12 @@ class TestNumbers(unittest.TestCase):
             self.assertEqual(self.mine[name]["Haiku + Herd 0.12.1 (real hooks)"], want, name)
 
     def test_latest_table_matches_benchmark_results(self):  # issue #197
-        head = "Measure, latest (2026-11-29, strict scoring)"
+        head = "Measure (strict scoring)"
         source = table(section(read("examples/supermarket-route/BENCHMARK.md"),
-                               r"Latest: Herd 0\.15\.0 and the Sonnet comparison \(2026-11-29\)"), head)
+                               r"Latest: Herd 0\.18\.0"), head)
         self.assertEqual(len(source), 5)
-        self.assertEqual(table(self.text, head), source)
+        unwrapped = re.sub(r"\$\\color\{green\}\{\\text\{(.*?)\}\}\$", lambda m: m[1].replace(r"\\$", "$"), self.text)
+        self.assertEqual(table(unwrapped, head), source)
 
     def test_notes_link_and_end_to_end_line(self):
         for s in ("6 runs", "emulated", "real headless", "method", "examples/supermarket-route/BENCHMARK.md",

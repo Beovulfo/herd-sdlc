@@ -79,10 +79,10 @@ Herd 0.18.0 (Sonnet designs, Haiku builds) was fully correct in 3 of 3 runs at $
 | Valid stores, of 48 | $\color{green}{\text{48.0 ± 0.0}}$ | 48.0 ± 0.0 | 23.8 ± 26.1 | 21.7 ± 16.6 | 7.7 ± 6.6 |
 | Runs with every store valid | $\color{green}{\text{3 of 3}}$ | 3 of 3 | 2 of 6 | 0 of 3 | 0 of 3 |
 | Bad inputs handled, of 6 | $\color{green}{\text{6.0 ± 0.0}}$ | 6.0 ± 0.0 | 4.3 ± 0.8 | 5.0 ± 1.0 | 4.0 ± 1.0 |
-| Cost per run | $\color{green}{\text{\$0.51 ± 0.05}}$ | $1.17 ± 0.24 | $0.52 ± 0.04 | $0.13 ± 0.07 | $2.51 ± 0.26 |
+| Cost per run | $\color{green}{\text{\\$0.51 ± 0.05}}$ | $1.17 ± 0.24 | $0.52 ± 0.04 | $0.13 ± 0.07 | $2.51 ± 0.26 |
 | Active minutes per run | $\color{green}{\text{9.3 ± 0.3}}$ | 26.3 ± 8.3 | 9.9 ± 5.5 | 9.9 ± 4.0 | 12.6 ± 1.5 |
 
-The 0.18.0 plugin is the v0.15.0 plugin plus the 0.16.1 and 0.16.2 guard fixes (v0.15.0, 9 runs): 48.0 ± 0.0 valid stores, 9 of 9 fully correct, 6.0 ± 0.0 bad inputs handled, $0.50 ± 0.10 per run, 9.5 ± 1.0 active min.
+The 0.18.0 plugin is the v0.15.0 plugin plus the 0.16.1 and 0.16.2 guard fixes. Earlier runs of that base (v0.15.0, 9 runs): 48.0 ± 0.0 valid stores, 9 of 9 fully correct, 6.0 ± 0.0 bad inputs handled, $0.50 ± 0.10 per run, 9.5 ± 1.0 active min.
 
 Mean ± sd. Fully correct means every store valid; bad inputs are a separate row.
 Limits: one task, 3 to 6 runs per leg; claude-*-5-5 models, Claude Code 2.1.332.

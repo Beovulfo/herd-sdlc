@@ -5,7 +5,7 @@ solutions, the other runs and the network. See the "Run isolation" section of ..
   python3 run_leg.py --name haiku-herd-v0.12.1 --runs 6 --model claude-haiku-5-5 (--task TASK | --prompt PROMPT_FILE) \
       [--instance ID] [--herd-tag v0.12.1] [--python DIR] [--root DIR] [--budget 10] [--dry-run]
 
-TASK is a folder under examples/ (supermarket-route, bus-transfer), as a name or a path; it supplies
+TASK is a folder under examples/ (supermarket-route, bus-transfer, swe-verified), as a name or a path; it supplies
 examples/TASK/prompt.md unless --prompt is given. The hidden files of every task are refused in a run's reach.
 A TASK with examples/TASK/instances.json is a repository task: --instance ID starts each run from that
 instance's prefetched snapshot in $HERD_BENCH_CACHE/TASK/ID (default ~/.cache/herd-bench), and its prompt
@@ -32,7 +32,8 @@ EXAMPLES = SCRIPT_DIR.parent.parent
 # File names of each task's hidden verifier and probes: no copy may sit where a run can read it.
 HIDDEN = {"supermarket-route": {"verify_general.py", "robustness_probe.py", "probe6.py"},
           "bus-transfer": {"bus_verify.py", "bus_probe.py", "bus_reference.py", "test_bus_verify.py",
-                           "test_bus_probe.py"}}
+                           "test_bus_probe.py"},
+          "swe-verified": {"swe_row.json", "swe_test.patch", "swe_gold.patch"}}
 PLANTED_NAMES = set().union(*HIDDEN.values())
 TOOLS = "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,Agent,Skill"
 GITCONFIG = "[user]\n\tname = bench\n\temail = bench@example.com\n"

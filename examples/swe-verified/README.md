@@ -1,0 +1,72 @@
+# swe-verified: a SWE-bench Verified bug-fix benchmark
+
+Five bug-fix instances from [SWE-bench Verified](https://github.com/SWE-bench/SWE-bench) (MIT), run with
+`../supermarket-route/verifier/run_leg.py` and scored on the host by `swe_verify.py`. No Docker: the agent's code
+runs on your Mac, with the instance's pinned dependencies in a venv.
+
+Instances (`instances.json`): `pallets__flask-5014` (flask, Python 3.11), `psf__requests-5414` (requests, Python 3.9),
+and `pytest-dev__pytest-5262`, `pytest-dev__pytest-7432`, `pytest-dev__pytest-7982` (pytest, Python 3.9).
+
+## Setup
+
+Tried on macOS arm64 only. You need:
+
+- git
+- uv (https://docs.astral.sh/uv/), which builds the venvs and downloads the Python versions the instances use
+- Python 3.11 or newer for the scripts themselves; the instances need 3.9 and 3.11, which uv provides
+
+Fill the cache once (network needed for the dataset rows, the repositories and uv's downloads):
+
+    python3 prefetch.py            # all five instances; or: python3 prefetch.py ID ...
+
+The cache is `$HERD_BENCH_CACHE`, or `~/.cache/herd-bench` when that is unset. It holds, per instance, a git
+snapshot at the base commit (`swe-verified/ID`), the dataset row and the two patches (`swe-verified/_data/ID`,
+kept out of the repository), and a venv (`swe-verified/_venv/ID`). A ready instance is skipped on a second run.
+The patches are never written into this folder.
+
+## Run a leg
+
+    python3 ../supermarket-route/verifier/run_leg.py --task swe-verified --instance ID --name N --runs 10 --model claude-haiku-5-5 [--herd-tag vX.Y.Z --python DIR]
+
+Each run starts from the instance's snapshot, with the base commit as its only commit, and a prompt that is the
+instance's problem statement, byte for byte. `run_leg.py` never fetches anything. Add `--dry-run` to see the
+commands without starting them.
+
+## Score a run
+
+    python3 swe_verify.py ROOT/run-1/work ID
+
+Prints one line, `ID resolved=yes|no FAIL_TO_PASS p/n PASS_TO_PASS p/n`, and exits 0. `resolved=yes` needs both
+counts full. Failing test ids go to stderr. The scorer copies the work folder (its `.git` is not copied, and the
+working tree counts, committed or not), restores the test files the test patch names to their base contents,
+applies the test patch, and runs the listed tests with the venv's pytest. The work folder is never changed.
+A refused call (unknown id, missing cache, broken row, folder without the package) exits 2 with one line.
+
+## Licences
+
+- SWE-bench (the dataset and harness): MIT
+- flask: BSD-3-Clause
+- requests: Apache 2.0
+- pytest: MIT
+
+## Contamination
+
+SWE-bench Verified is public, so models may have seen these instances in training. Report Herd against plain
+deltas on the same instances, not absolute scores.
+
+## Tests
+
+    cd examples/swe-verified && python3 -m unittest test_swe
+
+The classes TestInstances, TestPrefetch, TestScoring, TestRunLeg and TestRecount use the real cache and skip until
+`python3 prefetch.py` has run; set `SWE_REQUIRE_CACHE=1` to fail instead of skipping. The other classes use a fake
+cache, a local git repository, a mocked dataset row, a mocked uv and a mocked pytest, and need no network. CI does
+not run these tests.
+
+## Limits
+
+- An agent's sandbox has no test dependencies (HOME is hidden and the venvs are outside the run), so the agent may
+  be unable to run the repository's tests itself.
+- Scoring runs the agent's code on the host, without a container. Only run it on work you trust.
+- The dataset cuts ids at a space and some lists hold junk such as `[100%]`. An id without `::` is not counted
+  in PASS_TO_PASS, and a cut id (a `[` with no closing `]`) passes when every result that starts with it passes.

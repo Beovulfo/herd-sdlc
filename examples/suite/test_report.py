@@ -2,6 +2,7 @@
 Run from examples/suite: python3 -m unittest test_report
 """
 import copy
+import importlib.util
 import json
 import subprocess
 import sys
@@ -202,6 +203,34 @@ class Out(Base):
         out.write_text("old content\n", encoding="utf-8")
         self.assertEqual(self.ok(*paths, "--out", str(out)), "")
         self.assertEqual(out.read_bytes(), text.encode("utf-8"))
+
+
+class Edges(Base):
+    @unittest.skipUnless(importlib.util.find_spec("resource"), "needs POSIX file size limits")
+    def test_failed_write_keeps_the_old_report(self):
+        out = self.dir / "report.md"
+        out.write_text("old report\n", encoding="utf-8")
+        path = self.file_with(make_arm())
+        limit = "import resource, runpy, sys; resource.setrlimit(resource.RLIMIT_FSIZE, (0, 0)); " \
+                "sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"
+        p = subprocess.run([sys.executable, "-c", limit, str(SCRIPT), path, "--out", str(out)],
+                           capture_output=True, encoding="utf-8", timeout=20)
+        self.assertEqual((p.returncode, len(p.stderr.splitlines())), (2, 1), p.stderr)
+        self.assertEqual(out.read_text(encoding="utf-8"), "old report\n")
+        self.assertEqual(sorted(x.name for x in self.dir.iterdir()), ["arm1.json", "report.md"])
+
+    def test_large_integers_are_compared_exactly(self):
+        big = 2 ** 53
+        runs = [make_run("r1", big + 1, qmax=big), make_run("r2", big, qmax=big)]
+        self.refused(self.file_with(make_arm(runs=runs)))
+
+    def test_infinite_interval_is_refused(self):
+        runs = [make_run("r1", 0, qmax=1e308), make_run("r2", 1e308, qmax=1e308)]
+        self.refused(self.file_with(make_arm(runs=runs)))
+
+    def test_backslash_before_pipe_stays_distinct(self):
+        text = self.ok(self.file_with(make_arm(arm="a\\|b")))
+        self.assertIn("| a\\\\\\|b |", text)
 
 
 if __name__ == "__main__":

@@ -9,8 +9,10 @@ Standard library only. Input and output rules: examples/suite/README.md.
 import argparse
 import json
 import math
+import os
 import statistics
 import sys
+import tempfile
 import unicodedata
 
 # Two-sided 95% Student t values for 1 to 29 degrees of freedom (2 to 30 runs).
@@ -96,7 +98,7 @@ def parse_run(run):
         raise Refused("fully_correct must be true or false")
     quality = as_number(run["quality"], "quality")
     qmax = as_number(run["quality_max"], "quality_max")
-    if quality > qmax:
+    if run["quality"] > run["quality_max"]:  # as read: floats would round large integers
         raise Refused("quality is over quality_max")
     bad = as_count(run["bad_inputs"], "bad_inputs")
     bad_max = as_count(run["bad_inputs_max"], "bad_inputs_max")
@@ -140,8 +142,10 @@ def row(arm):
     quality = [run["quality"] for run in runs]
     mean, sd = statistics.fmean(quality), statistics.stdev(quality)
     half = T95[n - 1] * sd / math.sqrt(n)
+    if not math.isfinite(mean - half) or not math.isfinite(mean + half):
+        raise OverflowError
     cells = [
-        arm["arm"].replace("|", "\\|"),
+        arm["arm"].replace("\\", "\\\\").replace("|", "\\|"),
         str(n),
         f"{mean:.2f}",
         f"{sd:.2f}",
@@ -172,6 +176,22 @@ def fail(message):
     return 2
 
 
+def write_whole(path, data):
+    """Replace path only after all of data is on disk, so a failed write leaves the old file."""
+    target = os.path.realpath(path)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(target), suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        mask = os.umask(0)
+        os.umask(mask)
+        os.chmod(tmp, 0o666 & ~mask)
+        os.replace(tmp, target)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Markdown report of scored runs, one table per task.")
     parser.add_argument("files", nargs="+", metavar="ARM.json", help="one JSON file per task and arm")
@@ -198,8 +218,7 @@ def main(argv=None):
         sys.stdout.buffer.write(report.encode("utf-8"))
         return 0
     try:
-        with open(args.out, "w", encoding="utf-8", newline="") as f:
-            f.write(report)
+        write_whole(args.out, report.encode("utf-8"))
     except OSError as e:
         return fail(f"{args.out}: cannot write: {e.strerror}")
     return 0

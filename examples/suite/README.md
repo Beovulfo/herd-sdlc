@@ -57,7 +57,7 @@ Extra keys are ignored.
 ## Output
 
 One block per task, tasks sorted by name. Inside a block, one row per input file, arms sorted by
-name. A `|` in a task or arm name is written as `\|` in the table.
+name. In an arm cell, a `|` is written as `\|` and a `\` as `\\`.
 
 ```markdown
 ## route
@@ -92,7 +92,8 @@ a missing, unreadable or empty file, a directory, bytes that are not UTF-8, inva
 too deeply, a top level that is not an object, a repeated key, a missing field, a wrong type, NaN,
 Infinity, numbers too large for a float, negative numbers, quality above `quality_max`,
 `bad_inputs` above `bad_inputs_max`, fewer than 2 or more than 30 runs, a repeated run id, the same
-task and arm in two files, and a `quality_max` that differs within a task.
+task and arm in two files, a `quality_max` that differs within a task, values so large that the
+interval is not finite, and an `--out` file that cannot be written (the old file is kept).
 
 Known limits: arms over 30 runs are refused, so the t table stops at 29 degrees of freedom. The
 interval assumes roughly normal quality. Values near the float limits are not tested. `--out`

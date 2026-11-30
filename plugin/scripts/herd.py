@@ -669,14 +669,33 @@ def _branch(root):
     return _git(root, "rev-parse", "--abbrev-ref", "HEAD").decode().strip()
 
 
+def task_branch_name(root, slug):
+    """The branch a task works on: the one `herd init --branch` stored in the task folder, else `herd/<slug>`."""
+    try:
+        stored = (_dir(root, slug) / "branch").read_text().strip()
+    except (OSError, ValueError):  # missing, or bytes that are not text
+        stored = ""
+    return stored or f"herd/{slug}"
+
+
+def _task_on_branch(root, branch):
+    """The slug of the task whose own branch is `branch` (`herd/<slug>` or a stored `--branch` name), else None."""
+    tasks = _dir(root, "x").parent
+    for d in sorted(tasks.iterdir()) if tasks.is_dir() else []:
+        if d.is_dir() and task_branch_name(root, d.name) == branch:
+            return d.name
+    return None
+
+
 def _pr_base(root, branch):
     """The branch `herd pr` targets for a task cut from `branch`: `branch` itself, or, when `branch` is not on its
     remote but tracks a remote branch (as `git worktree add -b work <path> origin/main` makes it), that branch.
-    An unpushed `herd/<slug>` branch passes on the base its task recorded."""
-    if branch.startswith("herd/") and not _git(root, "branch", "-r", "--list", f"*/{branch}"):
+    An unpushed task branch (`herd/<slug>` or a `--branch` name) passes on the base its task recorded."""
+    other = _task_on_branch(root, branch)
+    if other and not _git(root, "branch", "-r", "--list", f"*/{branch}"):
         # cut from an unpushed task branch (a cancelled task's, issue #184): keep what that task targeted
         try:
-            recorded = (_dir(root, branch[5:]) / "base").read_text().strip()
+            recorded = (_dir(root, other) / "base").read_text().strip()
         except (OSError, ValueError):  # missing, or bytes that are not text
             recorded = ""
         if recorded and _git(root, "for-each-ref", "--count=1", f"refs/heads/{recorded}", f"refs/remotes/*/{recorded}"):
@@ -737,19 +756,38 @@ def _ignore_locally(root, patterns):
             fh.write("".join(f"{p}\n" for p in missing))
 
 
-def task_branch(root, slug):
-    """Put a plain init's work on its own branch herd/<slug>, cut from the current one (uncommitted changes
-    come along). Returns (base branch or None, warning or None); outside git it does nothing."""
+def check_branch_option(root, name, worktree=False):
+    """Refuse a `--branch` name before a task is made: not a valid branch name, the default branch, or a branch that
+    exists already (a plain init may stay on the current one; a worktree needs a new one)."""
+    if not _git(root, "rev-parse", "--git-dir"):
+        raise ValueError("--branch needs a git repository")
+    p = subprocess.run(["git", "check-ref-format", "--branch", name], cwd=root, capture_output=True, text=True)
+    if p.returncode or p.stdout.strip() != name or name.startswith(("@", "-")):
+        raise ValueError(f"--branch `{name}` is not a valid git branch name")
+    head = _git(root, "symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD").decode().strip().removeprefix("origin/")
+    if name in {"main", "master", head}:
+        raise ValueError(f"--branch `{name}` is the base branch: pick a branch of its own for the task")
+    if _git(root, "rev-parse", "--verify", "-q", f"refs/heads/{name}") and (worktree or _branch(root) != name):
+        raise ValueError(f"branch `{name}` exists already: pick a new name"
+                         + ("" if worktree else ", or switch to it first and run init there"))
+
+
+def task_branch(root, slug, branch=None):
+    """Put a plain init's work on its own branch, `branch` (from `--branch`) or herd/<slug>, cut from the current one
+    (uncommitted changes come along). Returns (base branch or None, warning or None); outside git it does nothing."""
     if not _git(root, "rev-parse", "--git-dir"):
         return None, None
+    name = branch or f"herd/{slug}"
     base = _branch(root)
-    if base == f"herd/{slug}":
+    if branch:
+        (_dir(root, slug) / "branch").write_text(name + "\n")
+    if base == name:
         return None, None
     if base in ("", "HEAD"):
-        return None, f"HEAD is detached or the repository has no commit yet: create branch herd/{slug} yourself"
-    p = subprocess.run(["git", "switch", "-c", f"herd/{slug}"], cwd=root, capture_output=True, text=True)
+        return None, f"HEAD is detached or the repository has no commit yet: create branch {name} yourself"
+    p = subprocess.run(["git", "switch", "-c", name], cwd=root, capture_output=True, text=True)
     if p.returncode:
-        return None, f"could not create branch herd/{slug}: {p.stderr.strip()[-200:]}"
+        return None, f"could not create branch {name}: {p.stderr.strip()[-200:]}"
     (_dir(root, slug) / "base").write_text(_pr_base(root, base) + "\n")  # `herd pr` targets it
     return base, None
 
@@ -762,24 +800,26 @@ def worktree_required(root):
     return isinstance(cfg, dict) and cfg.get("required") is True
 
 
-def check_worktree_rule(root, slug):
-    """With `[worktree] required = true`, a plain init must run in a linked worktree on herd/<slug>."""
+def check_worktree_rule(root, slug, branch=None):
+    """With `[worktree] required = true`, a plain init must run in a linked worktree on the task's branch."""
     if not worktree_required(root):
         return
     linked = _gitpath(root, "--git-dir") != _gitpath(root, "--git-common-dir")
-    if not linked or _branch(root) != f"herd/{slug}":
-        raise ValueError(f"herd.toml requires each task in its own worktree on herd/{slug}: "
+    want = branch or task_branch_name(root, slug)
+    if not linked or _branch(root) != want:
+        raise ValueError(f"herd.toml requires each task in its own worktree on {want}: "
                          f"run `herd init {slug} \"<goal>\" --worktree` instead")
 
 
-def init_worktree(root, slug, goal, quick_check=None, request=None):
-    """Start a task on a new herd/<slug> branch in its own worktree, cut from the current local branch.
+def init_worktree(root, slug, goal, quick_check=None, request=None, branch=None):
+    """Start a task on a new branch (`branch`, else herd/<slug>) in its own worktree, cut from the current local branch.
 
     Returns (path, base branch, whether uncommitted changes were left behind in the starting checkout, the request's
     source or None).
     """
     if not SLUG.fullmatch(slug):
         raise ValueError("slug must be lower-case letters, digits and dashes (max 41 chars)")
+    name = branch or f"herd/{slug}"
     base = _branch(root)
     if base in ("", "HEAD"):
         raise ValueError("start from a local branch: HEAD is detached or the repository has no commit yet")
@@ -791,7 +831,7 @@ def init_worktree(root, slug, goal, quick_check=None, request=None):
     with open(Path(_gitpath(root, "--git-common-dir")) / "herd-worktree.lock", "a") as lock:
         if fcntl:
             fcntl.flock(lock, fcntl.LOCK_EX)  # released when the file closes
-        p = subprocess.run(["git", "worktree", "add", "-b", f"herd/{slug}", str(tree), "HEAD"],
+        p = subprocess.run(["git", "worktree", "add", "-b", name, str(tree), "HEAD"],
                            cwd=root, capture_output=True, text=True)
     if p.returncode:
         raise ValueError(f"git worktree add failed: {p.stderr.strip()[-300:]}")
@@ -799,9 +839,11 @@ def init_worktree(root, slug, goal, quick_check=None, request=None):
     try:
         source = init_task(path, slug, goal, quick_check=quick_check, request=request, seen_in=root)
         (_dir(path, slug) / "base").write_text(_pr_base(root, base) + "\n")
+        if branch:
+            (_dir(path, slug) / "branch").write_text(name + "\n")
     except Exception:  # undo only what this call made: its own new worktree and branch
         subprocess.run(["git", "worktree", "remove", "--force", str(tree)], cwd=root, capture_output=True)
-        subprocess.run(["git", "branch", "-D", f"herd/{slug}"], cwd=root, capture_output=True)
+        subprocess.run(["git", "branch", "-D", name], cwd=root, capture_output=True)
         raise
     pointer = Path(root) / ".herd" / "elsewhere"
     pointer.mkdir(parents=True, exist_ok=True)
@@ -2704,7 +2746,7 @@ def _back_to_draft(root, branch):
 
 
 def open_pr(root, slug, yes=False, draft=False, milestone=None):
-    """Push the task's herd/* branch and open or update its PR with the evidence. Opt-in; no other branch.
+    """Push the task's own branch and open or update its PR with the evidence. Opt-in; no other branch.
     `draft` and `milestone` only ever add: without them an existing PR keeps its own."""
     try:
         cfg = tomllib.loads((Path(root) / "herd.toml").read_text()).get("pr")
@@ -2714,8 +2756,9 @@ def open_pr(root, slug, yes=False, draft=False, milestone=None):
         raise ValueError("herd pr is opt-in: set `[pr] open = true` in herd.toml, or pass --yes when the request "
                          "asks for a pull request")
     branch = _git(root, "rev-parse", "--abbrev-ref", "HEAD").decode().strip()
-    if branch != f"herd/{slug}":
-        raise ValueError(f"herd pr pushes only the task's branch herd/{slug}; this is `{branch or 'no branch'}`")
+    want = task_branch_name(root, slug)
+    if branch != want:
+        raise ValueError(f"herd pr pushes only the task's branch {want}; this is `{branch or 'no branch'}`")
     if _git(root, "status", "--porcelain", "--", *OWN_FILES).strip():
         raise ValueError("herd pr needs a clean working tree: commit the work, then run `herd pr`, "
                          "so the pull request contains exactly the code the evidence is about")
@@ -2937,7 +2980,7 @@ def stop_line(rec):
 # Herd's state files, written only by the herd CLI: the design's list (G3), plus `started`,
 # `request.md` (the human's words) and `.herd/active` (removing it switches the gate off). task.toml is the agent's.
 GUARD_STATE = ("evidence.json", "notes.jsonl", "start.json", "red.json", "frozen.json", "green.json", "fails.json",
-               "stopped.json", "gate_blocks", "done_blocks", "cancelled", "started", "request.md", "base", "pr",
+               "stopped.json", "gate_blocks", "done_blocks", "cancelled", "started", "request.md", "base", "branch", "pr",
                "design.json", "owned.json")
 # the design's list, with .env and .env.* in every folder (a monorepo keeps apps/web/.env) and .git itself
 GUARD_PATHS = ("**/.env", "**/.env.*", "**/*.pem", "**/*.key", "**/id_rsa*", ".git", ".git/**")  # herd.toml only adds
@@ -3713,7 +3756,7 @@ def _slug_arg(root, args, none_ok=False):
 
 
 USAGE = {
-    "init": 'herd init <slug> "<goal>" [--request "<message>"] [--quick "<check>"] [--worktree]',
+    "init": 'herd init <slug> "<goal>" [--request "<message>"] [--quick "<check>"] [--worktree] [--branch <name>]',
     "check": "herd check [slug]",
     "note": 'herd note --found|--fixed [--closes N (the open note it resolves)]|--open|--decision|--late-red|--human-change|--owned-changed|--tried [--attack bad-input|collision|one-bad-part|recount|refusal|other-reading --check "<command>" [--timeout S] | --covered-by <criterion id> (recount, refusal, other-reading) [--refuses "<command>"] [--example "<command>" [--cases DIR (inside owned/, each {in} a case)] | --expect "<text>" [--expect-changed "<reason>"]]] "text"',
     "detect": "herd detect",
@@ -3727,7 +3770,7 @@ USAGE = {
     "done": "herd done [slug] [--verbose]",
     "cancel": 'herd cancel [slug] [--reason "text"]',
     "reopen": "herd reopen <slug>   (make a finished task active again for this session; `herd done` must pass again)",
-    "pr": "herd pr [slug] [--yes] [--draft] [--milestone NAME]   (push the herd/* branch, open or update its PR with the evidence)",
+    "pr": "herd pr [slug] [--yes] [--draft] [--milestone NAME]   (push the task's branch, open or update its PR with the evidence)",
     "gate": "herd gate   (the Stop hook, reads hook JSON on stdin)",
     "preinit": "herd preinit   (PreToolUse hook on Bash: before `herd init`, records files the session already edited)",
     "guard": "herd guard   (PreToolUse hook: denies edits to secrets and Herd's state, irreversible commands and "
@@ -3798,28 +3841,32 @@ def main(argv):  # noqa: C901
         if cmd == "init":
             quick, args = _opt(args, "--quick")
             request, args = _opt(args, "--request")
+            branch, args = _opt(args, "--branch")
             worktree = "--worktree" in args
             args = [a for a in args if a != "--worktree"]
             if len(args) != 2:
                 raise UsageError
+            if branch is not None:
+                check_branch_option(root, branch, worktree)
             if worktree:
-                path, base, left, source = init_worktree(root, args[0], args[1], quick_check=quick, request=request)
-                print(f"created worktree {path} on branch herd/{args[0]}, cut from {base}. Work from there: in Claude "
+                path, base, left, source = init_worktree(root, args[0], args[1], quick_check=quick, request=request,
+                                                         branch=branch)
+                print(f"created worktree {path} on branch {branch or 'herd/' + args[0]}, cut from {base}. Work from there: in Claude "
                       "Code, EnterWorktree with that path; otherwise cd into it. Run every herd command from it.")
                 if left:
                     print(f"warning: uncommitted changes in {base} were not carried into the worktree", file=sys.stderr)
                 if source:
                     print(f"request: from {source}")
                 return 0
-            check_worktree_rule(root, args[0])
+            check_worktree_rule(root, args[0], branch)
             source = init_task(root, args[0], args[1], quick_check=quick, request=request)
             if source:
                 print(f"request: from {source}")
             if _git(root, "rev-parse", "--git-dir"):  # Herd state never shows in `git status` or `git add -A`
                 _ignore_locally(root, [".herd/"])
-            base, warn = task_branch(root, args[0])
+            base, warn = task_branch(root, args[0], branch)
             if base:
-                print(f"switched to new branch herd/{args[0]}, cut from {base}")
+                print(f"switched to new branch {branch or 'herd/' + args[0]}, cut from {base}")
             if warn:
                 print(f"warning: {warn}", file=sys.stderr)
             if quick is None:

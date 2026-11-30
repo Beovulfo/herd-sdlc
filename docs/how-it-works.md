@@ -21,7 +21,7 @@ CI tests Python 3.13, and also 3.11 and 3.12 when code changes. For a trivial ch
 
 ```mermaid
 flowchart LR
-    A[Goal] --> B[Intake and risk floor<br/>branch herd/slug<br/>opt-in: own worktree]
+    A[Goal] --> B[Intake and risk floor<br/>branch herd/slug or --branch<br/>opt-in: own worktree]
     B -->|standard| C[Criteria with checks]
     B -->|trivial: quick route| Q[One criterion, one check]
     C --> K[Plan 6 attacks<br/>each with a check]
@@ -37,7 +37,7 @@ flowchart LR
     G -->|opt-in| P[herd pr<br/>PR with the evidence]
 ```
 
-`herd init` records your request itself: the text of your latest `/herd:run` message in the session log. `--request` counts only when there is none; a differing one is kept as a decision note.
+`herd init <slug> "<goal>" --branch <name>` puts the task on a branch of your choice instead of `herd/<slug>` (for a repository that enforces a branch naming rule); the name is stored in the task folder and `herd pr` pushes it. `herd init` records your request itself: the text of your latest `/herd:run` message in the session log. `--request` counts only when there is none; a differing one is kept as a decision note.
 
 Every criterion has a `check`, a shell command where exit 0 means pass. Before any code, the agent also logs six standard attacks, so they shape the design. On the standard route the first `herd verify` refuses while one has no note. For `recount`, `refusal` and `other-reading`, `--covered-by <criterion id>` reuses a criterion's check instead of a second test.
 

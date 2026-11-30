@@ -2,6 +2,17 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.18.1
+
+`herd init <slug> "<goal>" --branch <name>` puts a task on a branch you choose instead of `herd/<slug>`.
+
+Some repositories enforce a branch naming rule in a pre-commit hook or CI, for example `<type>/<TICKET>-<n>/<slug>`. Commits on `herd/<slug>` are refused there, and a slug cannot hold a ticket key, because slugs are lower case.
+
+### Added
+
+- `--branch <name>` for `herd init`, with or without `--worktree`. The name must pass `git check-ref-format --branch`; the base branch (`main`, `master`, the remote default) and an existing branch other than the current one are refused. Without the flag nothing changes.
+- The chosen name is stored in `.herd/tasks/<slug>/branch`. `herd pr`, the `[worktree] required = true` rule and the base lookup for a task cut from an unpushed task branch use it.
+
 ## 0.18.0
 
 Version 0.18.0 is the v0.15.0 plugin plus the 0.16.1 and 0.16.2 guard fixes.

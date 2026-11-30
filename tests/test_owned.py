@@ -539,7 +539,7 @@ class TestOwnedDocs(unittest.TestCase):
         for name in ("README.md", "docs/how-it-works.md"):
             for want in ("--cases", "--owned-changed"):
                 self.assertIn(want, self.read(name), name)
-        self.assertEqual(json.loads(self.read("plugin/.claude-plugin/plugin.json"))["version"], "0.15.0")
+        self.assertEqual(json.loads(self.read("plugin/.claude-plugin/plugin.json"))["version"], "0.18.0")
         entry = self.read("CHANGELOG.md").split("\n## ")[1]
         for want in ("0.15.0", "#190", "--cases"):
             self.assertIn(want, entry)

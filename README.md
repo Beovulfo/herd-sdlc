@@ -9,7 +9,7 @@
 
 <p align="center"><strong>Shift left, with autopilot.</strong></p>
 
-<p align="center">You write the goal and your success criteria. Herd runs the rest on autopilot and returns code plus evidence, as a pull request if you ask.<br>Herd (Sonnet designs, Haiku builds): fully correct in 6/6 runs at $0.48 per run. Bare Sonnet, same prompt, no plugin: 2/6 at $0.52. Bare Opus: 0/3 at $2.51. <a href="#benchmark">Benchmark</a></p>
+<p align="center">You write the goal and your success criteria. Herd runs the rest on autopilot and returns code plus evidence, as a pull request if you ask.<br>Herd 0.18.0 (Sonnet designs, Haiku builds): fully correct in 3/3 runs at $0.51 per run. Bare Sonnet, same prompt, no plugin: 2/6 at $0.52. Bare Opus: 0/3 at $2.51. <a href="#benchmark">Benchmark</a></p>
 
 <p align="center">
   <a href="https://github.com/Beovulfo/herd-sdlc/actions/workflows/ci.yml"><img alt="tests" src="https://github.com/Beovulfo/herd-sdlc/actions/workflows/ci.yml/badge.svg"></a>
@@ -21,7 +21,7 @@
 
 <p align="center">
   <img src="assets/demo.gif" alt="A real /herd:run session in Claude Code">
-  <br><sub>A real session with Herd 0.14.1, sped up: Claude Sonnet 5.5 designs, a Claude Haiku 5.5 subagent builds. The one red output is red first: the checks must fail before any code exists.</sub></p>
+  <br><sub>A real session with Herd 0.14.1, sped up: Claude Sonnet 5.5 designs, a Claude Haiku 5.5 subagent builds.</sub></p>
 
 Herd is a [Claude Code](https://claude.com/claude-code) plugin. You give a goal; the agent plans, builds, tries to break its work and verifies.
 It stops only when **runnable checks prove the criteria pass**, and returns code plus **evidence**: output, commit SHA, timestamps.
@@ -72,17 +72,19 @@ Optional, in `herd.toml` at project root. All of them: [Settings](https://github
 
 ## Benchmark
 
-Herd (Sonnet designs, Haiku builds) was fully correct in 6 of 6 runs at $0.48 per run; bare Sonnet, same prompt, no plugin, in 2 of 6 at $0.52; bare Opus in 0 of 3 at $2.51.
+Herd 0.18.0 (Sonnet designs, Haiku builds) was fully correct in 3 of 3 runs at $0.51 per run; bare Sonnet, same prompt, no plugin, in 2 of 6 at $0.52; bare Opus in 0 of 3 at $2.51.
 
-| Measure, latest (2026-11-29, strict scoring) | Herd 0.15.0 (Sonnet design + Haiku build, 6 runs) | Sonnet + Herd 0.14.14 (3) | Sonnet, no plugin (6) | Haiku, no plugin (3) | Opus, no plugin (3) |
+| Measure (strict scoring) | $\color{green}{\text{Herd 0.18.0 (Sonnet design + Haiku build, 3 runs)}}$ | Sonnet + Herd 0.14.14 (3) | Sonnet, no plugin (6) | Haiku, no plugin (3) | Opus, no plugin (3) |
 | --- | --- | --- | --- | --- | --- |
-| Valid stores, of 48 | 48.0 ± 0.0 | 48.0 ± 0.0 | 23.8 ± 26.1 | 21.7 ± 16.6 | 7.7 ± 6.6 |
-| Runs with every store valid | 6 of 6 | 3 of 3 | 2 of 6 | 0 of 3 | 0 of 3 |
-| Bad inputs handled, of 6 | 6.0 ± 0.0 | 6.0 ± 0.0 | 4.3 ± 0.8 | 5.0 ± 1.0 | 4.0 ± 1.0 |
-| Cost per run | $0.48 ± 0.10 | $1.17 ± 0.24 | $0.52 ± 0.04 | $0.13 ± 0.07 | $2.51 ± 0.26 |
-| Active minutes per run | 9.3 ± 0.9 | 26.3 ± 8.3 | 9.9 ± 5.5 | 9.9 ± 4.0 | 12.6 ± 1.5 |
+| Valid stores, of 48 | $\color{green}{\text{48.0 ± 0.0}}$ | 48.0 ± 0.0 | 23.8 ± 26.1 | 21.7 ± 16.6 | 7.7 ± 6.6 |
+| Runs with every store valid | $\color{green}{\text{3 of 3}}$ | 3 of 3 | 2 of 6 | 0 of 3 | 0 of 3 |
+| Bad inputs handled, of 6 | $\color{green}{\text{6.0 ± 0.0}}$ | 6.0 ± 0.0 | 4.3 ± 0.8 | 5.0 ± 1.0 | 4.0 ± 1.0 |
+| Cost per run | $\color{green}{\text{\\$0.51 ± 0.05}}$ | $1.17 ± 0.24 | $0.52 ± 0.04 | $0.13 ± 0.07 | $2.51 ± 0.26 |
+| Active minutes per run | $\color{green}{\text{9.3 ± 0.3}}$ | 26.3 ± 8.3 | 9.9 ± 5.5 | 9.9 ± 4.0 | 12.6 ± 1.5 |
 
-Mean ± sd. Fully correct means every store valid; bad inputs are a separate row.
+0.18.0 is v0.15.0 plus the 0.16.1 and 0.16.2 guard fixes. v0.15.0, 9 runs: 48.0 ± 0.0 stores, 9 of 9, 6.0 ± 0.0 bad inputs, $0.50 ± 0.10, 9.5 ± 1.0 min.
+
+Mean ± sd. Fully correct means every store valid.
 Limits: one task, 3 to 6 runs per leg; claude-*-5-5 models, Claude Code 2.1.332.
 
 3 of the 6 bare-Sonnet runs and 1 Opus run lost every store: they added a fixed time (handover, setup or turns) the request did not ask for.
@@ -91,8 +93,6 @@ With that time set to 0, bare Sonnet scores 47.8 of 48. The other bare losses ar
 Per-run data: [Benchmark wiki](https://github.com/Beovulfo/herd-sdlc/wiki/Benchmark). Method: [BENCHMARK.md](examples/supermarket-route/BENCHMARK.md).
 
 ### Earlier: with and without Herd
-
-Haiku + Herd handled 6 of 6 bad inputs, Haiku alone 4.3.
 
 A supermarket route optimizer, 6 runs per arm, mean ± sd. Method and limits: [BENCHMARK.md](examples/supermarket-route/BENCHMARK.md).
 

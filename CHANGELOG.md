@@ -4,15 +4,15 @@ All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`
 
 ## 0.18.0
 
-Version 0.18.0 is the v0.15.0 plugin plus the 0.16.1 and 0.16.2 guard fixes. The 0.16.0 pull request default and the 0.17.0 narrowings are reverted, because no benchmark in this repository has measured 0.16.0 or 0.17.0.
+Version 0.18.0 is the v0.15.0 plugin plus the 0.16.1 and 0.16.2 guard fixes.
 
-Why: the latest benchmark of v0.15.0 (Haiku + Herd 0.15.0, 6 runs) solved 48.0 of 48 stores, handled 6.0 of 6 bad inputs, and was fully valid in 6 of 6 runs at $0.48 per run (issue #197). Later versions have no benchmark in this repository, so their quality is not shown to match. The 0.15.0 hand-solved cases stay: `herd note --cases` runs the program on the designer's cases and compares whole outputs (issue #190).
+Why, as given in issue #221: v0.15.0 scored 9 of 9 fully correct runs (48.0 of 48 stores, 6 of 6 bad inputs, $0.50), and every later version scored lower in quality. The published table in `examples/supermarket-route/BENCHMARK.md` covers 6 runs of v0.15.0 ($0.48 per run) and no later version.
 
 ### Removed
 
 - The narrowings list in `task.toml`, with its quote check (0.17.0, #216).
 - The "Limits the design adds" and "Hand-solved cases" sections in `evidence.md` and the pull request description (0.17.0, #216).
-- The pull request opened by default: `herd pr` opens a pull request only with `[pr] open = true` or `--yes` again (0.16.0, #202).
+- The pull request opened by default: `herd pr` needs `[pr] open = true` or `--yes` again (0.16.0, #202).
 
 ## 0.17.0
 

@@ -1,4 +1,4 @@
-"""Issue #219: a second look at the hand-solved cases against the request, before red."""
+"""Issue #219: a second look at the hand-solved cases against the request, before red. Its verdict is final."""
 import json
 import random
 import string
@@ -90,47 +90,39 @@ class TestGate(Case):
         self.assertIn("no case", p.stderr)
 
 
-class TestSendBack(Case):
-    def test_first_contradiction_sends_back(self):
+class TestFinalVerdict(Case):
+    def limit(self, point):
+        return f"Open after the second look, case {probe.CASE}: {point}"
+
+    def test_one_contradiction_lets_red_run(self):
         self.no("the output skips steps")
-        self.assertIn(probe.CASE, self.refused())
-
-    def test_second_consistent_leaves_no_limit(self):
-        self.no("first point")
-        self.edit()
-        self.ok()
+        self.assertIsNone(herd.case_check_problem(self.root, "t1", herd.load_notes(self.root, "t1")))
         self.allowed()
-        self.assertEqual(self.limits(), [])
 
-    def test_second_contradiction_is_final_and_shown(self):
+    def test_one_contradiction_is_one_limit(self):
         self.no("first point")
-        self.edit()
-        self.no("second point")
+        self.assertEqual(herd.case_limits(herd.load_notes(self.root, "t1")), [self.limit("first point")])
         self.allowed()
-        want = f"Open after the second look, case {probe.CASE}: second point"
-        self.assertEqual(self.limits(), [want])
+        self.assertEqual(self.limits(), [self.limit("first point")])
         report = herd.report(herd.load_evidence(self.root, "t1"), herd.load_notes(self.root, "t1"))
         for body in (report, herd.pr_body(self.root, "t1")):
             self.assertIn("## Limits the design adds", body)
-            self.assertIn(want, body)
+            self.assertIn(self.limit("first point"), body)
 
-    def test_a_later_note_never_erases_the_final_points(self):
+    def test_every_contradiction_is_listed(self):
         self.no("a")
+        self.edit()
+        self.refused()  # changed files need their own note
         self.no("b")
-        self.edit()
+        self.edit(text="5\n")
         self.ok()
         self.allowed()
-        self.assertEqual(self.limits(), [f"Open after the second look, case {probe.CASE}: b"])
+        self.assertEqual(self.limits(), [self.limit("a"), self.limit("b")])
 
-
-    def test_an_earlier_consistent_note_never_uses_up_the_send_back(self):
+    def test_consistent_leaves_no_limit(self):
         self.ok()
-        self.edit()
-        self.no("first point")
-        self.assertIn(probe.CASE, self.refused())
-        self.no("second point")
         self.allowed()
-        self.assertEqual(self.limits(), [f"Open after the second look, case {probe.CASE}: second point"])
+        self.assertEqual(self.limits(), [])
 
 
 class TestStructure(Case):
@@ -143,7 +135,8 @@ class TestStructure(Case):
             text = " ".join(rng.choices(words, k=5)).lstrip("-")
             self.no(text) if verdict == "contradiction" else self.ok(text)
             problem = herd.case_check_problem(self.root, "t1", herd.load_notes(self.root, "t1"))
-            self.assertEqual(problem is None, verdict == "consistent", text)
+            self.assertIsNone(problem, text)
+            self.assertEqual(bool(herd.case_limits(herd.load_notes(self.root, "t1"))), verdict == "contradiction", text)
 
 
 class TestBadInput(Case):
@@ -206,14 +199,13 @@ def model(lines):
         if word == "edit":
             case += 1
         elif word == "red":
-            first = next((i for i, (w, _, _) in enumerate(notes) if w == "no"), None)
-            ran = bool(notes) and notes[-1][2] == case and first != len(notes) - 1
+            ran = bool(notes) and notes[-1][2] == case
             want.append("ran" if ran else "refused")
         else:
             notes.append((word, point, case))
             want.append("noted")
     if ran:
-        points = [p for w, p, _ in notes if w == "no"][1:]
+        points = [p for w, p, _ in notes if w == "no"]
         shown = [f"limit: Open after the second look, case {probe.CASE}: {p}" for p in points]
     return used, want + shown
 

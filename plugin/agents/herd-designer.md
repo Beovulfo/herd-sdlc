@@ -20,8 +20,6 @@ Do these steps in this order. Skip none.
 
 Then stop. Do not run red: the main session has herd-checker look at your cases, then runs `herd verify --red`.
 
-If you are spawned again with the open points of herd-checker, the task already exists: do not run init. Fix the design or the cases the points name, then stop.
-
 If the risk is `high`, or the user asked to confirm criteria, say so in your report: the main session asks the human.
 
 Report, in at most ten lines: the slug and folder, the risk, the criteria ids, your decisions, and the cases and attacks you wrote.

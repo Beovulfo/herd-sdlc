@@ -1978,17 +1978,13 @@ def unchanged_evidence(root, slug):
 def case_check_problem(root, slug, notes):
     """Issue #219: None when red may run, else why not. Only the note fields decide: the verdict, the case names
     and the owned files the note recorded. Owned cases with no second look for their current files refuse red.
-    The first contradiction sends the design back; the verdict after it is final."""
+    Any verdict is final: a contradiction shows as a limit (case_limits), it does not refuse red."""
     if not _owned_case_files(root, slug):
         return None
-    checks = [n for n in notes if n.get("kind") == "case-check"]
-    if not checks or checks[-1].get("files") != owned_files(root, slug):
+    current = owned_files(root, slug)
+    if not any(n.get("kind") == "case-check" and n.get("files") == current for n in notes):
         return ("no second look at the hand-solved cases for their current files: run `herd case-brief`, then spawn "
                 "herd:herd-checker (see the run skill)")
-    if _contradictions(notes) == checks[-1:]:
-        names = ", ".join(checks[-1].get("case_names") or [])
-        return (f"the second look found an open point in case {names}: send the design back once to herd:herd-designer "
-                "(spawn it again with the open points), then spawn herd:herd-checker once more; that verdict is final")
     return None
 
 
@@ -1997,10 +1993,10 @@ def _contradictions(notes):
 
 
 def case_limits(notes):
-    """Issue #219: one line per contradiction after the first one, which sent the design back: open points, final."""
+    """Issue #219: one line per contradiction note: its open points, shown as limits. The verdict is final."""
     return [f"Open after the second look, case {', '.join(n.get('case_names') or [])}: "
             + " ".join(n["text"].split())
-            for n in _contradictions(notes)[1:]]
+            for n in _contradictions(notes)]
 
 
 CASE_INSTRUCTION = ("Read each case's input and expected output against the request. The question: does the expected "

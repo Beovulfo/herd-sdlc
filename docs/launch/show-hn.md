@@ -40,7 +40,7 @@ Write a few sentences for each point, from your own experience.
 | Run: `/herd:run <goal>` | `README.md` |
 | Each criterion has a shell command; exit 0 means pass | `README.md` |
 | The Stop hook reads stored evidence; it blocks at most 3 times, then releases and records that | `plugin/scripts/herd.py`, `gate` |
-| `herd pr` is on by default; Herd never merges | `README.md` |
+| `herd pr` is opt-in; Herd never merges | `README.md` |
 | Since 0.13.0 no second model reviews the change | `CHANGELOG.md` |
 | Since 0.14.0 Sonnet designs and Haiku builds by default | `CHANGELOG.md` |
 

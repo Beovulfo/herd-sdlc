@@ -107,6 +107,8 @@ Limits: mutmut runs, for each mutant, only the tests that called the mutated fun
 
 ## Benchmark notes
 
+The latest release is Herd 0.18.0 (Sonnet designs, Haiku 5.5 builds). On supermarket-route, with strict scoring on 48 stores and the 6-case robustness probe, over 3 runs: 48.0 ± 0.0 valid stores, 3 of 3 runs fully correct, 6.0 ± 0.0 bad inputs handled, $0.51 ± 0.05 per run, 9.3 ± 0.3 active minutes; leak audits clean. See the [README Benchmark table](../README.md#benchmark). The text after this paragraph is about earlier rounds.
+
 The task is a route optimizer for picking a shopping list in a supermarket, run with Claude Sonnet 5.5 and Claude Haiku 5.5, 6 runs each. The 0.3.1 round, including both no plugin columns, used emulated sessions; the 0.12.1 arm used real headless sessions, so the two differ in method.
 
 In 0.14.0 (see [changelog](../CHANGELOG.md)), end to end, a Sonnet design with a Haiku build scored 39.3 of 40 stores on tiers S, M, L, against 38.0 for Haiku alone; the changelog does not state the run count for this.

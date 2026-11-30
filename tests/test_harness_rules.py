@@ -17,7 +17,6 @@ TASK = f'''goal = "Add f() to app.py"
 test_budget = "Two import probes; no unit tests"
 known_limits = "Repeated calls are not timed."
 inputs = []
-narrowings = []
 
 [[criteria]]
 id = "C1"

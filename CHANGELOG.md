@@ -2,7 +2,7 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
-## 0.19.0
+## 0.18.1
 
 `herd init <slug> "<goal>" --branch <name>` puts a task on a branch you choose instead of `herd/<slug>`.
 

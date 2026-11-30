@@ -2445,7 +2445,7 @@ class TestBudgets(Base):
         # 0.14.14: criteria +25 for `herd verify --red` and the vacuity rule (issues #118, #173)
         # 0.16.2: run +20 for waiting on a subagent that runs in the background (issue #213)
         # 0.18.0: run +6 for the opt-in pull request sentence at its v0.15.0 wording (0.16.0 reverted)
-        # 0.19.0: run +4 for the `--branch` option of `herd init`
+        # 0.18.1: run +4 for the `--branch` option of `herd init`
         for name, limit in budget.items():
             self.assertLessEqual(words((SKILLS / name / "SKILL.md").read_text()), limit, name)
 

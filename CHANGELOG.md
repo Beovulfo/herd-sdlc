@@ -4,14 +4,15 @@ All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`
 
 ## 0.18.0
 
-Before red, a second look at the designer's hand-solved cases against the request: a checker subagent judges them, and the first verify is refused until its note exists (issue #219).
+Before red, a second look at the designer's hand-solved cases against the request: a checker subagent judges them, and the first verify is refused until its note exists. The first verdict is final (issue #219).
 
 - **Added:** `herd note --case-check --verdict consistent "text"`, or `--verdict contradiction --case a,b "text"`. A case is each `.in` file under `owned/`, named by its file name without `.in`. Herd records the verdict, the case names and the owned files itself. A refused note writes nothing.
 - **Added:** `herd case-brief` prints the request, the criteria and each hand-solved case in full, with the two commands that record one note.
-- **Added:** `plugin/agents/herd-checker.md`, which the main session spawns on the design model in the foreground before red. The first contradiction sends the design back once. The verdict after it is final: the open points of a later contradiction show under "Limits the design adds".
-- **Changed:** `herd verify` refuses the first verify, writing nothing, while owned cases have no second look for their current files, and after the first contradiction until another note. The designer stops after its attacks and no longer runs red; step 4 of the run skill does the second look and red.
+- **Added:** `plugin/agents/herd-checker.md`, which the main session spawns on the design model in the foreground before red.
+- **Changed:** the first verdict is final. A contradiction no longer sends the design back to herd:herd-designer and needs no second herd:herd-checker run. Its open points show under "Limits the design adds", one line per contradiction note, and the run goes on to red. Why: in the PR #220 benchmark one run (a3) cost $0.99, because the checker flagged a false open point, the designer was spawned again and the checker ran again (4 design-side subagent runs instead of 1). One verdict costs about $0.01; the respawn loop is what costs.
+- **Changed:** `herd verify` refuses the first verify, writing nothing, while owned cases have no case-check note for their current files. A contradiction never refuses it. The designer stops after its attacks and no longer runs red; step 4 of the run skill does the second look and red.
 - **Changed:** the run skill's word budget rose from 1080 to 1123 for this step.
-- **Known limits:** Herd cannot tell whether the checker judged well or ran on the design model. Case edits after red are not looked at again. The session itself could record the note. No live checker run or benchmark was measured.
+- **Known limits:** Herd cannot tell whether the checker judged well or ran on the design model. A false open point still shows as a limit; the human judges it. Case edits after red are not looked at again. The session itself could record the note. The PR #220 benchmark measured live checker runs with the loop; this final-verdict version has not been measured.
 
 ## 0.17.0
 

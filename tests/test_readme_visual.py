@@ -69,7 +69,7 @@ class TestFirstScreen(unittest.TestCase):  # issue #201
             self.assertIn(s, self.lines[0])
 
     def test_headline_matches_benchmark_source(self):
-        source = read("examples/supermarket-route/BENCHMARK.md").split("| Measure (strict scoring)")[1].split("\n\n")[0]
+        source = read("examples/supermarket-route/BENCHMARK.md").split("| Measure (strict")[1].split("\n\n")[0]
         rows = {}
         for line in source.splitlines()[2:]:
             name, *values = [c.strip() for c in line.strip("|").split("|")]
@@ -80,7 +80,7 @@ class TestFirstScreen(unittest.TestCase):  # issue #201
         correct = ["/".join(rows["Runs with every store valid"][i].split(" of ")) for i in arms]
         cost = [rows["Cost per run"][i].split()[0] for i in arms]
         line = self.lines[1]
-        for s in ("Herd 0.18.0 (Sonnet designs, Haiku builds)",f"fully correct in {correct[0]} runs at {cost[0]} per run",
+        for s in ("Herd 0.18.0 (Sonnet designs, Haiku builds)", f"fully correct in {correct[0]} runs at {cost[0]} per run",
                   f"Bare Sonnet, same prompt, no plugin: {correct[1]} at {cost[1]}",
                   f"Bare Opus: {correct[2]} at {cost[2]}", 'href="#benchmark"'):
             self.assertIn(s, line)

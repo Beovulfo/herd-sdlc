@@ -21,7 +21,7 @@
 
 <p align="center">
   <img src="assets/demo.gif" alt="A real /herd:run session in Claude Code">
-  <br><sub>A real session with Herd 0.14.1, sped up: Claude Sonnet 5.5 designs, a Claude Haiku 5.5 subagent builds. The one red output is red first: the checks must fail before any code exists.</sub></p>
+  <br><sub>A real session with Herd 0.14.1, sped up: Claude Sonnet 5.5 designs, a Claude Haiku 5.5 subagent builds.</sub></p>
 
 Herd is a [Claude Code](https://claude.com/claude-code) plugin. You give a goal; the agent plans, builds, tries to break its work and verifies.
 It stops only when **runnable checks prove the criteria pass**, and returns code plus **evidence**: output, commit SHA, timestamps.
@@ -82,9 +82,9 @@ Herd 0.18.0 (Sonnet designs, Haiku builds) was fully correct in 3 of 3 runs at $
 | Cost per run | $\color{green}{\text{\\$0.51 ± 0.05}}$ | $1.17 ± 0.24 | $0.52 ± 0.04 | $0.13 ± 0.07 | $2.51 ± 0.26 |
 | Active minutes per run | $\color{green}{\text{9.3 ± 0.3}}$ | 26.3 ± 8.3 | 9.9 ± 5.5 | 9.9 ± 4.0 | 12.6 ± 1.5 |
 
-The 0.18.0 plugin is the v0.15.0 plugin plus the 0.16.1 and 0.16.2 guard fixes. Earlier runs of that base (v0.15.0, 9 runs): 48.0 ± 0.0 valid stores, 9 of 9 fully correct, 6.0 ± 0.0 bad inputs handled, $0.50 ± 0.10 per run, 9.5 ± 1.0 active min.
+0.18.0 is v0.15.0 plus the 0.16.1 and 0.16.2 guard fixes. v0.15.0, 9 runs: 48.0 ± 0.0 stores, 9 of 9, 6.0 ± 0.0 bad inputs, $0.50 ± 0.10, 9.5 ± 1.0 min.
 
-Mean ± sd. Fully correct means every store valid; bad inputs are a separate row.
+Mean ± sd. Fully correct means every store valid.
 Limits: one task, 3 to 6 runs per leg; claude-*-5-5 models, Claude Code 2.1.332.
 
 3 of the 6 bare-Sonnet runs and 1 Opus run lost every store: they added a fixed time (handover, setup or turns) the request did not ask for.
@@ -93,8 +93,6 @@ With that time set to 0, bare Sonnet scores 47.8 of 48. The other bare losses ar
 Per-run data: [Benchmark wiki](https://github.com/Beovulfo/herd-sdlc/wiki/Benchmark). Method: [BENCHMARK.md](examples/supermarket-route/BENCHMARK.md).
 
 ### Earlier: with and without Herd
-
-Haiku + Herd handled 6 of 6 bad inputs, Haiku alone 4.3.
 
 A supermarket route optimizer, 6 runs per arm, mean ± sd. Method and limits: [BENCHMARK.md](examples/supermarket-route/BENCHMARK.md).
 

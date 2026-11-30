@@ -8,7 +8,7 @@ The cache is $HERD_BENCH_CACHE, or ~/.cache/herd-bench, plus swe-verified/. For 
   _data/ID/            swe_row.json, swe_test.patch, swe_gold.patch and, written last, the ready marker
   _venv/ID/            a venv with the pinned requirements, built by uv
 The only network call is one dataset row from the Hugging Face datasets-server. Patches go to the cache only,
-never into the repository. A ready instance is skipped. Needs git and uv on PATH.
+never into the repository. A ready instance is skipped unless its instances.json entry changed. Needs git and uv on PATH.
 """
 import json
 import os
@@ -100,7 +100,10 @@ def check_row(row, entry):
     """Raises ValueError when the row does not match instances.json or lacks a field."""
     if row.get("base_commit") != entry["base_commit"]:
         raise ValueError(f"the dataset base_commit {row.get('base_commit')} differs from instances.json")
-    for key in ("problem_statement", "patch", "test_patch", "FAIL_TO_PASS", "PASS_TO_PASS"):
+    for key in ("problem_statement", "patch", "test_patch"):
+        if not isinstance(row.get(key), str):
+            raise ValueError(f"the dataset row has no text in {key}")
+    for key in ("FAIL_TO_PASS", "PASS_TO_PASS"):
         if key not in row:
             raise ValueError(f"the dataset row has no {key}")
 
@@ -141,7 +144,8 @@ def prefetch_one(entry, root, fetch=fetch_row, run=run_cmd):
     iid = entry["id"]
     data = root / "_data" / iid
     marker = data / READY
-    if marker.exists():
+    stamp = json.dumps(entry, sort_keys=True)
+    if marker.exists() and marker.read_text(encoding="utf-8") == stamp:
         return "skipped"
     marker.unlink(missing_ok=True)
     row = fetch(iid)
@@ -152,7 +156,7 @@ def prefetch_one(entry, root, fetch=fetch_row, run=run_cmd):
     (data / "swe_gold.patch").write_bytes(row["patch"].encode("utf-8"))
     make_snapshot(entry, root / iid, run)
     make_venv(entry, root / "_venv" / iid, run)
-    marker.write_text("", encoding="utf-8")
+    marker.write_text(stamp, encoding="utf-8")
     return "ready"
 
 

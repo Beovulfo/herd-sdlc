@@ -289,7 +289,27 @@ class TestPrefetch(Fixture):
         return {re.sub(r"[-_.]+", "-", name).lower(): version for name, version in json.loads(found)}
 
 
+    def test_a_changed_entry_is_fetched_again(self):
+        self.use_fake_instances([self.entry()])
+        self.assertEqual(run_prefetch([ID], self.env, lambda iid: self.row(), self.fake_run([]))[0], 0)
+        self.use_fake_instances([self.entry(requirements=["pytest==7.4.3"])])
+        calls = []
+        code, out, err = run_prefetch([ID], self.env, lambda iid: self.row(), self.fake_run(calls))
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn(f"{ID}: ready", out)
+        self.assertIn("pytest==7.4.3", calls[1])
+
+
 class TestScoring(Fixture):
+    def test_version_file_replaces_a_link_and_leaves_its_target(self):
+        outside = self.tmp / "outside.py"
+        outside.write_text("keep\n")
+        (self.tmp / "copy" / "pkg").mkdir(parents=True)
+        (self.tmp / "copy" / "pkg" / "_version.py").symlink_to(outside)
+        swe_verify.write_version(str(self.tmp / "copy"), {"package": "pkg", "version": "1.0"})
+        self.assertEqual(outside.read_text(), "keep\n")
+        self.assertIn('version = "1.0"', (self.tmp / "copy" / "pkg" / "_version.py").read_text())
+
     @needs_cache
     def test_gold_patch_resolves_and_base_does_not(self):
         for iid in ENTRIES:
@@ -406,6 +426,15 @@ class TestBadInput(Fixture):
                 self.assertEqual(done.stdout, "")
                 self.assertEqual(done.stderr.count("\n"), 1, done.stderr)
                 self.assertNotIn("Traceback", done.stderr)
+
+
+    def test_row_field_of_the_wrong_type_is_one_line(self):
+        self.use_fake_instances([self.entry()])
+        for key in ("patch", "test_patch", "problem_statement"):
+            with self.subTest(key):
+                code, _, err = run_prefetch([ID], self.env, lambda iid: self.row(**{key: 3}), self.fake_run([]))
+                self.assertEqual((code, err.count("\n")), (1, 1), err)
+                self.assertIn(key, err)
 
 
 class TestCollision(Fixture):

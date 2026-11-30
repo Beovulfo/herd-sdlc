@@ -119,7 +119,9 @@ def write_version(copy, entry):
     """Pytest's version file, which setuptools_scm would write in a git checkout."""
     if "version" in entry:
         text = f'version = "{entry["version"]}"\n__version__ = version\n'
-        Path(copy, entry["package"], "_version.py").write_text(text, encoding="utf-8")
+        target = Path(copy, entry["package"], "_version.py")
+        target.unlink(missing_ok=True)
+        target.write_text(text, encoding="utf-8")
 
 
 def read_report(path):

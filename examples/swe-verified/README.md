@@ -21,7 +21,8 @@ Fill the cache once (network needed for the dataset rows, the repositories and u
 
 The cache is `$HERD_BENCH_CACHE`, or `~/.cache/herd-bench` when that is unset. It holds, per instance, a git
 snapshot at the base commit (`swe-verified/ID`), the dataset row and the two patches (`swe-verified/_data/ID`,
-kept out of the repository), and a venv (`swe-verified/_venv/ID`). A ready instance is skipped on a second run.
+kept out of the repository), and a venv (`swe-verified/_venv/ID`). A ready instance is skipped on a second run, unless its entry in
+`instances.json` changed.
 The patches are never written into this folder.
 
 ## Run a leg

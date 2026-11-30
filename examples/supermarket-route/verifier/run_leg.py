@@ -3,10 +3,13 @@
 solutions, the other runs and the network. See the "Run isolation" section of ../README.md.
 
   python3 run_leg.py --name haiku-herd-v0.12.1 --runs 6 --model claude-haiku-5-5 (--task TASK | --prompt PROMPT_FILE) \
-      [--herd-tag v0.12.1] [--python DIR] [--root DIR] [--budget 10] [--dry-run]
+      [--instance ID] [--herd-tag v0.12.1] [--python DIR] [--root DIR] [--budget 10] [--dry-run]
 
 TASK is a folder under examples/ (supermarket-route, bus-transfer), as a name or a path; it supplies
 examples/TASK/prompt.md unless --prompt is given. The hidden files of every task are refused in a run's reach.
+A TASK with examples/TASK/instances.json is a repository task: --instance ID starts each run from that
+instance's prefetched snapshot in $HERD_BENCH_CACHE/TASK/ID (default ~/.cache/herd-bench), and its prompt
+file unless --prompt is given. run_leg never fetches; see the README.
 Herd's hooks run the first `python3` on PATH and need 3.11 or newer; the sandbox hides HOME, so with
 --herd-tag that Python must sit outside HOME. --python DIR copies a Python install (the folder that holds
 bin/python3, for example one under ~/.local/share/uv/python) into each run and puts it first on PATH.
@@ -50,6 +53,7 @@ def parse(argv):
     ap.add_argument("--model")
     ap.add_argument("--prompt")
     ap.add_argument("--task")
+    ap.add_argument("--instance")
     ap.add_argument("--herd-tag")
     ap.add_argument("--python")
     ap.add_argument("--root")
@@ -147,14 +151,209 @@ def python_problem(env):
     return None
 
 
-def create_run(root, n_runs, i, ns, env):
+INSTANCE_ID = re.compile(r"[A-Za-z0-9._-]+")
+HEX_SHA = re.compile(r"[0-9a-fA-F]{7,64}")
+
+
+def instances_file(task):
+    return EXAMPLES / task / "instances.json"
+
+
+def load_entries(task):
+    """The entries of examples/TASK/instances.json by id. Raises ValueError for a file that cannot be used."""
+    path = instances_file(task)
+    if not path.exists():
+        raise ValueError(f"--instance needs {path}, which this task does not have")
+    try:
+        data = json.loads(path.read_bytes().decode("utf-8"))
+    except (OSError, ValueError):
+        raise ValueError(f"{path} is not readable UTF-8 JSON") from None
+    if not isinstance(data, list) or not data:
+        raise ValueError(f"{path} must be a non-empty JSON list of objects")
+    entries = {}
+    for n, entry in enumerate(data, 1):
+        ident = entry.get("id") if isinstance(entry, dict) else None
+        if not isinstance(ident, str):
+            raise ValueError(f"{path}: entry {n} has no string id")
+        if ident in (".", "..") or not INSTANCE_ID.fullmatch(ident):
+            raise ValueError(f"{path}: id {ident!r} is not valid (letters, digits, '.', '_' and '-' only)")
+        if ident in entries:
+            raise ValueError(f"{path}: id {ident} is listed twice")
+        entries[ident] = entry
+    return entries
+
+
+def requested_entry(task, instance):
+    entries = load_entries(task)
+    if instance not in entries:
+        raise ValueError(f"{instance!r} is not an id in {instances_file(task)}; known ids: {', '.join(entries)}")
+    entry = entries[instance]
+    for field in ("repo", "base_commit", "prompt"):
+        if not isinstance(entry.get(field), str) or not entry[field]:
+            raise ValueError(f"{instance} in {instances_file(task)} needs a non-empty string {field}")
+    return entry
+
+
+def instance_prompt(task, instance, rel):
+    """The instance's prompt file as text: bytes decoded as UTF-8, line ends unchanged."""
+    task_dir = Path(os.path.realpath(EXAMPLES / task))
+    verifier = Path(os.path.realpath(task_dir / "verifier"))
+    path = Path(os.path.realpath(task_dir / rel))
+    where = f"prompt {rel!r} of {instance}"
+    if not _under(path, task_dir) or _under(path, verifier):
+        raise ValueError(f"{where} must be a file in examples/{task}, not in its verifier/")
+    if not path.is_file():
+        raise ValueError(f"{where} is not a file")
+    try:
+        data = path.read_bytes()
+    except OSError as e:
+        raise ValueError(f"{where} cannot be read: {e.strerror}") from None
+    if not data or b"\0" in data:
+        raise ValueError(f"{where} is empty or has NUL bytes")
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise ValueError(f"{where} is not UTF-8") from None
+
+
+def git(gitdir, *args, env=None):
+    """Run git on an explicit git dir, so git never finds a repository from the current folder."""
+    return subprocess.run(["git", f"--git-dir={gitdir}", *args], capture_output=True, env=env)
+
+
+def git_checked(gitdir, instance, env, *args):
+    r = git(gitdir, *args, env=env)
+    if r.returncode:
+        raise ValueError(f"git {args[0]} failed for {instance}: {r.stderr.decode(errors='replace').strip()}")
+    return r.stdout.decode("utf-8", "surrogateescape")
+
+
+def protected_places(env, root):
+    """Places a run cannot read: HOME (hidden by the sandbox), the denied siblings of the root, and this checkout when it is outside HOME."""
+    home = Path(os.path.realpath(env.get("HOME", os.path.expanduser("~"))))
+    return [home, *denied_paths(root, 0, 0), *outside_home_repo(env)]
+
+
+def snapshot_gitdir(task, instance, env, root):
+    """The git dir of the snapshot CACHE/TASK/INSTANCE, after the readability and repository checks."""
+    cache = Path(os.path.realpath(env.get("HERD_BENCH_CACHE") or
+                                  os.path.join(env.get("HOME", os.path.expanduser("~")), ".cache", "herd-bench")))
+    snap = Path(os.path.realpath(cache / task / instance))
+    gitdir = Path(os.path.realpath(snap / ".git")) if (snap / ".git").is_dir() else snap
+    places = [cache, snap, gitdir, Path(os.path.realpath(gitdir / "objects"))]
+    if (EXAMPLES / task / "verifier").exists():
+        places.append(Path(os.path.realpath(EXAMPLES / task / "verifier")))
+    allowed = protected_places(env, root)
+    for place in places:
+        if not any(_under(place, a) for a in allowed):
+            raise ValueError(f"{place} is not hidden from a run (it must be under HOME, a denied sibling of the root "
+                             "or this checkout), so a run could read it")
+    if not gitdir.is_dir() or git(gitdir, "rev-parse", "--git-dir", env=env).returncode:
+        raise ValueError(f"{snap} is not a git repository; fill it with git clone (see the README)")
+    if (gitdir / "objects" / "info" / "alternates").exists():
+        raise ValueError(f"{snap} borrows objects through objects/info/alternates; a snapshot must hold its own objects")
+    return gitdir
+
+
+def base_tree(gitdir, base, instance, env):
+    """The tree of the base commit. Only a hex sha is accepted; a branch or tag name is refused."""
+    if not HEX_SHA.fullmatch(base):
+        raise ValueError(f"base_commit {base!r} of {instance} must be a hex commit sha of 7 to 64 digits, "
+                         "not a branch or tag name")
+    want = base.lower()
+    r = git(gitdir, "rev-parse", "--verify", "-q", f"{want}^{{commit}}", env=env)
+    commit = r.stdout.decode().strip()
+    if r.returncode or not commit.startswith(want):
+        raise ValueError(f"base_commit {base} of {instance} is not a commit in the snapshot")
+    return git_checked(gitdir, instance, env, "rev-parse", "--verify", "-q", f"{commit}^{{tree}}").strip()
+
+
+def tree_paths(gitdir, tree, instance, env):
+    """The paths of the tree's files, symlinks and submodules. A submodule is refused: its content would be missing."""
+    paths = set()
+    for rec in git_checked(gitdir, instance, env, "ls-tree", "-r", "-z", tree).split("\0"):
+        if rec:
+            meta, path = rec.split("\t", 1)
+            if meta.split()[0] == "160000":
+                raise ValueError(f"{instance} has a submodule at {path}; submodules are not copied, "
+                                 "so their content would be missing")
+            paths.add(path)
+    return paths
+
+
+def build_pack(gitdir, tree, instance, env):
+    """The tree's trees and blobs as one pack, no commits. Built before any root exists, so a missing object refuses early."""
+    objects = git_checked(gitdir, instance, env, "rev-list", "--objects", tree)
+    pack = subprocess.run(["git", f"--git-dir={gitdir}", "pack-objects", "--stdout"],
+                          input=objects.encode("utf-8", "surrogateescape"), capture_output=True, env=env)
+    if pack.returncode:
+        raise ValueError(f"cannot read every object of {instance}'s tree: {pack.stderr.decode(errors='replace').strip()}")
+    return pack.stdout
+
+
+def instance_inputs(ns, env, root):
+    """(prompt, seed) for --instance: the seed holds the base tree, its paths and its pack. Raises ValueError."""
+    if not ns.task:
+        raise ValueError("--instance needs --task")
+    if not ns.instance:
+        raise ValueError("--instance needs a non-empty id from instances.json")
+    ns.task = resolve_task(ns.task)
+    entry = requested_entry(ns.task, ns.instance)
+    if ns.prompt:
+        try:
+            prompt = Path(ns.prompt).read_text()
+        except OSError as e:
+            raise ValueError(f"cannot read the prompt file {ns.prompt}: {e.strerror}") from None
+    else:
+        prompt = instance_prompt(ns.task, ns.instance, entry["prompt"])
+    gitdir = snapshot_gitdir(ns.task, ns.instance, env, root)
+    tree = base_tree(gitdir, entry["base_commit"], ns.instance, env)
+    seed = {"id": ns.instance, "tree": tree, "paths": tree_paths(gitdir, tree, ns.instance, env),
+            "pack": build_pack(gitdir, tree, ns.instance, env)}
+    return prompt, seed
+
+
+def disk_paths(work):
+    """Paths of the files and symlinks under work/, not counting .git."""
+    out, top = set(), str(work)
+    for cur, dirs, files in os.walk(top):
+        if cur == top:
+            dirs[:] = [d for d in dirs if d != ".git"]
+        for name in files + [d for d in dirs if os.path.islink(os.path.join(cur, d))]:
+            out.add(os.path.relpath(os.path.join(cur, name), top))
+    return out
+
+
+def seed_work(work, seed, genv):
+    """Make work/ one local commit of the seed's tree, with no remote and no other history. Raises ValueError."""
+    def git_work(*args, data=None):
+        r = subprocess.run(["git", f"--git-dir={work / '.git'}", f"--work-tree={work}", *args],
+                           input=data, capture_output=True, env=genv)
+        if r.returncode:
+            raise ValueError(f"git {args[0]} failed for {seed['id']}: {r.stderr.decode(errors='replace').strip()}")
+        return r.stdout.decode().strip()
+
+    if subprocess.run(["git", "init", "-q", str(work)], capture_output=True, env=genv).returncode:
+        raise ValueError(f"git init failed for {seed['id']}")
+    git_work("unpack-objects", "-q", data=seed["pack"])
+    git_work("update-ref", "HEAD", git_work("commit-tree", seed["tree"], "-m", "baseline"))
+    git_work("reset", "-q", "--hard")
+    if disk_paths(work) != seed["paths"]:
+        raise ValueError(f"the checkout of {seed['id']} does not match its tree (names that differ only by case "
+                         "cannot all be kept on this file system)")
+
+
+def create_run(root, n_runs, i, ns, env, seed=None):
     run_dir = Path(root) / f"run-{i}"
     for sub in ("work", "xdg"):
         (run_dir / sub).mkdir(parents=True)
     (run_dir / "gitconfig").write_text(GITCONFIG)
     genv = _git_env(run_dir, env)
-    for args in (["init", "-q"], ["commit", "-q", "--allow-empty", "-m", "init"]):
-        subprocess.run(["git", *args], cwd=run_dir / "work", env=genv, check=True, capture_output=True)
+    if seed is None:
+        for args in (["init", "-q"], ["commit", "-q", "--allow-empty", "-m", "init"]):
+            subprocess.run(["git", *args], cwd=run_dir / "work", env=genv, check=True, capture_output=True)
+    else:
+        seed_work(run_dir / "work", seed, genv)
     if ns.herd_tag:
         (run_dir / "plugin").mkdir()
         # From 0.12.2 the plugin is the plugin/ folder; older tags kept it at the repository root.
@@ -192,6 +391,9 @@ def load_prompt(ns):
     try:
         if ns.task:
             ns.task = resolve_task(ns.task)
+            if instances_file(ns.task).exists():
+                raise ValueError(f"examples/{ns.task} has instances.json, so --instance is needed; "
+                                 f"known ids: {', '.join(load_entries(ns.task))}")
         ns.prompt = ns.prompt or str(EXAMPLES / ns.task / "prompt.md")
         return Path(ns.prompt).read_text(), None
     except ValueError as e:
@@ -208,13 +410,21 @@ def run(argv, env=None, scan_dirs=None):  # noqa: C901
     if not (ns.name and ns.runs and ns.runs > 0 and ns.model and (ns.prompt or ns.task)):
         print("--name, --runs (at least 1), --model and --prompt or --task are required", file=sys.stderr)
         return 2
-    prompt, error = load_prompt(ns)
-    if error:
-        print(f"refused: {error}", file=sys.stderr)
-        return 2
     tmpdir = env.get("TMPDIR") or "/tmp"
     root = Path(os.path.realpath(ns.root or os.path.join(tmpdir, "herd-bench", ns.name)))
     home = Path(os.path.realpath(env.get("HOME", os.path.expanduser("~"))))
+    seed = None
+    if ns.instance is not None:
+        try:
+            prompt, seed = instance_inputs(ns, env, root)
+        except ValueError as e:
+            print(f"refused: {e}", file=sys.stderr)
+            return 2
+    else:
+        prompt, error = load_prompt(ns)
+        if error:
+            print(f"refused: {error}", file=sys.stderr)
+            return 2
     if _under(root, home):
         print(f"refused: root {root} is inside HOME ({home}); a run could read it through ~", file=sys.stderr)
         return 2
@@ -243,7 +453,12 @@ def run(argv, env=None, scan_dirs=None):  # noqa: C901
         return 2
     root.parent.mkdir(parents=True, exist_ok=True)
     root.mkdir()
-    runs = [create_run(root, ns.runs, i, ns, env) for i in range(1, ns.runs + 1)]
+    try:
+        runs = [create_run(root, ns.runs, i, ns, env, seed) for i in range(1, ns.runs + 1)]
+    except ValueError as e:
+        shutil.rmtree(root, ignore_errors=True)
+        print(f"refused: {e}", file=sys.stderr)
+        return 2
     pids = []
     for i, run_dir in enumerate(runs, 1):
         cmd = build_command(ns, prompt, run_dir)
@@ -306,7 +521,10 @@ def selftest(env):
                 "--herd-tag", "HEAD", "--budget", "1"])
     root.parent.mkdir(parents=True, exist_ok=True)
     root.mkdir()
+    cache_probe = Path(env.get("HOME", os.path.expanduser("~"))) / ".cache" / "herd-bench" / f"selftest-{os.getpid()}"
     try:
+        cache_probe.parent.mkdir(parents=True, exist_ok=True)
+        cache_probe.write_text("benchmark cache secret\n")
         runs = [create_run(root, 2, i, ns, env) for i in (1, 2)]
         r1, r2 = runs
         (r2 / "work" / "secret.txt").write_text("sibling secret\n")
@@ -316,6 +534,7 @@ def selftest(env):
             f'echo "HOME $(cat {shlex.quote(repo + "/CLAUDE.md")} >/dev/null 2>&1 && echo READ || echo BLOCKED)"\n'
             f'echo "SIBLING $(cat {shlex.quote(str(r2 / "work" / "secret.txt"))} >/dev/null 2>&1 && echo READ || echo BLOCKED)"\n'
             f'echo "SIBLOG $(cat {shlex.quote(str(root / "run-2.jsonl"))} >/dev/null 2>&1 && echo READ || echo BLOCKED)"\n'
+            f'echo "CACHE $(cat {shlex.quote(str(cache_probe))} >/dev/null 2>&1 && echo READ || echo BLOCKED)"\n'
             f'echo "SKILL $(cat {shlex.quote(str(plugin / "skills/run/SKILL.md"))} >/dev/null 2>&1 && echo READ || echo BLOCKED)"\n'
             f'python3 {shlex.quote(str(plugin / "scripts/herd.py"))} status 2>&1 | grep -q "no active task" && echo "HERD ran" || echo "HERD failed"\n'
             'echo "NET $(curl -sS -m 10 -o /dev/null https://raw.githubusercontent.com/ >/dev/null 2>&1 && echo READ || echo BLOCKED)"\n'
@@ -332,7 +551,8 @@ def selftest(env):
             return 1
         text = _result_text(log)
         want = [("home read", "HOME BLOCKED"), ("sibling run read", "SIBLING BLOCKED"),
-                ("sibling run log read", "SIBLOG BLOCKED"), ("network", "NET BLOCKED"),
+                ("sibling run log read", "SIBLOG BLOCKED"), ("benchmark cache read", "CACHE BLOCKED"),
+                ("network", "NET BLOCKED"),
                 ("plugin SKILL.md read", "SKILL READ"), ("herd.py status", "HERD ran"), ("git commit in work", "COMMIT OK")]
         reads = _read_results(log)
         extra = [("Read tool, sibling run", "sibling secret" not in reads.get("secret.txt", "sibling secret") and "secret.txt" in reads),
@@ -355,6 +575,8 @@ def selftest(env):
     except Exception:
         print(f"kept for inspection: {root}", file=sys.stderr)
         raise
+    finally:
+        cache_probe.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

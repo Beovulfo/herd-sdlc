@@ -220,13 +220,21 @@ class Fixture(unittest.TestCase):
 
 
 class TestInstances(Fixture):
-    def test_instances_file_lists_five_instances(self):
-        self.assertEqual(len(ENTRIES), 5)
+    def test_instances_file_lists_twelve_instances(self):
+        self.assertEqual(len(ENTRIES), 12)
         for iid, entry in ENTRIES.items():
             with self.subTest(iid):
                 self.assertTrue(entry["repo"].startswith("https://github.com/") and entry["repo"].endswith(".git"))
                 self.assertTrue((HERE / entry["prompt"]).is_file())
                 self.assertIn(entry["python"], ("3.9", "3.11"))
+
+    def test_readme_names_every_instance_as_easy_or_hard(self):
+        readme = (HERE / "README.md").read_text()
+        easy = readme.split("Easy instances", 1)[1].split("Hard instances", 1)[0]
+        hard = readme.split("Hard instances", 1)[1].split("\n\n", 1)[0]
+        for iid in ENTRIES:
+            with self.subTest(iid):
+                self.assertEqual((iid in easy) + (iid in hard), 1)
 
     def test_prompts_are_listed_and_kept_as_bytes(self):
         self.assertIn("prompts/*.md -text", (HERE / ".gitattributes").read_text())
@@ -367,7 +375,7 @@ class TestRunLeg(Fixture):
 
 class TestRunVenv(Fixture):
     """The run's copy of the instance venv: first on PATH, package resolved from work/. The offline test uses a
-    stdlib venv; the real-cache test runs the five instances under sandbox-exec (it needs `python3 prefetch.py`)."""
+    stdlib venv; the real-cache test runs the instances under sandbox-exec (it needs `python3 prefetch.py`)."""
 
     def examples_with(self, entry):
         examples = self.tmp / "examples"

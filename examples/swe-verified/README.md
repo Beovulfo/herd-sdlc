@@ -1,11 +1,26 @@
 # swe-verified: a SWE-bench Verified bug-fix benchmark
 
-Five bug-fix instances from [SWE-bench Verified](https://github.com/SWE-bench/SWE-bench) (MIT), run with
+Twelve bug-fix instances from [SWE-bench Verified](https://github.com/SWE-bench/SWE-bench) (MIT), run with
 `../supermarket-route/verifier/run_leg.py` and scored on the host by `swe_verify.py`. No Docker: the agent's code
 runs on your Mac, with the instance's pinned dependencies in a venv.
 
-Instances (`instances.json`): `pallets__flask-5014` (flask, Python 3.11), `psf__requests-5414` (requests, Python 3.9),
+Instances (`instances.json`), by the difficulty label of the SWE-bench Verified row:
+
+Easy instances ("<15 min fix"): `pallets__flask-5014` (flask, Python 3.11), `psf__requests-5414` (requests, Python 3.9),
 and `pytest-dev__pytest-5262`, `pytest-dev__pytest-7432`, `pytest-dev__pytest-7982` (pytest, Python 3.9).
+
+Hard instances ("15 min - 1 hour"; all pytest, Python 3.9): `pytest-dev__pytest-5631`, `pytest-dev__pytest-5840`,
+`pytest-dev__pytest-7236`, `pytest-dev__pytest-7324`, `pytest-dev__pytest-7490`, `pytest-dev__pytest-7571` and
+`pytest-dev__pytest-8399`.
+
+Each hard instance scores `resolved=yes` with the gold patch and `resolved=no` on the untouched base, and its
+FAIL_TO_PASS plus PASS_TO_PASS run in under 5 seconds on an M-series Mac. Candidates came from the dataset's
+"15 min - 1 hour" and "1-4 hours" rows of flask, requests and pytest. flask has none in those bands. Nothing was
+dropped for failing the gold or base check. The first pins of 5631, 5840, 7490 and 7571 missed a dependency
+(importlib-metadata, packaging, more-itertools) and scored nothing; they were fixed and re-scored. Not tried yet:
+`psf__requests-2931`, `psf__requests-6028`, `pytest-dev__pytest-10051` and the "1-4 hours" rows
+`pytest-dev__pytest-10356`, `pytest-dev__pytest-5787` and `pytest-dev__pytest-6197`. No "1-4 hours" instance is in yet,
+and other pure-Python repositories were not tried.
 
 ## Setup
 
@@ -17,7 +32,7 @@ Tried on macOS arm64 only. You need:
 
 Fill the cache once (network needed for the dataset rows, the repositories and uv's downloads):
 
-    python3 prefetch.py            # all five instances; or: python3 prefetch.py ID ...
+    python3 prefetch.py            # all twelve instances; or: python3 prefetch.py ID ...
 
 The cache is `$HERD_BENCH_CACHE`, or `~/.cache/herd-bench` when that is unset. It holds, per instance, a git
 snapshot at the base commit (`swe-verified/ID`), the dataset row and the two patches (`swe-verified/_data/ID`,

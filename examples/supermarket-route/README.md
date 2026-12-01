@@ -29,6 +29,13 @@ python3 examples/supermarket-route/verifier/run_leg.py --name haiku-herd-v0.12.1
   --model claude-haiku-5-5 --prompt examples/supermarket-route/prompt.md --herd-tag v0.12.1
 ```
 
+`--herd-toml FILE` starts every run with a `herd.toml` in the project, so a leg can set a Herd option, for example `[models]` with `design = "haiku"` against the default Sonnet design. The file is copied byte for byte to `work/herd.toml` inside the baseline commit, for every task type, so it looks like a project file and not a run edit. It needs `--herd-tag` (a plain leg has no Herd) and a file that parses as TOML; the leg refuses otherwise. Without it no `herd.toml` is created. Put the setting in the leg's name, as in:
+
+```
+python3 examples/supermarket-route/verifier/run_leg.py --name smallfix-design-haiku --runs 6 --model claude-haiku-5-5 \
+  --task swe-verified --instance ID --herd-tag v0.18.1 --herd-toml design-haiku.toml
+```
+
 A repository task keeps its instances in `examples/TASK/instances.json`: a non-empty JSON list of objects with `id` (letters, digits, `.`, `_`, `-`), `repo` (the URL, a record only), `base_commit` (a hex sha of 7 to 64 digits) and `prompt` (a file inside the task folder, not in `verifier/`). `--task TASK --instance ID` starts each run from the snapshot of that instance, in `$HERD_BENCH_CACHE/TASK/ID` (default `~/.cache/herd-bench/TASK/ID`). `run_leg` never fetches. Fill the cache by hand, for example `git clone <repo> ~/.cache/herd-bench/TASK/ID`; a bare clone or a clone with later commits also works. Each run gets only the base commit's tree as one local commit, with no remote and no history. The leg refuses when the snapshot is not a git repository, borrows objects (`objects/info/alternates`), has a submodule, does not hold the base commit, or has file names that cannot all be kept on this file system (such as names that differ only by case on macOS); when the cache, the snapshot or the task's `verifier/` sits where a run could read it; when an id or field is invalid, or the prompt file is empty, not UTF-8 or outside the task. An explicit `--prompt` still wins over the instance's prompt.
 
 A task with a venv in the cache gives each run its own copy of that venv, first on `PATH`, outside HOME. The venv is

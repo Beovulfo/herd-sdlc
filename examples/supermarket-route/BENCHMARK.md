@@ -152,6 +152,17 @@ Checked for both real-session versions by inspecting the stream logs of all 12 r
 - **Costs are estimates at list prices.** A subscription, a discount or a different cache mix changes them; the ratios between arms are the more stable figure.
 - **Time saved is not compared like for like everywhere.** Some solutions end the route at the last pick and others return to the start; the verifier scores each against its own list-order route.
 
+## Scoring change
+
+Plain Sonnet scored 45.2 of 48 stores on 2026-11-23 and 23.8 on 2026-11-29.
+The verifier did not change: its time check (lines 214-215 of [`verifier/verify_general.py`](verifier/verify_general.py)) is the same in both measurements.
+The runs did change. On 2026-11-29, 3 of the 6 plain Sonnet runs added a fixed time of their own to the reported time, for example `finish_seconds: float = 60.0`.
+The verifier counts that time as wrong, so each of the three lost all 48 stores. The other three scored 47, 48 and 48.
+With the fixed time set to 0, those three runs score 48 of 48.
+Both measurements use one scoring method: the hidden verifier, 48 stores, the same time check.
+The samples differ in session type: the 2026-11-23 arms were emulated, the 2026-11-29 runs were real headless `claude -p` sessions.
+Whether to allow a declared fixed time is an open decision. This section does not make it.
+
 ## History
 
 The first version of this benchmark used one run per arm with Sonnet and Herd 0.2.4. Its two solutions are kept in [`with-herd/`](with-herd) and [`without-herd/`](without-herd) (Herd: 48 of 48 stores and 6 of 6 probe scenarios; without: 38 of 48 and 4 of 6), and the images are drawn from the first one. Its full write-up is in git history at commit `d4f11c6`.

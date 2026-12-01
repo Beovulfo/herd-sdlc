@@ -57,6 +57,38 @@ project's CLI, starting with the script path relative to the project folder, for
 For `missing_file`, point the argv at a network file that does not exist, such as `d / "absent.json"`.
 Each of the six bad scenarios must end with a clear message and a non-zero exit, with no traceback.
 
+## Non-Python projects: a shim at an absolute path
+
+The probe runs `sys.executable` on the argv. A project in another language (Go, Rust, Node, ...) is therefore run
+through a small Python shim, given as an absolute path in argv (an absolute `argv[0]` is kept as it is). The shim:
+
+- runs the project's own command with `subprocess.run(...)`, the scenario's arguments unchanged;
+- writes the project's stdout and stderr through unchanged, and exits with the project's exit status. If the project
+  died by a signal, the shim ends by that same signal (`os.kill(os.getpid(), signal.SIGKILL)`, for example), so the
+  probe sees a negative status.
+
+It must not add a message, rewrite a marker or catch a failure. A shim that prints its own `Traceback (panic)` line
+on a panic also counts as a crash (see the rule below). Most adapters shipped so far do this, and it stays valid.
+
+## How a crash is recognised
+
+`bus_probe.classify` decides CRASH from structure, never from the agent's wording:
+
+- A Python traceback (the text `Traceback`, on either stream). This is also the line a shim prints for a panic.
+- Otherwise CRASH when the exit status is non-zero and stderr holds a runtime's own marker:
+  - Go, exit 2: a line starting `panic:` followed by a line starting `goroutine `.
+  - Rust, exit 101: `thread '` and `panicked at` on stderr.
+  - Node, exit 1: `node:internal` (in a stack frame) or a line starting `Uncaught`.
+- A death by signal (negative exit status) is `signal`, whatever it printed. Exit 0 with a marker is `silent` or `ok`:
+  nothing died.
+- A clean refusal (a message on stderr, non-zero exit, no marker) is `clean error`, even when its words mention
+  panic, goroutine, thread, uncaught or node. Only stderr counts for the runtime markers, so a banner on stdout does not.
+
+Why runtime markers: the runtime prints them when a program panics or dies with an uncaught error, and the project's
+code does not choose them. The agent writes the project's messages, so a word such as "panic" in its refusal text
+is not evidence of a crash. The markers above are a fixed set; a language not in it is judged by its exit status
+and output alone (`clean error` or `no message`), so add its marker here before relying on it.
+
 ## 3. Check it
 
 Before you finish, load your adapter, build a tiny canon (3 stops, 2 trips, one query) and print `worker(...)` keys and

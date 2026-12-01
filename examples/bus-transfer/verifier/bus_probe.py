@@ -5,10 +5,14 @@
 
 An adapter's probe(scenario, temp_dir, probe_module) writes the scenario in the project's own file formats
 and returns the CLI argv (script path relative to the project, or "-m", "<package>", ...). See ADAPTER_SPEC.md.
-Outcome per scenario: ok / clean error (non-zero exit with a message, no traceback) / CRASH (traceback) /
-HANG (timeout) / signal (killed by a signal) / no message (non-zero exit, no output) / silent (exit 0 on an
-invalid input) / garbled (output not UTF-8) / FAILS (the normal scenario gave no journey).
-Only clean error counts as handled.
+Outcome per scenario: ok / clean error (non-zero exit with a message, no crash marker) / CRASH (a Python traceback,
+or a runtime panic or uncaught error: see runtime_crash) / HANG (timeout) / signal (killed by a signal) / no message
+(non-zero exit, no output) / silent (exit 0 on an invalid input) / garbled (output not UTF-8) / FAILS (the normal
+scenario gave no journey). Only clean error counts as handled.
+
+Why runtime markers: a crash is read from the exit status together with the runtime's own panic or uncaught-error
+text on stderr. The runtime prints that text, so the project's wording cannot fake it; a clean refusal that says
+"panic" mid-sentence is still a clean error. ADAPTER_SPEC.md says how non-Python projects are run.
 """
 import importlib.util
 import json
@@ -46,6 +50,24 @@ def j(obj):
     return json.dumps(obj)
 
 
+def runtime_crash(stderr, returncode):
+    """True when a non-zero exit comes with a runtime's own panic or uncaught-error marker on stderr.
+
+    The markers are printed by the language runtime, not by the project's code or by the agent's wording, so a
+    clean refusal that happens to say "panic" or "Uncaught" does not match: each marker must start a line, or
+    (Rust, Node) be a fixed phrase, and only stderr counts. Exit 0 with a marker is not a death. A signal death
+    (negative status) is judged separately by classify.
+    """
+    if returncode <= 0:
+        return False
+    lines = stderr.splitlines()
+    go = any(line.startswith("panic:") and any(later.startswith("goroutine ") for later in lines[i + 1:])
+             for i, line in enumerate(lines))  # Go: "panic: ..." then "goroutine N [running]:", exit 2
+    rust = "thread '" in stderr and "panicked at" in stderr  # Rust: "thread 'main' panicked at ...", exit 101
+    node = "node:internal" in stderr or any(line.startswith("Uncaught") for line in lines)  # Node, exit 1
+    return go or rust or node
+
+
 def classify(sc, argv, cwd, timeout=20):
     try:
         p = subprocess.run([sys.executable, *argv], cwd=cwd, capture_output=True, timeout=timeout)
@@ -53,7 +75,9 @@ def classify(sc, argv, cwd, timeout=20):
         return "HANG"
     stdout, stderr = (b.decode("utf-8", errors="replace") for b in (p.stdout, p.stderr))
     out = stdout + stderr
-    if "Traceback" in out:
+    if "Traceback" in out:  # Python's traceback; also the "Traceback (panic)" line that a shim prints (ADAPTER_SPEC.md)
+        return "CRASH"
+    if runtime_crash(stderr, p.returncode):
         return "CRASH"
     garbled = "\ufffd" in out  # output that is not UTF-8 never counts as handled
     if sc == "normal":

@@ -1,0 +1,6 @@
+stop_id,stop_name,stop_lat,stop_lon
+A,Airport,52.000,4.000
+M,Market Square,52.010,4.010
+S,Station,52.020,4.020
+U,University,52.030,4.030
+Z,Zoo,52.100,4.100

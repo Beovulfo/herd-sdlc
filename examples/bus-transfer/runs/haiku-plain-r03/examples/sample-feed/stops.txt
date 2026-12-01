@@ -1,0 +1,9 @@
+stop_id,stop_name,stop_lat,stop_lon
+S1,Central Station,50.0000,4.0000
+S2,Park Street,50.0020,4.0040
+S3,Market Square,50.0040,4.0080
+S4,University,50.0060,4.0120
+S5,Airport,50.0300,4.0500
+S6,Hospital,50.0100,4.0300
+S7,Harbour,49.9900,3.9900
+S8,Old Town,50.0050,4.0090

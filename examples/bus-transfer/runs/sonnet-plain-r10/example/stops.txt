@@ -1,0 +1,7 @@
+stop_id,stop_name
+A,Airport
+B,Bridge Street
+C,Central
+D,Docks
+E,Elm Park
+X,Old Depot

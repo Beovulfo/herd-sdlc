@@ -1,0 +1,109 @@
+{
+ "task": "bus-transfer",
+ "arm": "sonnet-plain",
+ "model": "claude-sonnet-5-5",
+ "herd": null,
+ "claude_code": "2.1.332",
+ "runs": [
+  {
+   "run": "r01",
+   "quality": 48,
+   "quality_max": 48,
+   "fully_correct": true,
+   "bad_inputs": 6,
+   "bad_inputs_max": 6,
+   "usd": 0.58,
+   "minutes": 3.6
+  },
+  {
+   "run": "r02",
+   "quality": 48,
+   "quality_max": 48,
+   "fully_correct": true,
+   "bad_inputs": 6,
+   "bad_inputs_max": 6,
+   "usd": 0.56,
+   "minutes": 5.2
+  },
+  {
+   "run": "r03",
+   "quality": 48,
+   "quality_max": 48,
+   "fully_correct": true,
+   "bad_inputs": 6,
+   "bad_inputs_max": 6,
+   "usd": 0.51,
+   "minutes": 3.8
+  },
+  {
+   "run": "r04",
+   "quality": 39,
+   "quality_max": 48,
+   "fully_correct": false,
+   "bad_inputs": 6,
+   "bad_inputs_max": 6,
+   "usd": 0.8,
+   "minutes": 6.8
+  },
+  {
+   "run": "r05",
+   "quality": 48,
+   "quality_max": 48,
+   "fully_correct": true,
+   "bad_inputs": 6,
+   "bad_inputs_max": 6,
+   "usd": 0.56,
+   "minutes": 4.2
+  },
+  {
+   "run": "r06",
+   "quality": 48,
+   "quality_max": 48,
+   "fully_correct": true,
+   "bad_inputs": 6,
+   "bad_inputs_max": 6,
+   "usd": 0.62,
+   "minutes": 5.9
+  },
+  {
+   "run": "r07",
+   "quality": 48,
+   "quality_max": 48,
+   "fully_correct": true,
+   "bad_inputs": 6,
+   "bad_inputs_max": 6,
+   "usd": 0.53,
+   "minutes": 3.6
+  },
+  {
+   "run": "r08",
+   "quality": 48,
+   "quality_max": 48,
+   "fully_correct": true,
+   "bad_inputs": 6,
+   "bad_inputs_max": 6,
+   "usd": 0.78,
+   "minutes": 7.5
+  },
+  {
+   "run": "r09",
+   "quality": 48,
+   "quality_max": 48,
+   "fully_correct": true,
+   "bad_inputs": 6,
+   "bad_inputs_max": 6,
+   "usd": 0.71,
+   "minutes": 6.4
+  },
+  {
+   "run": "r10",
+   "quality": 48,
+   "quality_max": 48,
+   "fully_correct": true,
+   "bad_inputs": 6,
+   "bad_inputs_max": 6,
+   "usd": 0.48,
+   "minutes": 3.2
+  }
+ ]
+}

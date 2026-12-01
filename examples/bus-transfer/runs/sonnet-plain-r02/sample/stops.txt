@@ -1,0 +1,7 @@
+stop_id,stop_name,stop_lat,stop_lon
+STA,Central Station,52.0000,4.0000
+MKT,Market Square,52.0050,4.0000
+HOS,Hospital,52.0100,4.0000
+UNI,University,52.0100,4.0150
+AIR,Airport,52.0300,4.0300
+OLD,Old Depot,52.0400,4.0000

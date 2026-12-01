@@ -113,4 +113,4 @@ The task is a route optimizer for picking a shopping list in a supermarket, run 
 
 In 0.14.0 (see [changelog](../CHANGELOG.md)), end to end, a Sonnet design with a Haiku build scored 39.3 of 40 stores on tiers S, M, L, against 38.0 for Haiku alone; the changelog does not state the run count for this.
 
-Full results and limits: [BENCHMARK.md](../examples/supermarket-route/BENCHMARK.md). The [bus-transfer](../examples/bus-transfer) task and its hidden verifier exist, but there are no recorded legs in the repository yet.
+Full results and limits: [BENCHMARK.md](../examples/supermarket-route/BENCHMARK.md). The [bus-transfer](../examples/bus-transfer) task and its hidden verifier exist, but there are no recorded legs in the repository yet. The [refactor-bench](../examples/refactor-bench) task (six RefactorBench flask refactors, scored by AST test and flask suite) exists too, with no recorded legs yet.

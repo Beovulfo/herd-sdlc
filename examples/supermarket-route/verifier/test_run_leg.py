@@ -298,6 +298,344 @@ class TestHiddenBus(Base):
         self.assertEqual(len(want), len(names))
 
 
+class RepoBase(Base):
+    """A fixture repository task in a temporary examples/ folder, with its snapshot in the default cache."""
+    TASK = "fixture-repo"
+    PROMPT = b"Fix the bug.\r\n\r\n  \"quoted\" $x `y` \xc3\xa9\r\nno newline at the end"
+
+    def setUp(self):
+        super().setUp()
+        self.examples = self.home / "checkout" / "examples"
+        self.task_dir = self.examples / self.TASK
+        (self.task_dir / "verifier").mkdir(parents=True)
+        (self.task_dir / "verifier" / "test_fixture_hidden.py").write_text("hidden\n")
+        (self.task_dir / "prompt-demo.md").write_bytes(self.PROMPT)
+        for patch in (mock.patch.object(rl, "EXAMPLES", self.examples),
+                      mock.patch.object(rl, "HIDDEN", {**rl.HIDDEN, self.TASK: {"test_fixture_hidden.py"}}),
+                      mock.patch.object(rl, "PLANTED_NAMES", rl.PLANTED_NAMES | {"test_fixture_hidden.py"})):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.upstream = self.tmp / "upstream"
+        self.upstream.mkdir()
+        self.git(self.upstream, "init", "-q")
+        self.base = self.commit({"src/app.py": "print('bug')\n", "README": "r\n", ".gitignore": "*.log\n",
+                                 "kept.log": "tracked although ignored\n", "tests/t.py": "t\n",
+                                 ".gitattributes": "tests export-ignore\n"}, "base")
+        self.future = self.commit({"src/app.py": "print('the future fix')\n"}, "the future fix")
+        self.cache = self.home / ".cache" / "herd-bench"
+        self.snapshot("demo")
+        self.instances([self.entry("demo")])
+
+    def git(self, cwd, *args, **kw):
+        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args], cwd=cwd, env=env,
+                              check=True, capture_output=True, text=True, **kw).stdout.strip()
+
+    def commit(self, files, message):
+        for name, text in files.items():
+            path = self.upstream / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        self.git(self.upstream, "add", "-A", "-f")
+        self.git(self.upstream, "commit", "-q", "-m", message)
+        return self.git(self.upstream, "rev-parse", "HEAD")
+
+    def snapshot(self, instance, *clone_args, cache=None):
+        dest = (cache or self.cache) / self.TASK / instance
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        self.git(self.tmp, "clone", "-q", "--no-local", *clone_args, str(self.upstream), str(dest))
+        return dest
+
+    def entry(self, instance, **over):
+        return {"id": instance, "repo": "https://example.com/org/repo.git", "base_commit": self.base,
+                "prompt": "prompt-demo.md", **over}
+
+    def instances(self, value):
+        text = value if isinstance(value, str) else json.dumps(value)
+        (self.task_dir / "instances.json").write_text(text)
+
+    def leg(self, instance="demo", *extra, name="leg", env=None):
+        argv = ["--name", name, "--runs", "2", "--model", "claude-haiku-5-5", "--task", self.TASK, "--dry-run", *extra]
+        if instance is not None:
+            argv += ["--instance", instance]
+        return run_main(argv, env or self.env, [str(self.tmpdir)])
+
+    def work(self, i=1, name="leg"):
+        return self.tmpdir / "herd-bench" / name / f"run-{i}" / "work"
+
+    def assert_refused(self, result, *needles):
+        code, out = result
+        self.assertEqual(code, 2, out)
+        self.assertIn("refused", out)
+        self.assertNotIn("Traceback", out)
+        for needle in needles:
+            self.assertIn(needle, out)
+        self.assertFalse((self.tmpdir / "herd-bench" / "leg").exists(), out)
+
+    def assert_baseline(self, work, commit):
+        """work/ is the tree of `commit` as one local commit: no remote, no upstream history, nothing changed."""
+        self.assertEqual(self.git(work, "rev-list", "--all", "--count"), "1")
+        self.assertEqual(self.git(work, "remote"), "")
+        self.assertEqual(self.git(work, "rev-parse", "HEAD^{tree}"), self.git(self.upstream, "rev-parse", f"{commit}^{{tree}}"))
+        self.assertEqual(self.git(work, "status", "--porcelain"), "")
+        everything = self.git(work, "cat-file", "--batch-all-objects", "--batch-check")
+        commits = [line.split()[0] for line in everything.splitlines() if line.split()[1] == "commit"]
+        self.assertEqual(commits, [self.git(work, "rev-parse", "HEAD")])
+
+
+class TestRepoTask(RepoBase):
+    def test_snapshot_becomes_one_commit_with_no_remote_and_no_history(self):
+        code, out = self.leg()
+        self.assertEqual(code, 0, out)
+        for i in (1, 2):
+            work = self.work(i)
+            self.assert_baseline(work, self.base)
+            self.assertEqual((work / "src" / "app.py").read_text(), "print('bug')\n")
+            self.assertTrue((work / "kept.log").is_file())
+            self.assertTrue((work / "tests" / "t.py").is_file())
+            self.assertNotIn(self.future, self.git(work, "log", "--all", "--format=%H %B"))
+            for sha in (self.base, self.future):
+                with self.assertRaises(subprocess.CalledProcessError):
+                    self.git(work, "cat-file", "-e", sha)
+            for leftover in ("FETCH_HEAD", "shallow", "objects/info/alternates"):
+                self.assertFalse((work / ".git" / leftover).exists(), leftover)
+
+    def test_prompt_verbatim(self):
+        seen = []
+        real = rl.build_command
+        with mock.patch.object(rl, "build_command", side_effect=lambda ns, p, d: seen.append(p) or real(ns, p, d)):
+            code, out = self.leg()
+        self.assertEqual(code, 0, out)
+        self.assertEqual([p.encode("utf-8") for p in seen], [self.PROMPT, self.PROMPT])
+
+    def test_explicit_prompt_still_wins(self):
+        code, out = self.leg("demo", "--prompt", str(self.prompt))
+        self.assertEqual(code, 0, out)
+        self.assertIn(shlex.quote(self.prompt.read_text()), out)
+
+    def test_cache_path_comes_from_the_environment(self):
+        other = self.home / "elsewhere"
+        self.snapshot("demo", cache=other)
+        shutil.rmtree(self.cache)
+        code, out = self.leg(env={**self.env, "HERD_BENCH_CACHE": str(other)})
+        self.assertEqual(code, 0, out)
+        self.assert_baseline(self.work(), self.base)
+
+    def test_hidden_refused(self):
+        outside = self.tmp / "readable-cache"
+        self.snapshot("demo", cache=outside)
+        self.assert_refused(self.leg(env={**self.env, "HERD_BENCH_CACHE": str(outside)}), str(outside), "read")
+        # A cache path under HOME that is really a link to a readable folder.
+        link = self.home / "linked-cache"
+        link.symlink_to(outside)
+        self.assert_refused(self.leg(env={**self.env, "HERD_BENCH_CACHE": str(link)}), str(outside))
+        # One snapshot, or only its objects, linked out of a hidden cache.
+        for part in ("", ".git/objects"):
+            shutil.rmtree(self.cache)
+            dest = self.snapshot("demo")
+            moved = self.tmp / f"moved{len(part)}"
+            (dest / part).rename(moved)
+            (dest / part).symlink_to(moved)
+            self.assert_refused(self.leg(), str(moved))
+        # A link beside the root is denied by its own name only: its target stays readable.
+        sibling = self.tmpdir / "herd-bench" / "linked-sibling"
+        sibling.parent.mkdir(exist_ok=True)
+        sibling.symlink_to(outside)
+        self.assert_refused(self.leg(env={**self.env, "HERD_BENCH_CACHE": str(outside)}), str(outside))
+        # A snapshot that borrows objects from another repository.
+        shutil.rmtree(self.cache)
+        dest = self.cache / self.TASK / "demo"
+        self.git(self.tmp, "clone", "-q", "--shared", str(self.upstream), str(dest))
+        self.assert_refused(self.leg(), "alternates")
+
+    def test_hidden_tests_in_a_readable_folder_are_refused(self):
+        readable = self.tmp / "readable-examples"
+        shutil.copytree(self.examples, readable)
+        with mock.patch.object(rl, "EXAMPLES", readable):
+            self.assert_refused(self.leg(), str(readable / self.TASK / "verifier"))
+        planted = self.tmpdir / "stray" / "test_fixture_hidden.py"
+        planted.parent.mkdir()
+        planted.write_text("x")
+        self.assert_refused(self.leg(), str(planted))
+
+    def test_cache_in_a_denied_sibling_of_the_root_is_accepted(self):
+        sibling = self.tmpdir / "herd-bench" / "my-cache"
+        self.snapshot("demo", cache=sibling)
+        code, out = self.leg(env={**self.env, "HERD_BENCH_CACHE": str(sibling)})
+        self.assertEqual(code, 0, out)
+        settings = json.loads((self.work().parent / "settings.json").read_text())
+        self.assertIn(str(sibling), settings["sandbox"]["filesystem"]["denyRead"])
+
+
+class TestRepoAttacks(RepoBase):
+    def test_bad_input_arguments(self):
+        base = ["--name", "leg", "--runs", "1", "--model", "m", "--dry-run"]
+        self.assert_refused(run_main([*base, "--instance", "demo", "--prompt", str(self.prompt)], self.env, []), "--task")
+        self.assert_refused(run_main([*base, "--instance", "demo", "--task", "nope"], self.env, []), "unknown task")
+        self.assert_refused(self.leg(None), "--instance", "demo")
+        self.assert_refused(self.leg("nope"), "nope", "demo")
+        self.assert_refused(self.leg(""), "--instance")
+        (self.task_dir / "instances.json").unlink()
+        self.assert_refused(self.leg(), "instances.json")
+
+    def test_bad_input_instances_file(self):
+        for text in ("", "{", "{}", "[]", "3", '["demo"]', "[{}]", '[{"id": 3}]', "null"):
+            self.instances(text)
+            self.assert_refused(self.leg(), "instances.json")
+        (self.task_dir / "instances.json").write_bytes(b"\xff\xfe[")
+        self.assert_refused(self.leg(), "instances.json")
+        (self.task_dir / "instances.json").unlink()
+        (self.task_dir / "instances.json").mkdir()
+        self.assert_refused(self.leg(), "instances.json")
+
+    def test_bad_input_fields(self):
+        for field in ("repo", "base_commit", "prompt"):
+            for value in (None, "", 3, ["x"]):
+                self.instances([self.entry("demo", **{field: value})])
+                self.assert_refused(self.leg(), field)
+        for instance in ("..", "a/b", "."):
+            self.instances([self.entry(instance)])
+            self.assert_refused(self.leg(instance), "id")
+        for base in ("HEAD", "main", "0" * 40, self.base[:3], "--all"):
+            self.instances([self.entry("demo", base_commit=base)])
+            self.assert_refused(self.leg(), "commit")
+
+    def test_bad_input_prompt_file(self):
+        (self.task_dir / "empty.md").write_bytes(b"")
+        (self.task_dir / "binary.md").write_bytes(b"\xff\xfe")
+        (self.task_dir / "nul.md").write_bytes(b"a\0b")
+        (self.examples / "outside.md").write_text("x")
+        for name in ("absent.md", "empty.md", "binary.md", "nul.md", "verifier", "../outside.md",
+                     "verifier/test_fixture_hidden.py"):
+            self.instances([self.entry("demo", prompt=name)])
+            self.assert_refused(self.leg(), "prompt")
+
+    def test_bad_input_cache(self):
+        shutil.rmtree(self.cache / self.TASK / "demo")
+        self.assert_refused(self.leg(), str(self.cache / self.TASK / "demo"))
+        dest = self.cache / self.TASK / "demo"
+        dest.mkdir()
+        self.assert_refused(self.leg(), "git repository")
+        dest.rmdir()
+        dest.write_text("x")
+        self.assert_refused(self.leg(), "git repository")
+        dest.unlink()
+        shutil.rmtree(self.cache)
+        self.assert_refused(self.leg(), str(self.cache))
+
+    def test_bad_input_snapshot_with_a_missing_object(self):
+        dest = self.snapshot("loose")
+        for pack in (dest / ".git" / "objects" / "pack").glob("*.pack"):
+            moved = self.tmp / pack.name
+            pack.rename(moved)
+            pack.with_suffix(".idx").unlink()
+            with moved.open("rb") as data:
+                subprocess.run(["git", "-C", str(dest), "unpack-objects", "-q"], stdin=data, check=True)
+        blob = self.git(self.upstream, "rev-parse", f"{self.base}:README")
+        obj = dest / ".git" / "objects" / blob[:2] / blob[2:]
+        self.assertTrue(obj.is_file())
+        obj.unlink()
+        self.instances([self.entry("loose")])
+        self.assert_refused(self.leg("loose"), "loose")
+
+    def test_collision_same_id_twice_is_refused_and_shared_values_are_served(self):
+        self.instances([self.entry("demo"), self.entry("demo", base_commit=self.future)])
+        self.assert_refused(self.leg(), "twice")
+        self.instances([self.entry("demo"), self.entry("demo")])
+        self.assert_refused(self.leg(), "twice")
+        self.snapshot("demo2")
+        self.instances([self.entry("demo"), self.entry("demo2")])
+        for instance in ("demo", "demo2"):
+            code, out = self.leg(instance, name=instance)
+            self.assertEqual(code, 0, out)
+            self.assert_baseline(self.work(name=instance), self.base)
+
+    def test_collision_paths_that_differ_only_in_case(self):
+        blob = self.git(self.upstream, "hash-object", "-w", "--stdin", input="one\n")
+        other = self.git(self.upstream, "hash-object", "-w", "--stdin", input="two\n")
+        tree = self.git(self.upstream, "mktree", input=f"100644 blob {blob}\tName\n100644 blob {other}\tname\n")
+        commit = self.git(self.upstream, "commit-tree", tree, "-m", "case")
+        self.git(self.upstream, "branch", "case", commit)
+        self.snapshot("case")
+        self.instances([self.entry("case", base_commit=commit)])
+        (self.tmp / "Probe").write_text("x")
+        if (self.tmp / "probe").exists():
+            self.assert_refused(self.leg("case"), "case")
+        else:
+            code, out = self.leg("case")
+            self.assertEqual(code, 0, out)
+            self.assert_baseline(self.work(), commit)
+
+    def test_one_bad_part_other_entry_is_ignored_and_the_requested_one_fails(self):
+        self.instances([self.entry("broken", base_commit=None, prompt="absent.md"), self.entry("demo")])
+        code, out = self.leg()
+        self.assertEqual(code, 0, out)
+        shutil.rmtree(self.tmpdir / "herd-bench")
+        self.assert_refused(self.leg("broken"), "base_commit")
+        self.instances([{"repo": "x"}, self.entry("demo")])
+        self.assert_refused(self.leg(), "id")
+
+    def test_one_bad_part_submodule_content_would_be_missing(self):
+        blob = self.git(self.upstream, "hash-object", "-w", "--stdin", input="one\n")
+        tree = self.git(self.upstream, "mktree", input=f"100644 blob {blob}\tf\n160000 commit {self.base}\tvendored\n")
+        commit = self.git(self.upstream, "commit-tree", tree, "-p", self.future, "-m", "sub")
+        self.git(self.upstream, "branch", "sub", commit)
+        self.snapshot("sub")
+        self.instances([self.entry("sub", base_commit=commit)])
+        self.assert_refused(self.leg("sub"), "submodule", "vendored")
+
+    def test_recount_generated_repositories(self):
+        import random
+        rng = random.Random(260)
+        names = ["a", "b c", "d.py", "\u00e9.txt", ".hidden", "x.log", "-dash"]
+        for n in range(6):
+            files = {"/".join(rng.sample(["p", "q", "r"], rng.randint(0, 3)) + [rng.choice(names)]):
+                     rng.choice(["", "v\n", "w\r\n", "z" * 5000]) + str(n) for _ in range(rng.randint(1, 8))}
+            sha = self.commit(files, f"gen {n}")
+            self.commit({f"later{n}": "later"}, f"later {n}")
+            self.snapshot(f"g{n}")
+            self.instances([self.entry(f"g{n}", base_commit=sha)])
+            code, out = self.leg(f"g{n}", name=f"g{n}")
+            self.assertEqual(code, 0, out)
+            work = self.work(name=f"g{n}")
+            self.assert_baseline(work, sha)
+            want = set(self.git(self.upstream, "ls-tree", "-r", "-z", "--name-only", sha).split("\0")) - {""}
+            got = {p.relative_to(work).as_posix() for p in work.rglob("*")
+                   if p.is_file() and p.relative_to(work).parts[0] != ".git"}
+            self.assertEqual(got, want)
+            self.assertEqual(out.count("run-1: cd "), 1)
+            self.assertEqual(out.count("run-2: cd "), 1)
+
+    def test_refusal_matches_a_plain_check_on_generated_entries(self):
+        import random
+        rng = random.Random(61)
+        for n in range(12):
+            instance = f"r{n}"
+            cached = rng.random() < 0.7
+            base = rng.choice([self.base, self.future, "f" * 40])
+            prompt = rng.choice(["prompt-demo.md", "absent.md"])
+            if cached:
+                self.snapshot(instance)
+            self.instances([self.entry(instance, base_commit=base, prompt=prompt)])
+            servable = cached and base != "f" * 40 and (self.task_dir / prompt).is_file()
+            code, out = self.leg(instance, name=instance)
+            self.assertEqual(code, 0 if servable else 2, (cached, base, prompt, out))
+            self.assertEqual((self.tmpdir / "herd-bench" / instance).exists(), servable)
+
+    def test_other_reading_short_or_upper_sha_bare_clone_and_prompt_in_a_subfolder(self):
+        self.snapshot("bare", "--bare")
+        self.snapshot("shallow-tag", "--depth", "2", "--no-single-branch")
+        (self.task_dir / "prompts").mkdir()
+        (self.task_dir / "prompts" / "p.md").write_bytes(self.PROMPT)
+        for instance in ("bare", "shallow-tag"):
+            for base in (self.base, self.base[:10], self.base.upper()):
+                self.instances([self.entry(instance, base_commit=base, prompt="prompts/p.md", repo="git@example.com:o/r")])
+                code, out = self.leg(instance)
+                self.assertEqual(code, 0, (instance, base, out))
+                self.assert_baseline(self.work(), self.base)
+                shutil.rmtree(self.tmpdir / "herd-bench")
+
+
 class TestPython(Base):
     def test_old_python_is_refused_with_a_tag(self):
         env = {**self.env, "PATH": f"{self.fake_python(self.tmp / 'old', 'False')}{os.pathsep}{self.env['PATH']}"}

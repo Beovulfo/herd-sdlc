@@ -8,6 +8,7 @@ pytest runner. The real-cache tests (TestInstances, TestPrefetch, TestScoring, T
 """
 import contextlib
 import functools
+import glob
 import hashlib
 import io
 import json
@@ -19,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import venv
 from pathlib import Path
 from unittest import mock
 
@@ -44,6 +46,14 @@ FIXED_TEST = BASE_TEST + "\n\ndef test_fixed():\n    assert value() == 2\n"
 FAIL = ["tests/test_mod.py::test_fixed"]
 PASS = ["tests/test_mod.py::test_ok"]
 PATCH_HEADER = re.compile(r"^(diff --git |\+\+\+ b/|--- a/)", re.M)
+
+
+def run_sandboxed(cmd, deny, env, cwd):
+    """Runs cmd with the folder `deny` unreadable: under sandbox-exec on macOS, the stand-in for the run sandbox."""
+    if sys.platform == "darwin" and shutil.which("sandbox-exec"):
+        profile = f'(version 1)(allow default)(deny file-read* (subpath "{os.path.realpath(deny)}"))'
+        cmd = ["sandbox-exec", "-p", profile, *cmd]
+    return subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True)
 
 
 def real_cache_ready():
@@ -355,6 +365,93 @@ class TestRunLeg(Fixture):
         self.assertEqual(git(work, "rev-parse", "HEAD^{tree}"), base_tree)
 
 
+class TestRunVenv(Fixture):
+    """The run's copy of the instance venv: first on PATH, package resolved from work/. The offline test uses a
+    stdlib venv; the real-cache test runs the five instances under sandbox-exec (it needs `python3 prefetch.py`)."""
+
+    def examples_with(self, entry):
+        examples = self.tmp / "examples"
+        (examples / "swe-verified" / "prompts").mkdir(parents=True)
+        (examples / "swe-verified" / "prompts" / f"{ID}.md").write_text("fix it\n")
+        (examples / "swe-verified" / "instances.json").write_text(json.dumps([entry]))
+        return examples
+
+    def dry_run(self, examples, instance, root, env):
+        out = io.StringIO()
+        argv = ["--name", "venv-check", "--runs", "1", "--model", "m", "--task", "swe-verified", "--instance",
+                instance, "--dry-run", "--root", str(root)]
+        with mock.patch.object(rl, "EXAMPLES", examples), contextlib.redirect_stdout(out), \
+                contextlib.redirect_stderr(out):
+            code = rl.run(argv, env=env, scan_dirs=[])
+        return code, out.getvalue()
+
+    def test_copy_resolves_the_package_from_work_not_the_snapshot(self):
+        root_cache = self.make_cache()
+        venv_dir = root_cache / "_venv" / ID
+        shutil.rmtree(venv_dir)
+        venv.create(venv_dir, symlinks=True, with_pip=False)
+        site = Path(glob.glob(str(venv_dir / "lib" / "python*" / "site-packages"))[0])
+        (site / "pkg").mkdir()  # a stale installed copy, with no __init__.py, so work/src can win
+        (site / "pkg" / "mod.py").write_text("STALE = True\n")
+        (site / "stale.pth").write_text(f"{root_cache / ID / 'src'}\n")
+        pytest_dir = site / "pytest"
+        pytest_dir.mkdir()
+        (pytest_dir / "__init__.py").write_text("")
+        (pytest_dir / "__main__.py").write_text("print('stub-pytest 1.0')\n")
+        examples = self.examples_with(self.entry())
+        env = {"HOME": str(self.tmp / "home"), "HERD_BENCH_CACHE": str(self.cache), "TMPDIR": str(self.tmp),
+               "PATH": os.environ["PATH"]}
+        root = self.tmp / "swe-root"
+        code, out = self.dry_run(examples, ID, root, env)
+        self.assertEqual(code, 0, out)
+        run = Path(os.path.realpath(root)) / "run-1"
+        renv = rl.run_env(run, env)
+        self.assertEqual(renv["PATH"].split(os.pathsep)[0], str(run / "venv" / "bin"))
+        probe = subprocess.run([str(run / "venv" / "bin" / "python"), "-I", "-c",
+                                "import pkg.mod; print(pkg.mod.__file__)"], cwd=run / "work", env=renv,
+                               capture_output=True, text=True)
+        self.assertEqual(probe.returncode, 0, probe.stderr)
+        self.assertTrue(probe.stdout.strip().startswith(str(Path(os.path.realpath(run)) / "work" / "src")),
+                        probe.stdout)
+        for cur, dirs, files in os.walk(run / "venv"):
+            for name in dirs + files:
+                path = Path(cur, name)
+                text = os.readlink(path) if path.is_symlink() else (
+                    path.read_bytes().decode("utf-8", "replace") if path.is_file() else "")
+                self.assertNotIn(str(root_cache / ID), text, str(path))
+
+    @needs_cache
+    def test_real_venvs_run_pytest_and_import_the_package_from_work(self):
+        real_home = os.path.realpath(os.environ.get("HOME", os.path.expanduser("~")))
+        for iid, entry in ENTRIES.items():
+            with self.subTest(iid):
+                root = Path(tempfile.mkdtemp(prefix="swe-venv-"))
+                self.addCleanup(shutil.rmtree, root, True)
+                out = io.StringIO()
+                argv = ["--name", "venv", "--runs", "1", "--model", "m", "--task", "swe-verified", "--instance", iid,
+                        "--dry-run", "--root", str(root / "root")]
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                    code = rl.run(argv, env=dict(os.environ), scan_dirs=[])
+                self.assertEqual(code, 0, out.getvalue())
+                run = Path(os.path.realpath(root / "root")) / "run-1"
+                work = run / "work"
+                renv = {**rl.run_env(run, dict(os.environ)), "PYTHONDONTWRITEBYTECODE": "1"}
+                python = str(run / "venv" / "bin" / "python")
+                done = run_sandboxed([python, "-m", "pytest", "--version"], real_home, renv, work)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                name = entry["package"].split("/")[-1]
+                imported = run_sandboxed([python, "-I", "-c", f"import {name}; print({name}.__file__)"], real_home,
+                                         renv, work)
+                self.assertEqual(imported.returncode, 0, imported.stderr)
+                self.assertTrue(imported.stdout.strip().startswith(str(work)), imported.stdout)
+                test_file = next(p for p in sorted(work.rglob("test_*.py"))
+                                 if p.relative_to(work).parts[0] in ("tests", "testing"))
+                collected = run_sandboxed([python, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider",
+                                           str(test_file)], real_home, renv, work)
+                self.assertEqual(collected.returncode, 0, collected.stdout[-2000:] + collected.stderr[-2000:])
+                self.assertEqual(git(work, "status", "--porcelain"), "")
+
+
 class TestReadme(unittest.TestCase):
     def setUp(self):
         self.text = (HERE / "README.md").read_text(encoding="utf-8")
@@ -375,7 +472,7 @@ class TestReadme(unittest.TestCase):
             self.assertIn(needle, self.text)
 
     def test_tests_that_need_the_prefetch_are_named(self):
-        for name in ("TestInstances", "TestPrefetch", "TestScoring", "TestRunLeg"):
+        for name in ("TestInstances", "TestPrefetch", "TestScoring", "TestRunLeg", "TestRunVenv"):
             self.assertIn(name, self.text)
 
     def test_plain_ascii_without_emoji_or_em_dashes(self):

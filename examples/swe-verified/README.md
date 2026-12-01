@@ -33,6 +33,14 @@ Each run starts from the instance's snapshot, with the base commit as its only c
 instance's problem statement, byte for byte. `run_leg.py` never fetches anything. Add `--dry-run` to see the
 commands without starting them.
 
+Each run also gets a copy of the instance venv, in the run's own folder outside HOME, and that copy comes first on the
+run's `PATH`. The package resolves from the run's `work/` folder (a `.pth` file puts the package's source folder first),
+so `python -m pytest` in `work/` runs the agent's code with the pinned dependencies, and so do Herd's checks. When the
+venv's Python is under HOME, as a uv build is, its interpreter is copied too. With `--herd-tag` and a Python older than
+3.11 (the 3.9 instances), `python3` runs Herd's scripts on a Python 3.11 or newer that sits outside HOME (`--python DIR`,
+or the first `python3` on `PATH`), and everything else on the venv. Each run needs about the size of the venv plus its
+interpreter on disk.
+
 ## Score a run
 
     python3 swe_verify.py ROOT/run-1/work ID
@@ -59,15 +67,15 @@ deltas on the same instances, not absolute scores.
 
     cd examples/swe-verified && python3 -m unittest test_swe
 
-The classes TestInstances, TestPrefetch, TestScoring, TestRunLeg and TestRecount use the real cache and skip until
-`python3 prefetch.py` has run; set `SWE_REQUIRE_CACHE=1` to fail instead of skipping. The other classes use a fake
+The classes TestInstances, TestPrefetch, TestScoring, TestRunLeg, TestRecount and TestRunVenv use the real cache and
+skip until `python3 prefetch.py` has run (TestRunVenv also has an offline test with a stdlib venv); set `SWE_REQUIRE_CACHE=1` to fail instead of skipping. The other classes use a fake
 cache, a local git repository, a mocked dataset row, a mocked uv and a mocked pytest, and need no network. CI does
 not run these tests.
 
 ## Limits
 
-- An agent's sandbox has no test dependencies (HOME is hidden and the venvs are outside the run), so the agent may
-  be unable to run the repository's tests itself.
+- The run's copy of the venv is checked under macOS `sandbox-exec` (it denies HOME), which imitates Claude Code's sandbox
+  but is not it.
 - Scoring runs the agent's code on the host, without a container. Only run it on work you trust.
 - The dataset cuts ids at a space and some lists hold junk such as `[100%]`. An id without `::` is not counted
   in PASS_TO_PASS, and a cut id (a `[` with no closing `]`) passes when every result that starts with it passes.

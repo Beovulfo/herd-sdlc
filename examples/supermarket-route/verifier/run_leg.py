@@ -15,6 +15,10 @@ Herd's hooks run the first `python3` on PATH and need 3.11 or newer; the sandbox
 bin/python3, for example one under ~/.local/share/uv/python) into each run and puts it first on PATH.
   python3 run_leg.py --selftest
 
+A repository task whose cache holds a venv (TASK/_venv/ID or TASK/_venv, see the README) gives each run its own copy
+of that venv, first on PATH, with the package resolved from the run's work/ (install_venv). Its base interpreter is
+copied too when it sits under HOME.
+
 Prove a finished run stayed inside its sandbox with leak_audit.py.
 """
 import argparse
@@ -25,7 +29,7 @@ import shlex
 import shutil
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 EXAMPLES = SCRIPT_DIR.parent.parent
@@ -235,10 +239,14 @@ def protected_places(env, root):
     return [home, *denied_paths(root, 0, 0), *outside_home_repo(env)]
 
 
+def cache_dir(env):
+    """The benchmark cache: $HERD_BENCH_CACHE, or ~/.cache/herd-bench."""
+    return Path(env.get("HERD_BENCH_CACHE") or os.path.join(env.get("HOME", os.path.expanduser("~")), ".cache", "herd-bench"))
+
+
 def snapshot_gitdir(task, instance, env, root):
     """The git dir of the snapshot CACHE/TASK/INSTANCE, after the readability and repository checks."""
-    cache = Path(os.path.realpath(env.get("HERD_BENCH_CACHE") or
-                                  os.path.join(env.get("HOME", os.path.expanduser("~")), ".cache", "herd-bench")))
+    cache = Path(os.path.realpath(cache_dir(env)))
     snap = Path(os.path.realpath(cache / task / instance))
     gitdir = Path(os.path.realpath(snap / ".git")) if (snap / ".git").is_dir() else snap
     places = [cache, snap, gitdir, Path(os.path.realpath(gitdir / "objects"))]
@@ -292,6 +300,189 @@ def build_pack(gitdir, tree, instance, env):
     return pack.stdout
 
 
+def _cfg_values(cfg, where):
+    """pyvenv.cfg as {key: value}. Raises ValueError when it cannot be read as UTF-8 text."""
+    try:
+        text = cfg.read_bytes().decode("utf-8")
+    except (OSError, ValueError):
+        raise ValueError(f"{cfg} cannot be read as UTF-8 text (venv {where})") from None
+    values = {}
+    for line in text.splitlines():
+        key, sep, value = line.partition("=")
+        if sep:
+            values[key.strip()] = value.strip()
+    return values
+
+
+def _python_version(values, cfg):
+    """(major, minor) from pyvenv.cfg's version_info or version, None when absent. ValueError when unreadable."""
+    raw = values.get("version_info") or values.get("version")
+    if raw is None:
+        return None
+    parts = raw.split(".")
+    if len(parts) < 2 or not (parts[0].isdigit() and parts[1].isdigit()):
+        raise ValueError(f"{cfg} has an unreadable version {raw!r}")
+    return int(parts[0]), int(parts[1])
+
+
+def _base_of(home, interp, cfg, env):
+    """(base, base as written) when the venv's base interpreter folder sits under HOME, else (None, None). The base
+    is copied, so it must not be HOME itself, must hold a standard library and must hold the interpreter."""
+    real_home = Path(os.path.realpath(env.get("HOME", os.path.expanduser("~"))))
+    base = Path(os.path.realpath(home)).parent
+    if not _under(base, real_home):
+        return None, None
+    if base == real_home:
+        raise ValueError(f"{cfg}: its base interpreter folder is HOME itself; a run could read it")
+    if not any(base.glob("lib/python*/os.py")):
+        raise ValueError(f"{cfg}: its base {base} is under HOME and has no lib/python*/os.py")
+    if not _under(os.path.realpath(interp), base):
+        raise ValueError(f"{interp} does not lead into its base {base}")
+    return base, Path(home).parent
+
+
+def find_venv(task, entry, env):
+    """The instance venv of entry as a dict for install_venv, or None when the task has no venv and needs none.
+    The venv is TASK/_venv/ID or TASK/_venv (exactly one). Raises ValueError, one line naming the path, when it is
+    missing, doubled, or unusable."""
+    instance = entry["id"]
+    shared = cache_dir(env) / task / "_venv"
+    own = shared / instance
+    has_shared = (shared / "pyvenv.cfg").is_file()
+    has_own = (own / "pyvenv.cfg").is_file()
+    if has_shared and has_own:
+        raise ValueError(f"{instance} has two venvs ({own} and {shared}); keep one")
+    if not (has_shared or has_own):
+        if os.path.lexists(own):
+            raise ValueError(f"{own} is not a venv (no pyvenv.cfg)")
+        if shared.exists() or "requirements" in entry:
+            raise ValueError(f"{instance} has no venv at {own} or {shared}; run prefetch.py first")
+        return None
+    where = shared if has_shared else own
+    cfg = where / "pyvenv.cfg"
+    values = _cfg_values(cfg, where)
+    if not values.get("home"):
+        raise ValueError(f"{cfg} has no home line")
+    version = _python_version(values, cfg)
+    interp = where / "bin" / "python"
+    if not os.path.exists(interp):
+        raise ValueError(f"{interp} is missing or a dangling link")
+    if not any(p.is_dir() for p in where.glob("lib/python*/site-packages")):
+        raise ValueError(f"{where} has no lib/python*/site-packages")
+    base_path, base_given = _base_of(values["home"], interp, cfg, env)
+    fields = {}
+    for field in ("source", "package", "version"):
+        value = entry.get(field)
+        if value is not None and not isinstance(value, str):
+            raise ValueError(f"{instance} in instances.json: {field} must be a string")
+        fields[field] = value
+    snap = cache_dir(env) / task / instance
+    return {"venv": Path(os.path.realpath(where)), "venv_given": where, "base": base_path, "base_given": base_given,
+            "snapshot": Path(os.path.realpath(snap)), "snapshot_given": snap, "python": version, **fields}
+
+
+def _rewrite(data, pairs):
+    """data (bytes) with each old path replaced by its new one, longest first. An old path matches only where the next
+    byte cannot go on a name, so the id ID does not match ID-2."""
+    for old, new in pairs:
+        data = re.sub(re.escape(os.fsencode(old)) + rb"(?![A-Za-z0-9_.\-])", lambda m, n=os.fsencode(new): n, data)
+    return data
+
+
+def _relink(tree, pairs):
+    """Rewrites the absolute link targets and the text of the regular files under tree (binary files are left)."""
+    for cur, dirs, files in os.walk(tree):
+        for name in dirs + files:
+            path = os.path.join(cur, name)
+            if os.path.islink(path):
+                target = os.fsencode(os.readlink(path))
+                if target.startswith(b"/"):
+                    new = _rewrite(target, pairs)
+                    if new != target:
+                        os.unlink(path)
+                        os.symlink(os.fsdecode(new), path)
+            elif os.path.isfile(path):
+                data = Path(path).read_bytes()
+                if b"\0" not in data:
+                    new = _rewrite(data, pairs)
+                    if new != data:
+                        Path(path).write_bytes(new)
+
+
+def _relative_inside(value):
+    return isinstance(value, str) and bool(value) and not PurePosixPath(value).is_absolute() and ".." not in PurePosixPath(value).parts
+
+
+def _work_source(info, work):
+    """The folder of work/ that holds the package: the entry's source when it is a folder, else src, else the top."""
+    src = info.get("source")
+    if _relative_inside(src) and (work / src).is_dir():
+        return src
+    return "src" if (work / "src").is_dir() else "."
+
+
+def _herd_shim(run_dir, ns, env):
+    """With --herd-tag and a venv older than 3.11: bin/python3 runs Herd's plugin scripts on a 3.11 Python and every
+    other call on the venv. bin/python becomes a direct link first, so the shim never writes through a link."""
+    bin_dir = Path(run_dir) / "venv" / "bin"
+    python = bin_dir / "python"
+    if python.is_symlink():
+        target = os.path.realpath(python)
+        python.unlink()
+        python.symlink_to(target)
+    if ns.python:
+        herd_py = Path(run_dir) / "py" / "bin" / "python3"
+    else:
+        found = shutil.which("python3", path=env.get("PATH", ""))
+        if not found:
+            raise ValueError("no python3 on PATH for Herd's scripts")
+        herd_py = Path(os.path.realpath(found))
+    plugin = str(Path(run_dir) / "plugin") + "/"
+    text = ("#!/bin/sh\n"
+            f"case \"$1\" in {shlex.quote(plugin)}*) exec {shlex.quote(str(herd_py))} \"$@\";; esac\n"
+            f"exec {shlex.quote(str(python))} \"$@\"\n")
+    shim = bin_dir / "python3"
+    if os.path.lexists(shim):
+        shim.unlink()
+    shim.write_text(text)
+    shim.chmod(0o755)
+
+
+def install_venv(run_dir, info, ns, env):
+    """Copies the instance venv into run_dir/venv (and its base interpreter into run_dir/venv-base when that sits under
+    HOME), re-points every path that named the cache or the snapshot, refuses a hidden file in the copies, and writes
+    zz_run_work.pth so the package resolves from work/. Raises ValueError (names the file) or OSError."""
+    run_dir = Path(run_dir)
+    work = run_dir / "work"
+    venv_copy, base_copy = run_dir / "venv", run_dir / "venv-base"
+    olds = {str(info["venv"]): venv_copy, str(info["venv_given"]): venv_copy,
+            str(info["snapshot"]): work, str(info["snapshot_given"]): work}
+    if info["base"] is not None:
+        olds.update({str(info["base"]): base_copy, str(info["base_given"]): base_copy})
+    pairs = sorted(((old, str(new)) for old, new in olds.items()), key=lambda kv: -len(kv[0]))
+    ignore = shutil.ignore_patterns("__pycache__")
+    copies = [venv_copy]
+    shutil.copytree(info["venv"], venv_copy, symlinks=True, ignore=ignore)
+    if info["base"] is not None:
+        shutil.copytree(info["base"], base_copy, symlinks=True, ignore=ignore)
+        copies.append(base_copy)
+    for tree in copies:
+        _relink(tree, pairs)
+    bad = preflight(copies, [])
+    if bad:
+        raise ValueError("the instance venv holds a hidden verifier or probe: " + ", ".join(bad))
+    site = next(p for p in sorted(venv_copy.glob("lib/python*/site-packages")) if p.is_dir())
+    (site / "zz_run_work.pth").write_text(f"import sys; sys.path.insert(0, {str(work / _work_source(info, work))!r})\n")
+    package, version = info.get("package"), info.get("version")
+    if version and _relative_inside(package) and (work / package).is_dir() and not os.path.lexists(work / package / "_version.py"):
+        (work / package / "_version.py").write_text(f"version = {json.dumps(version)}\n__version__ = version\n")
+        (work / ".git" / "info").mkdir(parents=True, exist_ok=True)
+        with open(work / ".git" / "info" / "exclude", "a", encoding="utf-8") as f:
+            f.write(f"/{package}/_version.py\n")
+    if ns.herd_tag and info.get("python") and info["python"] < (3, 11):
+        _herd_shim(run_dir, ns, env)
+
+
 def instance_inputs(ns, env, root):
     """(prompt, seed) for --instance: the seed holds the base tree, its paths and its pack. Raises ValueError."""
     if not ns.task:
@@ -310,7 +501,7 @@ def instance_inputs(ns, env, root):
     gitdir = snapshot_gitdir(ns.task, ns.instance, env, root)
     tree = base_tree(gitdir, entry["base_commit"], ns.instance, env)
     seed = {"id": ns.instance, "tree": tree, "paths": tree_paths(gitdir, tree, ns.instance, env),
-            "pack": build_pack(gitdir, tree, ns.instance, env)}
+            "pack": build_pack(gitdir, tree, ns.instance, env), "venv": find_venv(ns.task, entry, env)}
     return prompt, seed
 
 
@@ -368,16 +559,22 @@ def create_run(root, n_runs, i, ns, env, seed=None):
     if ns.python:
         shutil.copytree(os.path.realpath(ns.python), run_dir / "py", symlinks=True)
     (run_dir / "settings.json").write_text(json.dumps(build_settings(root, n_runs, i, outside_home_repo(env)), indent=2) + "\n")
+    if seed is not None and seed.get("venv"):
+        install_venv(run_dir, seed["venv"], ns, env)
     return run_dir
 
 
 def run_env(run_dir, env):
-    """The run's environment: its own git config, its copied Python first on PATH, and no cutoff of
+    """The run's environment: its own git config, its instance venv and copied Python first on PATH, and no cutoff of
     background agents (claude -p otherwise stops them 10 minutes after the last turn)."""
     out = {**_git_env(run_dir, env), "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": "0"}
-    py_bin = Path(run_dir) / "py" / "bin"
-    if py_bin.is_dir():
-        out["PATH"] = f"{py_bin}{os.pathsep}{env.get('PATH', '')}"
+    venv_bin, py_bin = Path(run_dir) / "venv" / "bin", Path(run_dir) / "py" / "bin"
+    first = [str(p) for p in (venv_bin, py_bin) if p.is_dir()]
+    if venv_bin.is_dir():
+        out["VIRTUAL_ENV"] = str(venv_bin.parent)
+        out.pop("PYTHONHOME", None)
+    if first:
+        out["PATH"] = os.pathsep.join([*first, env.get("PATH", "")] if env.get("PATH") else first)
     return out
 
 
@@ -438,6 +635,9 @@ def run(argv, env=None, scan_dirs=None):  # noqa: C901
     if ns.python and not os.path.isfile(os.path.join(ns.python, "bin", "python3")):
         print(f"refused: --python {ns.python} has no bin/python3", file=sys.stderr)
         return 2
+    if seed is not None and seed.get("venv") and any(c.isspace() for c in str(root)):
+        print(f"refused: root {root} has a space, and the instance venv's shebang lines cannot hold one", file=sys.stderr)
+        return 2
     if ns.herd_tag and not ns.python:
         problem = python_problem(env)
         if problem:
@@ -456,7 +656,7 @@ def run(argv, env=None, scan_dirs=None):  # noqa: C901
     root.mkdir()
     try:
         runs = [create_run(root, ns.runs, i, ns, env, seed) for i in range(1, ns.runs + 1)]
-    except ValueError as e:
+    except (ValueError, OSError) as e:
         shutil.rmtree(root, ignore_errors=True)
         print(f"refused: {e}", file=sys.stderr)
         return 2

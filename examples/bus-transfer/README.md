@@ -37,6 +37,7 @@ Decisions the verifier makes for the prompt's open words, so any reading is judg
 - "Departure time": leave at or after it.
 - A timetable has one time per stop (arrival equals departure), so a run that stores a single time loses nothing.
 - The probe counts no bad input as handled when the project fails the normal scenario.
+- The probe judges a crash from the exit status plus the runtime's own panic or uncaught-error marker on stderr (Go, Rust, Node, Python), never from the agent's wording. A refusal that only mentions "panic" is a clean error. The markers and a non-Python shim are in `verifier/ADAPTER_SPEC.md`.
 - Output that is not UTF-8 fails the case (or the probe scenario) without stopping the run. A selection with no cases (hand cases exist at size S only) is an error, never a pass.
 
 The reference solver is a reachability search over waiting and riding. `bus_verify.py reference` must pass every case; `static` (plain Dijkstra on stops, then follow the path) and `nochange` (ignores the change time) must fail the time-dependent and the change cases. `verifier/test_bus_verify.py` checks all three, and checks the oracle, the reference solver and a plain search against each other on generated and purely random networks.

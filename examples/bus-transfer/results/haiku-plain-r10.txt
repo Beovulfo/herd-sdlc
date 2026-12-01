@@ -1,0 +1,19 @@
+| tier | cases | finished in time | valid | median wall (s) |
+| --- | --- | --- | --- | --- |
+| S | 18 | 18 of 18 | 16 of 18 | 1.2 |
+| M | 10 | 10 of 10 | 9 of 10 | 1.2 |
+| L | 10 | 10 of 10 | 10 of 10 | 1.5 |
+| XL | 10 | 10 of 10 | 10 of 10 | 2.7 |
+
+By family (valid cases):
+- hand: 8 of 8
+- random: 8 of 8
+- grid: 7 of 8
+- radial: 8 of 8
+- clusters: 6 of 8
+- overnight: 8 of 8
+! S grid seed 0: query 1 (S0011 to S0011 at 856): said not possible, but a journey arrives at 856 (1s)
+! S clusters seed 0: query 3 (S0001 to S0001 at 611): said not possible, but a journey arrives at 611 (1s)
+! M clusters seed 1: query 5 (S0048 to S0048 at 1062): said not possible, but a journey arrives at 1062 (1s)
+CASES valid 45 of 48
+RESULT: FAIL (every case finished in time with right answers)

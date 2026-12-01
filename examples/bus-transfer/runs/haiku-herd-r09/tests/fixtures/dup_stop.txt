@@ -1,0 +1,6 @@
+# stop A is given twice with different names
+stop A Central
+stop B
+stop A Central Station
+route R1 A B
+trip R1 08:00 08:10

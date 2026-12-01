@@ -1,0 +1,6 @@
+stop_id,stop_name,stop_lat,stop_lon
+A,Airport,45.000,9.000
+B,Bridge Street,45.010,9.010
+C,Central Square,45.020,9.020
+D,Docks,45.030,9.030
+E,Old Quarry,45.100,9.100

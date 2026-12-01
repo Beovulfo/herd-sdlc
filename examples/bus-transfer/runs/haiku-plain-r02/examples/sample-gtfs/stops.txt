@@ -1,0 +1,6 @@
+stop_id,stop_name,stop_lat,stop_lon
+S1,Central Station,0,0
+S2,Market Square,0,0
+S3,Harbour,0,0
+S4,Airport,0,0
+S5,Market Square,0,0

@@ -1,0 +1,3 @@
+| run | normal | missing_file | malformed_timetable | unknown_stop | empty_network | bad_departure | duplicate_stop_ids | handled |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| bus-haiku-plain-r05 | ok | clean error | clean error | clean error | clean error | clean error | clean error | 6 of 6 |

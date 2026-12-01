@@ -1,0 +1,6 @@
+stop_id,stop_name,stop_lat,stop_lon
+A,Airport,52.00,4.00
+B,Bridge Street,52.01,4.01
+C,Central,52.02,4.02
+D,Docks,52.03,4.03
+Z,Zoo,52.09,4.09

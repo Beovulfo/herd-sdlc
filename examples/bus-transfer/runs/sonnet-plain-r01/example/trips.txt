@@ -1,0 +1,5 @@
+route_id,service_id,trip_id,trip_headsign
+1,weekday,1a,University
+1,weekday,1b,University
+2,weekday,2a,Hospital
+2,weekday,2b,Hospital

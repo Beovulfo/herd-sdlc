@@ -1,0 +1,4 @@
+route_id,agency_id,route_short_name,route_long_name,route_type
+R1,A,1,City Loop,3
+R5,A,5,Airport Express,3
+R9,A,N9,Night Line,3

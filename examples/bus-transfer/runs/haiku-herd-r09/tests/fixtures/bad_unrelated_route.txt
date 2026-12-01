@@ -1,0 +1,8 @@
+stop A
+stop B
+stop C
+stop D
+route R1 A B
+trip R1 08:00 08:10
+route R9 C D
+trip R9 09:00 08:50

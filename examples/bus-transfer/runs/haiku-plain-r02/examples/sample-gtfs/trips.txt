@@ -1,0 +1,4 @@
+route_id,service_id,trip_id
+R12,WK,R12-0830
+R7,WK,R7-0845
+R7,WK,R7-0900

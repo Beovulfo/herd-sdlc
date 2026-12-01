@@ -1,0 +1,2 @@
+{"stops":[{"id":"A","name":"Alpha"},{"id":"B","name":"Beta"}],
+ "routes":[{"id":"R1","stops":["A","B"],"trips":[["08:10","08:00"]]}]}

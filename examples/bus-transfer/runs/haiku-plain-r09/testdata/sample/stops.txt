@@ -1,0 +1,6 @@
+stop_id,stop_name
+S1,Central Station
+S2,Market Square
+S3,University
+S4,Hospital
+S5,Airport

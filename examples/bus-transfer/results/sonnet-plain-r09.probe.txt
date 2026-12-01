@@ -1,0 +1,3 @@
+| run | normal | missing_file | malformed_timetable | unknown_stop | empty_network | bad_departure | duplicate_stop_ids | handled |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| bus-sonnet-plain-r09 | ok | clean error | clean error | clean error | clean error | clean error | clean error | 6 of 6 |

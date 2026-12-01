@@ -32,7 +32,11 @@ EXAMPLES = SCRIPT_DIR.parent.parent
 # File names of each task's hidden verifier and probes: no copy may sit where a run can read it.
 HIDDEN = {"supermarket-route": {"verify_general.py", "robustness_probe.py", "probe6.py"},
           "bus-transfer": {"bus_verify.py", "bus_probe.py", "bus_reference.py", "test_bus_verify.py",
-                           "test_bus_probe.py"}}
+                           "test_bus_probe.py"},
+          "refactor-bench": {"refactor_verify.py", "refactor_scoring.py", "add-log-parameter-get-debug-flag-test.py",
+                             "add-log-parameter-get-flashed-messages-test.py", "debughelpers-to-helpers.py-test.py",
+                             "rename-send-from-directory-test.py", "render-template-str-test.py",
+                             "stream-template-str-test.py"}}
 PLANTED_NAMES = set().union(*HIDDEN.values())
 TOOLS = "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,Agent,Skill"
 GITCONFIG = "[user]\n\tname = bench\n\temail = bench@example.com\n"

@@ -1,13 +1,16 @@
 import contextlib
+import glob
 import io
 import json
 import os
+import random
 import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+import venv
 from pathlib import Path
 from unittest import mock
 
@@ -680,6 +683,468 @@ class TestPython(Base):
         with mock.patch.object(rl.subprocess, "Popen") as popen:
             rl.start(["true"], self.tmp, self.tmp / "l", self.tmp / "e", self.env)
         self.assertEqual(popen.call_args.kwargs["env"]["CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"], "0")
+
+
+SANDBOX = shutil.which("sandbox-exec") if sys.platform == "darwin" else None
+
+
+def run_sandboxed(cmd, deny, env, cwd):
+    """Runs cmd with the folder `deny` unreadable: under sandbox-exec on macOS, the stand-in for the run sandbox."""
+    if SANDBOX:
+        profile = f'(version 1)(allow default)(deny file-read* (subpath "{os.path.realpath(deny)}"))'
+        cmd = [SANDBOX, "-p", profile, *cmd]
+    return subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True)
+
+
+def site_of(venv_dir):
+    return Path(sorted(glob.glob(str(Path(venv_dir) / "lib" / "python*" / "site-packages")))[0])
+
+
+def shape(folder):
+    """Relative paths of the files, links and folders under folder, without __pycache__ folders."""
+    out = set()
+    for cur, dirs, files in os.walk(folder):
+        dirs[:] = [d for d in dirs if d != "__pycache__"]
+        out |= {Path(cur, name).relative_to(folder).as_posix() for name in dirs + files}
+    return out
+
+
+def write_cfg(venv_dir, home, version="3.13"):
+    (Path(venv_dir) / "pyvenv.cfg").write_text(f"home = {home}\ninclude-system-site-packages = false\n"
+                                               f"version_info = {version}\n")
+
+
+def set_version(venv_dir, value):
+    cfg = Path(venv_dir) / "pyvenv.cfg"
+    kept = [x for x in cfg.read_text().splitlines() if not x.startswith("version_info")]
+    cfg.write_text("\n".join(kept + [f"version_info = {value}"]) + "\n")
+
+
+class VenvBase(RepoBase):
+    """RepoBase plus a stdlib venv with a stub pytest, built once per class and copied into the fixture cache."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.tpl = Path(tempfile.mkdtemp(prefix="venv-template-"))
+        cls.addClassCleanup(shutil.rmtree, cls.tpl, True)
+        cls.template = cls.tpl / "venv"
+        venv.create(cls.template, symlinks=True, with_pip=False)
+        pytest_dir = site_of(cls.template) / "pytest"
+        pytest_dir.mkdir()
+        (pytest_dir / "__init__.py").write_text("")
+        (pytest_dir / "__main__.py").write_text("print('stub-pytest 1.0')\n")
+
+    def setUp(self):
+        super().setUp()
+        self.vroot = self.cache / self.TASK / "_venv"
+
+    def copy_template(self, where):
+        shutil.copytree(self.template, where, symlinks=True)
+        return where
+
+    def own(self, instance="demo"):
+        return self.copy_template(self.vroot / instance)
+
+    def shared(self):
+        return self.copy_template(self.vroot)
+
+    def run_dir(self, i=1, name="leg"):
+        return self.tmpdir / "herd-bench" / name / f"run-{i}"
+
+    def home_venv(self, where):
+        """A venv whose interpreter sits under HOME, as a uv build does: its base is a link to a real folder that
+        holds a copy of this interpreter and a link to the standard library. Returns (base link, real folder)."""
+        maj, mino = sys.version_info[:2]
+        real = self.home / "uv" / f"cpython-{maj}.{mino}.0-test"
+        (real / "bin").mkdir(parents=True)
+        shutil.copy2(os.path.realpath(sys.executable), real / "bin" / f"python{maj}.{mino}")
+        (real / "lib").mkdir()
+        (real / "lib" / f"python{maj}.{mino}").symlink_to(Path(os.__file__).resolve().parent)
+        base = self.home / "uv" / f"cpython-{maj}.{mino}-test"
+        base.symlink_to(real)
+        (where / "bin").mkdir(parents=True)
+        (where / "bin" / "python").symlink_to(base / "bin" / f"python{maj}.{mino}")
+        (where / "bin" / "python3").symlink_to("python")
+        site = where / "lib" / f"python{maj}.{mino}" / "site-packages"
+        site.mkdir(parents=True)
+        shutil.copytree(site_of(self.template) / "pytest", site / "pytest")
+        write_cfg(where, base / "bin", f"{maj}.{mino}")
+        return base, real
+
+    def refuse(self, needle, instance="demo", *extra):
+        code, out = self.leg(instance, *extra)
+        self.assert_refused((code, out), needle)
+        self.assertEqual(len(out.strip().splitlines()), 1, out)
+
+
+class TestRepoVenv(VenvBase):
+    def test_path_starts_with_a_copy_of_the_venv_in_both_layouts(self):
+        for layout, make in (("own", self.own), ("shared", self.shared)):
+            with self.subTest(layout):
+                make()
+                code, out = self.leg(name=layout)
+                self.assertEqual(code, 0, out)
+                for i in (1, 2):
+                    run = self.run_dir(i, layout)
+                    renv = rl.run_env(run, self.env)
+                    self.assertEqual(renv["PATH"].split(os.pathsep)[0], str(run / "venv" / "bin"))
+                    self.assertFalse((run / "venv").is_symlink())
+                shutil.rmtree(self.vroot)
+
+    def test_pytest_runs_in_the_sandbox_from_each_runs_own_copy(self):
+        self.own()
+        code, out = self.leg()
+        self.assertEqual(code, 0, out)
+        for i in (1, 2):
+            run = self.run_dir(i)
+            self.assertNotEqual(os.path.realpath(run / "venv"), str(self.vroot / "demo"))
+            done = run_sandboxed([str(run / "venv" / "bin" / "python"), "-m", "pytest", "--version"], self.home,
+                                 rl.run_env(run, self.env), run / "work")
+            self.assertEqual((done.returncode, done.stdout.strip()), (0, "stub-pytest 1.0"), done.stderr)
+
+    def test_home_interpreter_is_copied_and_no_link_or_file_points_back(self):
+        base, real = self.home_venv(self.vroot / "demo")
+        code, out = self.leg()
+        self.assertEqual(code, 0, out)
+        run = self.run_dir()
+        copy_base = run / "venv-base"
+        maj, mino = sys.version_info[:2]
+        self.assertTrue((copy_base / "bin" / f"python{maj}.{mino}").is_file())
+        self.assertIn(f"home = {copy_base / 'bin'}\n", (run / "venv" / "pyvenv.cfg").read_text())
+        old = [str(self.cache), str(self.home / "uv"), str(real), str(base)]
+        for top in (run / "venv", copy_base):
+            for cur, dirs, files in os.walk(top):
+                for name in dirs + files:
+                    path = Path(cur, name)
+                    if path.is_symlink():
+                        text = os.readlink(path)
+                    elif path.is_file() and path.stat().st_size < 100_000:
+                        text = path.read_bytes().decode("utf-8", "replace")
+                    else:
+                        continue
+                    for o in old:
+                        self.assertNotIn(o, text, str(path))
+        done = run_sandboxed([str(run / "venv" / "bin" / "python"), "-m", "pytest", "--version"], self.home,
+                             rl.run_env(run, self.env), run / "work")
+        self.assertEqual((done.returncode, done.stdout.strip()), (0, "stub-pytest 1.0"), done.stderr)
+
+    def test_snapshot_paths_are_rewritten_and_another_instance_id_is_not(self):
+        site = site_of(self.own())
+        (site / "snap.pth").write_text(f"{self.cache / self.TASK / 'demo'}/src\n")
+        (site / "other.pth").write_text(f"{self.cache / self.TASK / 'demo-2'}/src\n")
+        code, out = self.leg()
+        self.assertEqual(code, 0, out)
+        copy = site_of(self.run_dir() / "venv")
+        self.assertEqual((copy / "snap.pth").read_text(), f"{self.run_dir() / 'work'}/src\n")
+        self.assertEqual((copy / "other.pth").read_text(), f"{self.cache / self.TASK / 'demo-2'}/src\n")
+
+    def test_a_planted_hidden_name_in_the_venv_or_its_base_is_refused(self):
+        (site_of(self.own()) / "test_fixture_hidden.py").write_text("x\n")
+        self.refuse("test_fixture_hidden.py")
+        shutil.rmtree(self.vroot)
+        _, real = self.home_venv(self.vroot / "demo")
+        (real / "bin" / "test_fixture_hidden.py").write_text("x\n")
+        self.refuse("test_fixture_hidden.py")
+
+    def test_data_beside_the_venv_is_never_copied(self):
+        self.own()
+        data = self.cache / self.TASK / "_data" / "demo"
+        data.mkdir(parents=True)
+        (data / "swe_row.json").write_text('{"secret": 1}\n')
+        code, out = self.leg()
+        self.assertEqual(code, 0, out)
+        run = self.run_dir()
+        self.assertEqual([p for p in run.rglob("*") if p.name == "swe_row.json"], [])
+        self.assertNotIn('"secret"', "".join(p.read_text(errors="replace") for p in run.rglob("*") if p.is_file()))
+
+    def test_a_readable_planted_file_still_refuses_with_a_venv(self):
+        self.own()
+        planted = self.tmpdir / "old" / "test_fixture_hidden.py"
+        planted.parent.mkdir()
+        planted.write_text("x\n")
+        self.assert_refused(self.leg(), str(planted))  # preflight's list is several lines, as before
+
+    def test_no_venv_and_no_requirements_behaves_as_before(self):
+        code, out = self.leg()
+        self.assertEqual(code, 0, out)
+        for i in (1, 2):
+            run = self.run_dir(i)
+            self.assertFalse((run / "venv").exists())
+            self.assertEqual(rl.run_env(run, self.env)["PATH"], self.env["PATH"])
+        self.assert_baseline(self.work(), self.base)
+
+    def test_version_file_is_written_and_git_stays_clean(self):
+        self.instances([self.entry("demo", source="src", package="src", version="1.2.3")])
+        self.own()
+        code, out = self.leg()
+        self.assertEqual(code, 0, out)
+        work = self.work()
+        self.assertIn('version = "1.2.3"', (work / "src" / "_version.py").read_text())
+        self.assertIn("/src/_version.py", (work / ".git" / "info" / "exclude").read_text())
+        self.assert_baseline(work, self.base)
+        self.assertIn(str(work / "src"), (site_of(self.run_dir() / "venv") / "zz_run_work.pth").read_text())
+
+
+class TestRepoVenvHerdPython(VenvBase):
+    def setUp(self):
+        super().setUp()
+        self.old = self.own()
+        set_version(self.old, "3.9")
+
+    def test_old_venv_gets_a_python3_shim_that_sends_plugin_scripts_to_herd_python(self):
+        code, out = self.leg("demo", "--herd-tag", "HEAD")
+        self.assertEqual(code, 0, out)
+        run = self.run_dir()
+        shim = run / "venv" / "bin" / "python3"
+        self.assertFalse(shim.is_symlink())
+        self.assertIn(str(run / "plugin") + "/", shim.read_text())
+        renv = rl.run_env(run, self.env)
+        plugin = subprocess.run(["python3", str(run / "plugin" / "scripts" / "herd.py")], env=renv,
+                                capture_output=True, text=True)
+        self.assertEqual(plugin.stdout, "True\n", plugin.stderr)  # the herd python is the fake python3 on PATH
+        plain = subprocess.run(["python3", "-c", "import sys; print(sys.prefix)"], env=renv,
+                               capture_output=True, text=True)
+        self.assertEqual(os.path.realpath(plain.stdout.strip()), os.path.realpath(run / "venv"), plain.stderr)
+
+    def test_no_shim_for_python_3_12_or_without_the_tag(self):
+        set_version(self.old, "3.12")
+        code, out = self.leg("demo", "--herd-tag", "HEAD", name="v312")
+        self.assertEqual(code, 0, out)
+        self.assertTrue((self.run_dir(name="v312") / "venv" / "bin" / "python3").is_symlink())
+        set_version(self.old, "3.9")
+        code, out = self.leg("demo", name="notag")
+        self.assertEqual(code, 0, out)
+        self.assertTrue((self.run_dir(name="notag") / "venv" / "bin" / "python3").is_symlink())
+
+    def test_the_base_interpreter_is_not_overwritten(self):
+        code, out = self.leg("demo", "--herd-tag", "HEAD")
+        self.assertEqual(code, 0, out)
+        run = self.run_dir()
+        target = os.path.realpath(self.template / "bin" / "python")
+        self.assertEqual(os.path.realpath(run / "venv" / "bin" / "python"), target)
+        with open(target, "rb") as f:
+            self.assertNotEqual(f.read(2), b"#!")
+        self.assertFalse((run / "venv" / "bin" / "python3").is_symlink())
+
+
+class TestRepoVenvBadInput(VenvBase):
+    def test_each_broken_venv_is_refused_with_one_line(self):
+        def no_cfg(v):
+            (v / "pyvenv.cfg").unlink()
+
+        def unreadable(v):
+            (v / "pyvenv.cfg").chmod(0)
+
+        def not_utf8(v):
+            (v / "pyvenv.cfg").write_bytes(b"home = \xff\xfe\n")
+
+        def no_home(v):
+            (v / "pyvenv.cfg").write_text("version_info = 3.13\n")
+
+        def bad_version(v):
+            set_version(v, "three")
+
+        def dangling(v):
+            (v / "bin" / "python").unlink()
+            (v / "bin" / "python").symlink_to(v / "gone" / "python")
+
+        def no_site(v):
+            shutil.rmtree(site_of(v))
+
+        cases = {"no cfg": (no_cfg, "pyvenv.cfg"), "unreadable cfg": (unreadable, "pyvenv.cfg"),
+                 "not UTF-8 cfg": (not_utf8, "pyvenv.cfg"), "no home line": (no_home, "home"),
+                 "bad version": (bad_version, "version"), "dangling python": (dangling, "bin/python"),
+                 "no site-packages": (no_site, "site-packages")}
+        for name, (damage, needle) in cases.items():
+            with self.subTest(name):
+                shutil.rmtree(self.vroot, ignore_errors=True)
+                damage(self.own())
+                self.refuse(needle)
+
+    def test_missing_or_odd_venv_shapes_are_refused(self):
+        self.instances([self.entry("demo", requirements=["x==1"])])
+        self.refuse("prefetch")
+        self.instances([self.entry("demo")])
+        self.vroot.mkdir(parents=True)
+        (self.vroot / "demo").write_text("not a venv\n")
+        self.refuse("demo")
+        shutil.rmtree(self.vroot)
+        write_cfg(self.own(), self.home / "bin")
+        self.refuse("HOME")
+        shutil.rmtree(self.vroot)
+        fake = self.home / "fake"
+        (fake / "bin").mkdir(parents=True)
+        (fake / "bin" / "python3").write_text("#!/bin/sh\n")
+        venv_dir = self.own()
+        (venv_dir / "bin" / "python").unlink()
+        (venv_dir / "bin" / "python").symlink_to(fake / "bin" / "python3")
+        write_cfg(venv_dir, fake / "bin")
+        self.refuse("os.py")
+
+    def test_root_with_a_space_and_bad_entry_fields_are_refused(self):
+        self.own()
+        root = self.tmpdir / "has space" / "leg"
+        self.refuse("space", "demo", "--root", str(root))
+        self.assertFalse(root.exists())
+        for field in ("source", "package", "version"):
+            with self.subTest(field):
+                self.instances([self.entry("demo", **{field: 3})])
+                self.refuse(field)
+
+
+class TestRepoVenvCollision(VenvBase):
+    def test_own_and_shared_venv_together_are_refused(self):
+        self.shared()
+        self.own()
+        self.refuse("two venvs")
+
+    def test_two_instances_each_get_their_own_venv(self):
+        self.snapshot("demo2")
+        self.instances([self.entry("demo"), self.entry("demo2")])
+        for instance in ("demo", "demo2"):
+            (site_of(self.own(instance)) / "which.txt").write_text(instance)
+        for instance in ("demo", "demo2"):
+            code, out = self.leg(instance, name=instance)
+            self.assertEqual(code, 0, out)
+            copy = site_of(self.run_dir(name=instance) / "venv")
+            self.assertEqual((copy / "which.txt").read_text(), instance)
+
+    def test_duplicate_id_is_refused(self):
+        self.own()
+        self.instances([self.entry("demo"), self.entry("demo")])
+        self.refuse("twice")
+
+
+class TestRepoVenvOneBadPart(VenvBase):
+    def setUp(self):
+        super().setUp()
+        self.snapshot("broken")
+        self.instances([self.entry("demo"), self.entry("broken")])
+        self.own("demo")
+        (self.own("broken") / "pyvenv.cfg").unlink()
+
+    def test_another_instances_broken_venv_is_ignored(self):
+        code, out = self.leg("demo")
+        self.assertEqual(code, 0, out)
+
+    def test_the_requested_broken_venv_refuses(self):
+        self.refuse("pyvenv.cfg", "broken")
+
+    def test_a_copy_error_on_one_run_removes_the_whole_root(self):
+        real = shutil.copytree
+
+        def failing(src, dst, *args, **kwargs):
+            if str(dst).endswith(os.path.join("run-2", "venv")):
+                raise OSError(28, "No space left on device")
+            return real(src, dst, *args, **kwargs)
+
+        with mock.patch.object(rl.shutil, "copytree", side_effect=failing):
+            self.refuse("No space left", "demo")
+
+
+class TestRepoVenvRecount(VenvBase):
+    def test_copies_hold_the_same_files_as_the_source(self):
+        rng = random.Random(269)
+        for n in range(3):
+            with self.subTest(n):
+                shutil.rmtree(self.vroot, ignore_errors=True)
+                venv_dir = self.own()
+                site = site_of(venv_dir)
+                for k in range(rng.randint(0, 6)):
+                    folder = site / rng.choice(["a", "b/c", "pkg", "__pycache__"])
+                    folder.mkdir(parents=True, exist_ok=True)
+                    (folder / f"f{k}.py").write_text("x" * rng.randint(0, 300))
+                if rng.random() < 0.5:
+                    os.symlink("../pytest", site / "alias")
+                name = f"rc{n}"
+                code, out = self.leg(name=name)
+                self.assertEqual(code, 0, out)
+                extra = (site.relative_to(venv_dir) / "zz_run_work.pth").as_posix()
+                want = shape(venv_dir) | {extra}
+                for i in (1, 2):
+                    self.assertEqual(shape(self.run_dir(i, name) / "venv"), want)
+
+
+class TestRepoVenvRefusal(VenvBase):
+    def test_exactly_the_complete_venvs_are_accepted(self):
+        rng = random.Random(61)
+        env = {"HERD_BENCH_CACHE": str(self.cache), "HOME": str(self.home)}
+        for _ in range(40):
+            cfg = rng.choice(["ok", "no-home", "absent"])
+            interp = rng.choice(["ok", "dangling", "absent"])
+            site = rng.choice(["ok", "absent"])
+            shutil.rmtree(self.vroot, ignore_errors=True)
+            where = self.vroot / "demo"
+            where.mkdir(parents=True)
+            if cfg == "ok":
+                write_cfg(where, f"{sys.prefix}/bin")
+            elif cfg == "no-home":
+                (where / "pyvenv.cfg").write_text("version_info = 3.13\n")
+            if interp != "absent":
+                (where / "bin").mkdir()
+                target = sys.executable if interp == "ok" else where / "gone"
+                (where / "bin" / "python").symlink_to(target)
+            if site == "ok":
+                (where / "lib" / "python3.13" / "site-packages").mkdir(parents=True)
+            complete = (cfg, interp, site) == ("ok", "ok", "ok")
+            state = (cfg, interp, site)
+            if complete:
+                self.assertEqual(rl.find_venv(self.TASK, {"id": "demo"}, env)["venv"], where.resolve(), state)
+            else:
+                with self.assertRaises(ValueError, msg=str(state)):
+                    rl.find_venv(self.TASK, {"id": "demo"}, env)
+
+
+class TestHerdToml(RepoBase):
+    TOML = b'# a leg setting\r\n[models]\r\ndesign = "haiku"\r\n'
+
+    def setUp(self):
+        super().setUp()
+        self.toml = self.tmp / "leg.toml"
+        self.toml.write_bytes(self.TOML)
+
+    def first_commit_files(self, work):
+        return self.git(work, "show", "--name-only", "--format=", "HEAD").split()
+
+    def test_file_is_in_the_baseline_commit_for_repository_and_plain_tasks(self):
+        code, out = self.leg("demo", "--herd-tag", "HEAD", "--herd-toml", str(self.toml))
+        self.assertEqual(code, 0, out)
+        for i in (1, 2):
+            work = self.work(i)
+            self.assertEqual((work / "herd.toml").read_bytes(), self.TOML)
+            self.assertEqual(self.git(work, "rev-list", "--all", "--count"), "1")
+            self.assertEqual(self.git(work, "status", "--porcelain"), "")
+            self.assertIn("herd.toml", self.first_commit_files(work))
+            self.assertEqual(self.git(work, "show", "HEAD:src/app.py"), "print('bug')")
+        code, out = run_main(["--name", "plain", "--runs", "1", "--model", "m", "--prompt", str(self.prompt), "--dry-run",
+                              "--herd-tag", "HEAD", "--herd-toml", str(self.toml)], self.env, [str(self.tmpdir)])
+        self.assertEqual(code, 0, out)
+        work = self.work(1, "plain")
+        self.assertEqual((work / "herd.toml").read_bytes(), self.TOML)
+        self.assertEqual(self.git(work, "rev-list", "--all", "--count"), "1")
+        self.assertEqual(self.first_commit_files(work), ["herd.toml"])
+        self.assertEqual(self.git(work, "status", "--porcelain"), "")
+
+    def test_default_has_no_toml(self):
+        self.assertEqual(self.leg()[0], 0)
+        self.assertFalse((self.work() / "herd.toml").exists())
+        self.assert_baseline(self.work(), self.base)
+        code, out = run_main(["--name", "plain", "--runs", "1", "--model", "m", "--prompt", str(self.prompt), "--dry-run"],
+                             self.env, [str(self.tmpdir)])
+        self.assertEqual(code, 0, out)
+        self.assertEqual(os.listdir(self.work(1, "plain")), [".git"])
+
+    def test_refusals(self):
+        self.assert_refused(self.leg("demo", "--herd-toml", str(self.toml)), "--herd-tag")
+        bad = self.tmp / "bad.toml"
+        bad.write_text("[models\ndesign = \n")
+        self.assert_refused(self.leg("demo", "--herd-tag", "HEAD", "--herd-toml", str(bad)), "TOML")
+        binary = self.tmp / "bin.toml"
+        binary.write_bytes(b"\xff\xfe\x00")
+        self.assert_refused(self.leg("demo", "--herd-tag", "HEAD", "--herd-toml", str(binary)), "TOML")
+        self.assert_refused(self.leg("demo", "--herd-tag", "HEAD", "--herd-toml", str(self.tmp / "none.toml")), "TOML")
+        self.assertFalse((self.tmpdir / "herd-bench" / "leg").exists())
 
 
 if __name__ == "__main__":

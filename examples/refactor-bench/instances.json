@@ -1,0 +1,134 @@
+[
+  {
+    "id": "add-log-parameter-get-debug-flag",
+    "repo": "https://github.com/microsoft/RefactorBench",
+    "source": "repositories/flask_refactor",
+    "base_commit": "ce448f983e72a3b55c70f77a946e648d9e84a6d0",
+    "prompt": "Import logging and add a log boolean parameter to get_debug_flag and make the base case false. Make all usages except the ones in tests as log=True.",
+    "python": "3.12",
+    "requirements": [
+      "asgiref==3.8.1",
+      "blinker==1.8.2",
+      "click==8.1.7",
+      "iniconfig==2.0.0",
+      "itsdangerous==2.2.0",
+      "jinja2==3.1.4",
+      "markupsafe==2.1.5",
+      "packaging==24.0",
+      "pluggy==1.5.0",
+      "pytest==8.2.2",
+      "python-dotenv==1.0.1",
+      "werkzeug==3.0.3"
+    ]
+  },
+  {
+    "id": "add-log-parameter-get-flashed-messages",
+    "repo": "https://github.com/microsoft/RefactorBench",
+    "source": "repositories/flask_refactor",
+    "base_commit": "ce448f983e72a3b55c70f77a946e648d9e84a6d0",
+    "prompt": "Can you add a log boolean parameter to get_flashed_messages and keep the base case as false. In the test calls of the function make the log=True.",
+    "python": "3.12",
+    "requirements": [
+      "asgiref==3.8.1",
+      "blinker==1.8.2",
+      "click==8.1.7",
+      "iniconfig==2.0.0",
+      "itsdangerous==2.2.0",
+      "jinja2==3.1.4",
+      "markupsafe==2.1.5",
+      "packaging==24.0",
+      "pluggy==1.5.0",
+      "pytest==8.2.2",
+      "python-dotenv==1.0.1",
+      "werkzeug==3.0.3"
+    ]
+  },
+  {
+    "id": "debughelpers-to-helpers.py",
+    "repo": "https://github.com/microsoft/RefactorBench",
+    "source": "repositories/flask_refactor",
+    "base_commit": "ce448f983e72a3b55c70f77a946e648d9e84a6d0",
+    "prompt": "Move the outside functions, not the classes, from debughelpers to helpers and update the repository imports accordingly",
+    "python": "3.12",
+    "requirements": [
+      "asgiref==3.8.1",
+      "blinker==1.8.2",
+      "click==8.1.7",
+      "iniconfig==2.0.0",
+      "itsdangerous==2.2.0",
+      "jinja2==3.1.4",
+      "markupsafe==2.1.5",
+      "packaging==24.0",
+      "pluggy==1.5.0",
+      "pytest==8.2.2",
+      "python-dotenv==1.0.1",
+      "werkzeug==3.0.3"
+    ]
+  },
+  {
+    "id": "rename-send-from-directory",
+    "repo": "https://github.com/microsoft/RefactorBench",
+    "source": "repositories/flask_refactor",
+    "base_commit": "ce448f983e72a3b55c70f77a946e648d9e84a6d0",
+    "prompt": "Rename the helper function send_from_directory to send_from_directory_helper but keep the overall flask usage as send_from_directory",
+    "python": "3.12",
+    "requirements": [
+      "asgiref==3.8.1",
+      "blinker==1.8.2",
+      "click==8.1.7",
+      "iniconfig==2.0.0",
+      "itsdangerous==2.2.0",
+      "jinja2==3.1.4",
+      "markupsafe==2.1.5",
+      "packaging==24.0",
+      "pluggy==1.5.0",
+      "pytest==8.2.2",
+      "python-dotenv==1.0.1",
+      "werkzeug==3.0.3"
+    ]
+  },
+  {
+    "id": "render-template-str",
+    "repo": "https://github.com/microsoft/RefactorBench",
+    "source": "repositories/flask_refactor",
+    "base_commit": "ce448f983e72a3b55c70f77a946e648d9e84a6d0",
+    "prompt": "Rename render_template_string to render_template_str and update the flask usage to also user render_template_str.",
+    "python": "3.12",
+    "requirements": [
+      "asgiref==3.8.1",
+      "blinker==1.8.2",
+      "click==8.1.7",
+      "iniconfig==2.0.0",
+      "itsdangerous==2.2.0",
+      "jinja2==3.1.4",
+      "markupsafe==2.1.5",
+      "packaging==24.0",
+      "pluggy==1.5.0",
+      "pytest==8.2.2",
+      "python-dotenv==1.0.1",
+      "werkzeug==3.0.3"
+    ]
+  },
+  {
+    "id": "stream-template-str",
+    "repo": "https://github.com/microsoft/RefactorBench",
+    "source": "repositories/flask_refactor",
+    "base_commit": "ce448f983e72a3b55c70f77a946e648d9e84a6d0",
+    "prompt": "Rename the core function stream_template_string into stream_template_str but keep the package init to be stream_template_string.",
+    "python": "3.12",
+    "requirements": [
+      "asgiref==3.8.1",
+      "blinker==1.8.2",
+      "click==8.1.7",
+      "iniconfig==2.0.0",
+      "itsdangerous==2.2.0",
+      "jinja2==3.1.4",
+      "markupsafe==2.1.5",
+      "packaging==24.0",
+      "pluggy==1.5.0",
+      "pytest==8.2.2",
+      "python-dotenv==1.0.1",
+      "werkzeug==3.0.3"
+    ]
+  }
+]

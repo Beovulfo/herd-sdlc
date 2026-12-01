@@ -1096,5 +1096,56 @@ class TestRepoVenvRefusal(VenvBase):
                     rl.find_venv(self.TASK, {"id": "demo"}, env)
 
 
+class TestHerdToml(RepoBase):
+    TOML = b'# a leg setting\r\n[models]\r\ndesign = "haiku"\r\n'
+
+    def setUp(self):
+        super().setUp()
+        self.toml = self.tmp / "leg.toml"
+        self.toml.write_bytes(self.TOML)
+
+    def first_commit_files(self, work):
+        return self.git(work, "show", "--name-only", "--format=", "HEAD").split()
+
+    def test_file_is_in_the_baseline_commit_for_repository_and_plain_tasks(self):
+        code, out = self.leg("demo", "--herd-tag", "HEAD", "--herd-toml", str(self.toml))
+        self.assertEqual(code, 0, out)
+        for i in (1, 2):
+            work = self.work(i)
+            self.assertEqual((work / "herd.toml").read_bytes(), self.TOML)
+            self.assertEqual(self.git(work, "rev-list", "--all", "--count"), "1")
+            self.assertEqual(self.git(work, "status", "--porcelain"), "")
+            self.assertIn("herd.toml", self.first_commit_files(work))
+            self.assertEqual(self.git(work, "show", "HEAD:src/app.py"), "print('bug')")
+        code, out = run_main(["--name", "plain", "--runs", "1", "--model", "m", "--prompt", str(self.prompt), "--dry-run",
+                              "--herd-tag", "HEAD", "--herd-toml", str(self.toml)], self.env, [str(self.tmpdir)])
+        self.assertEqual(code, 0, out)
+        work = self.work(1, "plain")
+        self.assertEqual((work / "herd.toml").read_bytes(), self.TOML)
+        self.assertEqual(self.git(work, "rev-list", "--all", "--count"), "1")
+        self.assertEqual(self.first_commit_files(work), ["herd.toml"])
+        self.assertEqual(self.git(work, "status", "--porcelain"), "")
+
+    def test_default_has_no_toml(self):
+        self.assertEqual(self.leg()[0], 0)
+        self.assertFalse((self.work() / "herd.toml").exists())
+        self.assert_baseline(self.work(), self.base)
+        code, out = run_main(["--name", "plain", "--runs", "1", "--model", "m", "--prompt", str(self.prompt), "--dry-run"],
+                             self.env, [str(self.tmpdir)])
+        self.assertEqual(code, 0, out)
+        self.assertEqual(os.listdir(self.work(1, "plain")), [".git"])
+
+    def test_refusals(self):
+        self.assert_refused(self.leg("demo", "--herd-toml", str(self.toml)), "--herd-tag")
+        bad = self.tmp / "bad.toml"
+        bad.write_text("[models\ndesign = \n")
+        self.assert_refused(self.leg("demo", "--herd-tag", "HEAD", "--herd-toml", str(bad)), "TOML")
+        binary = self.tmp / "bin.toml"
+        binary.write_bytes(b"\xff\xfe\x00")
+        self.assert_refused(self.leg("demo", "--herd-tag", "HEAD", "--herd-toml", str(binary)), "TOML")
+        self.assert_refused(self.leg("demo", "--herd-tag", "HEAD", "--herd-toml", str(self.tmp / "none.toml")), "TOML")
+        self.assertFalse((self.tmpdir / "herd-bench" / "leg").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

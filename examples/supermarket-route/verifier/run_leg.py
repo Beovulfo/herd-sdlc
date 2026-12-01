@@ -3,7 +3,7 @@
 solutions, the other runs and the network. See the "Run isolation" section of ../README.md.
 
   python3 run_leg.py --name haiku-herd-v0.12.1 --runs 6 --model claude-haiku-5-5 (--task TASK | --prompt PROMPT_FILE) \
-      [--instance ID] [--herd-tag v0.12.1] [--python DIR] [--root DIR] [--budget 10] [--dry-run]
+      [--instance ID] [--herd-tag v0.12.1 [--herd-toml FILE]] [--python DIR] [--root DIR] [--budget 10] [--dry-run]
 
 TASK is a folder under examples/ (supermarket-route, bus-transfer, swe-verified), as a name or a path; it supplies
 examples/TASK/prompt.md unless --prompt is given. The hidden files of every task are refused in a run's reach.
@@ -13,6 +13,8 @@ file unless --prompt is given. run_leg never fetches; see the README.
 Herd's hooks run the first `python3` on PATH and need 3.11 or newer; the sandbox hides HOME, so with
 --herd-tag that Python must sit outside HOME. --python DIR copies a Python install (the folder that holds
 bin/python3, for example one under ~/.local/share/uv/python) into each run and puts it first on PATH.
+--herd-toml FILE (only with --herd-tag, FILE must be valid TOML) puts a byte-identical copy at work/herd.toml in
+the baseline commit, so a leg can set a Herd option such as [models] design = "haiku".
   python3 run_leg.py --selftest
 
 A repository task whose cache holds a venv (TASK/_venv/ID or TASK/_venv, see the README) gives each run its own copy
@@ -29,6 +31,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path, PurePosixPath
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -60,6 +63,7 @@ def parse(argv):
     ap.add_argument("--task")
     ap.add_argument("--instance")
     ap.add_argument("--herd-tag")
+    ap.add_argument("--herd-toml")
     ap.add_argument("--python")
     ap.add_argument("--root")
     ap.add_argument("--budget", type=float, default=10)
@@ -535,6 +539,13 @@ def seed_work(work, seed, genv):
                          "cannot all be kept on this file system)")
 
 
+def add_herd_toml(work, source, genv, amend):
+    """Copy the file to work/herd.toml inside the baseline commit (an amend of it when the commit exists already)."""
+    shutil.copyfile(source, work / "herd.toml")
+    for args in (["add", "herd.toml"], ["commit", "-q", "-m", "baseline", *(["--amend"] if amend else ["--allow-empty"])]):
+        subprocess.run(["git", *args], cwd=work, env=genv, check=True, capture_output=True)
+
+
 def create_run(root, n_runs, i, ns, env, seed=None):
     run_dir = Path(root) / f"run-{i}"
     for sub in ("work", "xdg"):
@@ -542,10 +553,14 @@ def create_run(root, n_runs, i, ns, env, seed=None):
     (run_dir / "gitconfig").write_text(GITCONFIG)
     genv = _git_env(run_dir, env)
     if seed is None:
-        for args in (["init", "-q"], ["commit", "-q", "--allow-empty", "-m", "init"]):
-            subprocess.run(["git", *args], cwd=run_dir / "work", env=genv, check=True, capture_output=True)
+        subprocess.run(["git", "init", "-q"], cwd=run_dir / "work", env=genv, check=True, capture_output=True)
+        if not ns.herd_toml:
+            subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "init"], cwd=run_dir / "work", env=genv,
+                           check=True, capture_output=True)
     else:
         seed_work(run_dir / "work", seed, genv)
+    if ns.herd_toml:
+        add_herd_toml(run_dir / "work", ns.herd_toml, genv, amend=seed is not None)
     if ns.herd_tag:
         (run_dir / "plugin").mkdir()
         # From 0.12.2 the plugin is the plugin/ folder; older tags kept it at the repository root.
@@ -600,6 +615,16 @@ def load_prompt(ns):
         return None, f"cannot read the prompt file {ns.prompt}: {e.strerror}"
 
 
+def herd_toml_problem(ns):
+    if not ns.herd_tag:
+        return "--herd-toml needs --herd-tag: a plain leg has no Herd to configure"
+    try:
+        tomllib.loads(Path(ns.herd_toml).read_bytes().decode())
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
+        return f"--herd-toml {ns.herd_toml} is not a readable TOML file: {e}"
+    return None
+
+
 def run(argv, env=None, scan_dirs=None):  # noqa: C901
     env = dict(os.environ if env is None else env)
     ns = parse(argv)
@@ -608,6 +633,11 @@ def run(argv, env=None, scan_dirs=None):  # noqa: C901
     if not (ns.name and ns.runs and ns.runs > 0 and ns.model and (ns.prompt or ns.task)):
         print("--name, --runs (at least 1), --model and --prompt or --task are required", file=sys.stderr)
         return 2
+    if ns.herd_toml:
+        error = herd_toml_problem(ns)
+        if error:
+            print(f"refused: {error}", file=sys.stderr)
+            return 2
     tmpdir = env.get("TMPDIR") or "/tmp"
     root = Path(os.path.realpath(ns.root or os.path.join(tmpdir, "herd-bench", ns.name)))
     home = Path(os.path.realpath(env.get("HOME", os.path.expanduser("~"))))

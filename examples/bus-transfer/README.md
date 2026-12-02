@@ -2,6 +2,10 @@
 
 Benchmark 2, next to [`supermarket-route`](../supermarket-route). The same prompt goes to several runs, with and without Herd, and a hidden verifier scores the code each run wrote. It checks Herd on a second, different task: earliest arrival on a timetable, not a route in a store.
 
+![Four journeys planned by a stored Herd run: stops on a map, legs in one colour per trip, changes, and waits on a time axis](images/journey.png)
+
+The image is drawn by [`images/make_images.py`](images/make_images.py) from real journeys of the stored run `haiku-herd-r01`, each checked by the verifier's oracle and journey checks first.
+
 | | |
 | --- | --- |
 | [`prompt.md`](prompt.md) | the prompt every run receives, verbatim |

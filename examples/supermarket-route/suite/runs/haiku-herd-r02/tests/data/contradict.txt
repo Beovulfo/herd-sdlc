@@ -1,0 +1,9 @@
+MAP
+#######
+S.....E
+#######
+PRODUCTS
+1:milk:1:4
+1:milk:1:2
+LIST
+1:milk

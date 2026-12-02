@@ -1,16 +1,3 @@
 | run | normal | missing_file | malformed_timetable | unknown_stop | empty_network | bad_departure | duplicate_stop_ids | handled |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-Traceback (most recent call last):
-  File "~/Documents/beovulfo/herd-sdlc/examples/bus-transfer/verifier/bus_probe.py", line 114, in <module>
-    sys.exit(main(sys.argv[1:]))
-             ~~~~^^^^^^^^^^^^^^
-  File "~/Documents/beovulfo/herd-sdlc/examples/bus-transfer/verifier/bus_probe.py", line 108, in main
-    res = run_probe(str(Path(project).resolve()), load_adapter(name, adapter))
-  File "~/Documents/beovulfo/herd-sdlc/examples/bus-transfer/verifier/bus_probe.py", line 78, in run_probe
-    argv = mod.probe(sc, Path(t), sys.modules[__name__])
-  File "~/Documents/beovulfo/herd-bench/m5/adapters/bus-haiku-plain-r08.py", line 140, in probe
-    binary = build(project, d, "./cmd/journey")
-  File "~/Documents/beovulfo/herd-bench/m5/adapters/bus-haiku-plain-r08.py", line 77, in build
-    raise RuntimeError("go build failed: " + p.stderr)
-RuntimeError: go build failed: go: go.mod file not found in current directory or any parent directory; see 'go help modules'
-
+| bus-haiku-plain-r08 | ok | clean error | clean error | clean error | clean error | clean error | silent | 5 of 6 |

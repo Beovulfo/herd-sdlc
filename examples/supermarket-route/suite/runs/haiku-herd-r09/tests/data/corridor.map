@@ -1,0 +1,14 @@
+[grid]
+#########
+#S......#
+#########
+
+[products]
+1:Milk @ 1,6
+2:Bread @ 1,2
+3:Eggs @ 1,4
+
+[list]
+1:Milk
+2:Bread
+3:Eggs

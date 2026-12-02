@@ -1,0 +1,5 @@
+1006:Coffee
+1001:Milk 1L
+1005:Rice 1kg
+1003:Eggs x12
+1004:Cola 2L

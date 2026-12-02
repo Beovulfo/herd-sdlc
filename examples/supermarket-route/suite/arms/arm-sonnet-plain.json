@@ -1,0 +1,49 @@
+{
+ "task": "supermarket-route",
+ "arm": "sonnet-plain",
+ "model": "claude-sonnet-5-5",
+ "claude_code": "2.1.332",
+ "herd": null,
+ "runs": [
+  {
+   "run": "r01",
+   "quality": 48,
+   "quality_max": 48,
+   "fully_correct": true,
+   "bad_inputs": 6,
+   "bad_inputs_max": 6,
+   "usd": 0.59,
+   "minutes": 4.4
+  },
+  {
+   "run": "r02",
+   "quality": 48,
+   "quality_max": 48,
+   "fully_correct": true,
+   "bad_inputs": 3,
+   "bad_inputs_max": 6,
+   "usd": 0.53,
+   "minutes": 3.8
+  },
+  {
+   "run": "r03",
+   "quality": 45,
+   "quality_max": 48,
+   "fully_correct": false,
+   "bad_inputs": 5,
+   "bad_inputs_max": 6,
+   "usd": 0.6,
+   "minutes": 6.1
+  },
+  {
+   "run": "r04",
+   "quality": 12,
+   "quality_max": 48,
+   "fully_correct": false,
+   "bad_inputs": 6,
+   "bad_inputs_max": 6,
+   "usd": 0.57,
+   "minutes": 5.7
+  }
+ ]
+}

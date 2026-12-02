@@ -1,0 +1,12 @@
+14:Honey14
+1:Milk1
+2:Eggs2
+12:Sugar12
+6:Bread6
+3:Salt3
+5:Pasta5
+9:Oil9
+8:Jam8
+11:Flour11
+13:Beans13
+7:Tea7

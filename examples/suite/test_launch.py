@@ -168,6 +168,102 @@ class TestImageNumbers(unittest.TestCase):
             self.assertIn(f"|{n}|", text.replace(" ", ""))
 
 
+HARD = os.path.join(EXAMPLES, "swe-verified", "results")
+
+
+def hard_rows(name):
+    with open(os.path.join(HARD, name), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def hard_numbers(arm):
+    """Independent recount of resolved of 7 per run and $ per task for one arm of hard-0.18.1.json."""
+    rows = [r for r in hard_rows("hard-0.18.1.json") if r["arm"] == arm]
+    per_run = [sum("resolved=yes" in r["result"] for r in rows if r["name"].endswith(f"r{k:02d}")) for k in (1, 2, 3)]
+    instances = {r["instance"] for r in rows}
+    usd = statistics.fmean(r["usd"] for r in rows)
+    return (f"{statistics.fmean(per_run):.1f} ± {statistics.stdev(per_run):.1f}", f"${usd:.3f}", len(instances))
+
+
+class TestBugFixPanel(unittest.TestCase):
+    @property
+    def text(self):
+        return re.sub(r"<[^>]+>", "|", generated_svg())
+
+    def test_panel_numbers_match_results_files(self):
+        text = self.text
+        self.assertIn("Harder bug fixes", text)
+        for arm in ("herd", "plain"):
+            resolved, usd, n = hard_numbers(arm)
+            self.assertEqual(n, 7)
+            self.assertIn(resolved, text)
+            self.assertIn(usd, text)
+        self.assertIn("of 7", text)
+
+    def test_panel_shows_sonnet_from_its_file(self):
+        rows = hard_rows("hard-sonnet-5840.json")
+        got = sum("resolved=yes" in r["result"] for r in rows)
+        self.assertIn(f"{got} of {len(rows)}", self.text)
+        self.assertIn("pytest-5840", self.text)
+
+    def test_panel_follows_data_not_text(self):
+        with tempfile.TemporaryDirectory() as d:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location("mk2", GEN)
+            mk = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mk)
+            rows = hard_rows("hard-0.18.1.json")
+            for r in rows:
+                if r["arm"] == "herd":
+                    r["result"] = r["result"].replace("resolved=yes", "resolved=no")
+            p = os.path.join(d, "hard.json")
+            with open(p, "w", encoding="utf-8") as f:
+                json.dump(rows, f)
+            panel = mk.hard_panel(p, os.path.join(HARD, "hard-sonnet-5840.json"))
+            self.assertEqual(panel["herd"]["resolved"], "0.0 ± 0.0")
+
+    def test_missing_or_broken_results_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location("mk3", GEN)
+            mk = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mk)
+            bad = os.path.join(d, "bad.json")
+            with open(bad, "w") as f:
+                f.write("{not json")
+            for path in (os.path.join(d, "none.json"), bad):
+                with self.assertRaises(mk.Refused):
+                    mk.hard_panel(path, os.path.join(HARD, "hard-sonnet-5840.json"))
+
+    def test_row_missing_a_field_refused(self):
+        r = run_gen("--hard", os.path.join(LAUNCH, "fixtures", "broken-hard.json"), "--out", os.devnull)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertTrue(r.stderr.strip())
+        self.assertNotIn("Traceback", r.stderr)
+
+    def test_duplicate_run_names_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location("mk4", GEN)
+            mk = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mk)
+            rows = hard_rows("hard-0.18.1.json")
+            rows.append(dict(rows[0]))
+            p = os.path.join(d, "dup.json")
+            with open(p, "w", encoding="utf-8") as f:
+                json.dump(rows, f)
+            with self.assertRaises(mk.Refused):
+                mk.hard_panel(p, os.path.join(HARD, "hard-sonnet-5840.json"))
+
+
+class TestPostHardResult(unittest.TestCase):
+    def test_post_states_hard_result(self):
+        text = post()
+        self.assertNotIn("not measured yet", text)
+        self.assertIn("harder bug fixes", text.lower())
+        self.assertIn("plain Sonnet", text)
+
+
 class TestImageBrevity(unittest.TestCase):
     def texts(self):
         return [re.sub(r"<[^>]+>", "", t) for t in re.findall(r"<text[^>]*>.*?</text>", generated_svg())]

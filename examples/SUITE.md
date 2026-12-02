@@ -69,10 +69,12 @@ Means ± sample sd over the 3 runs of each arm:
 
 pytest-5840 failed in all 6 runs (3 Herd, 3 plain). Every leak-audit finding was a sandbox-blocked command: no read reached the verifier or the solutions.
 
+On the instance that Herd and plain Haiku both fail, plain Sonnet resolved pytest-5840 in 3 of 3 runs at $0.16 per run. Its runs are the rows of [`swe-verified/results/hard-sonnet-5840.json`](swe-verified/results/hard-sonnet-5840.json). This is one instance and 3 runs, so it has no interval; its one leak-audit finding, in run r03, was also sandbox-blocked.
+
 ## What this says
 
 - Herd with a Haiku builder passed every case in all 20 runs of the two tasks: 48 of 48 and 6 of 6 bad inputs each time.
 - Plain Haiku was fully correct in 2 of 10 bus runs and 2 of 7 supermarket runs; plain Sonnet in 9 of 10 and 2 of 4.
 - Herd cost about as much as plain Sonnet ($0.51 to $0.54 against $0.57 to $0.61) and more than plain Haiku, and took longer on the supermarket task.
 - On small fixes and refactors Herd gives no gain at a much higher cost.
-- On harder bug fixes Herd still ties plain at about 18 times the cost.
+- On harder bug fixes Herd still ties plain at about 18 times the cost; plain Sonnet resolved pytest-5840, which both fail, in 3 of 3 runs.

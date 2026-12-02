@@ -2,6 +2,18 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.18.2
+
+`herd rules` lists every refusal Herd makes, grouped, and a benchmark-only switch turns one group off. Nothing changes outside a benchmark run.
+
+Why, as given in issue #241: to measure what each group of rules is worth, a benchmark leg needs its refusals off one group at a time, and the rules need a list someone can read.
+
+### Added
+
+- `herd rules` prints each rule group with its meaning, then each refusal in it (id and what it refuses), and a count. `herd rules --names` prints only the group names. Any other argument is refused.
+- A switch for benchmark runs: with `HERD_BENCH_RUN=1` and `HERD_BENCH_RULES_OFF=<group>`, the refusals of that one group do not fire. Without `HERD_BENCH_RUN=1` the switch is ignored, and an unknown group changes nothing.
+- `run_leg.py --rule-off GROUP` starts a benchmark leg with the switch set. The group must be one of `herd rules --names`; an unknown group, or two different groups, is refused before anything is created.
+
 ## 0.18.1
 
 `herd init <slug> "<goal>" --branch <name>` puts a task on a branch you choose instead of `herd/<slug>`.

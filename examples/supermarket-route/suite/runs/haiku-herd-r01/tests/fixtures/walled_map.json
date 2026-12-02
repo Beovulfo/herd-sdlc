@@ -1,0 +1,2 @@
+{"grid": ["#######", "#..#..#", "#######"], "start": [1, 1],
+ "products": [{"id": "A", "name": "apples", "pos": [0, 2]}, {"id": "B", "name": "bread", "pos": [0, 5]}]}

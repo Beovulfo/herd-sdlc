@@ -1,0 +1,341 @@
+{
+  "task": "route-optimizer",
+  "goal": "Route optimizer for supermarket picking: optimized route vs list-order baseline, step-by-step simulator with KPIs, >30% time saving",
+  "at": "2026-12-01T23:24:46Z",
+  "head": "5b8d29122512de8d9ff0f3bf30fc7f1976218d6e",
+  "dirty": false,
+  "route": "standard",
+  "test_budget": "Tested: unit/generated tests on grid maps of several families (aisles, open hall, maze, disconnected, 200x200 scale with time limit), simulator KPIs recounted from trace, saving >30% on included fixtures and on seeded random shopping lists. Model assumed: 4-connected grid, 1 s per step, 5 s per pick, start and end at station S, shelf cells are obstacles. Not tested: real store maps, non-grid geometry, congestion, one-way aisles, multiple pickers, optimality proof beyond brute force on <=8 items.",
+  "known_limits": "Route is a heuristic (nearest neighbour + 2-opt) above 8 items, so not provably optimal. The >30% saving is shown on the included fixtures and random lists of 10+ items, not guaranteed for every list (e.g. 1 item, or a list already in good order).",
+  "notes": [
+    {
+      "at": "2026-12-01T23:16:37Z",
+      "kind": "decision",
+      "text": "request.md holds the /herd:run message from the session log, not --request; the human's words win; --request was: build a route optimizer that works inside any supermarket, even very big ones, whatever its layout. It uses as input the MAP of the supermarket with all the products localised in the map with the product ID and the short-name, and the list of products (id:short name) requested by a customer. The goal is to find the best route for the \"delivery guy\" that is preparing the basket and shipping the shopping list to the customer. Success looks like we can simulate step by step the route of the delivery guy, measuring in real time the KPIs: \"time-to-prepare-basket\" and \"distance-covered\", and compare it with the list-order route (not optimized) so we can demonstrate that our optimization algorithm successfully saves more than 30% of time for the basket to be ready",
+      "elapsed_s": 0
+    },
+    {
+      "at": "2026-12-01T23:16:56Z",
+      "kind": "decision",
+      "text": "Assumed formats: map = GRID block + PRODUCTS block 'id:short name @ row,col'; list = one id:short name per line; time = 1s/step + 5s/pick; CLI 'python3 -m router --map M --list L'; stdout STEP lines, KPI lines, SAVING line",
+      "elapsed_s": 19
+    },
+    {
+      "at": "2026-12-01T23:17:38Z",
+      "kind": "tried",
+      "text": "missing/unreadable/ragged/no-S/unknown id/empty/malformed map and list files each give one stderr message, exit non-zero, no traceback",
+      "elapsed_s": 61,
+      "attack": "bad-input",
+      "check": "python3 -m unittest tests.test_errors"
+    },
+    {
+      "at": "2026-12-01T23:17:38Z",
+      "kind": "tried",
+      "text": "two different ids on one shelf cell both picked; same id twice with different name/position refused",
+      "elapsed_s": 61,
+      "attack": "collision",
+      "check": "python3 -m unittest tests.test_collision",
+      "refuses": "python3 -m router --map fixtures/bad/contradiction.txt --list fixtures/bad/list_ok.txt"
+    },
+    {
+      "at": "2026-12-01T23:17:38Z",
+      "kind": "tried",
+      "text": "an unreachable product in the map not requested is skipped only when it cannot change the answer; a requested unreachable one fails the run",
+      "elapsed_s": 61,
+      "attack": "one-bad-part",
+      "check": "python3 -m unittest tests.test_onebad",
+      "refuses": "python3 -m router --map fixtures/bad/unreachable.txt --list fixtures/bad/list_unreachable.txt"
+    },
+    {
+      "at": "2026-12-01T23:17:38Z",
+      "kind": "tried",
+      "text": "recompute distance and time from the STEP trace with separate code on fixtures, collision and generated maps; check each step is adjacent, on floor, and picks match",
+      "elapsed_s": 61,
+      "attack": "recount",
+      "check": "python3 -m unittest tests.test_recount"
+    },
+    {
+      "at": "2026-12-01T23:17:39Z",
+      "kind": "tried",
+      "text": "every refusal (unreachable product, id not in map, bad cell) confirmed by a plain flood-fill search on generated maps; nothing reachable is refused",
+      "elapsed_s": 62,
+      "attack": "refusal",
+      "check": "python3 -m unittest tests.test_refusal"
+    },
+    {
+      "at": "2026-12-01T23:17:39Z",
+      "kind": "tried",
+      "text": "list given in --list file vs LIST block inside map file, CRLF and blank lines, row,col maps; hand case solved by hand",
+      "elapsed_s": 62,
+      "attack": "other-reading",
+      "check": "python3 -m unittest tests.test_readings",
+      "example": "python3 -m router --map {in} --summary",
+      "cases": ".herd/tasks/route-optimizer/owned/cases"
+    },
+    {
+      "at": "2026-12-01T23:23:57Z",
+      "kind": "decision",
+      "text": "Unreachable product: refused if requested, skipped with a stderr warning if not; ANSWERS said map parse refuses it; changed so an unrequested entry cannot change the answer; reason: attack one-bad-part; override: make it refuse in build_store",
+      "elapsed_s": 440
+    },
+    {
+      "at": "2026-12-01T23:23:58Z",
+      "kind": "decision",
+      "text": "Optimizer: Held-Karp exact up to 8 products (access cell chosen inside the search), nearest neighbour + 2-opt above; list order always a candidate so optimized <= baseline; reason: exactness and the 200x200 time limit; override: EXACT_LIMIT in router/plan.py",
+      "elapsed_s": 441
+    },
+    {
+      "at": "2026-12-01T23:23:58Z",
+      "kind": "decision",
+      "text": "Readings not served: comma-separated lists, x,y coordinates, inline ids; refused or not detected; reason: ANSWERS fixed one format; x,y maps parse silently as row,col (known limit)",
+      "elapsed_s": 441
+    },
+    {
+      "at": "2026-12-01T23:23:58Z",
+      "kind": "found",
+      "text": "Known margin: small fixture saves 31.4% time, barely above 30%; the list is random, not tuned",
+      "elapsed_s": 441
+    }
+  ],
+  "inputs": [
+    {
+      "human": "the MAP of the supermarket with all the products localised in the map with the product ID and the short-name",
+      "program": "a text file: a GRID block (# obstacle/shelf, . floor, S station) then a PRODUCTS block of lines '<id>:<short name> @ <row>,<col>' (row,col 0-based of the shelf cell)",
+      "readings": [
+        "the MAP of the supermarket with all the products localised in the map with the product ID and the short-name",
+        "products written inline in the grid cells (e.g. a cell holding the id), with no separate products block",
+        "coordinates given as x,y (column,row) instead of row,col"
+      ]
+    },
+    {
+      "human": "the list of products (id:short name) requested by a customer",
+      "program": "a text file, one '<id>:<short name>' per line, in the customer's order; blank lines ignored",
+      "readings": [
+        "the list of products (id:short name) requested by a customer",
+        "comma- or semicolon-separated id:short name on one line",
+        "ids only, or names only, without the pair"
+      ]
+    }
+  ],
+  "inputs_left": [],
+  "red": {
+    "failed": 6,
+    "total": 6,
+    "code_before": [],
+    "code_hidden": [],
+    "stashed": []
+  },
+  "red_unreadable": false,
+  "timing": {
+    "started_at": "2026-12-01T23:16:37Z",
+    "elapsed_s": 489,
+    "first_verify_s": 63
+  },
+  "human_not_verbatim": [],
+  "risk": {
+    "start": "medium",
+    "changed": "low",
+    "effective": "medium",
+    "rules": []
+  },
+  "legacy": false,
+  "human_changed": [],
+  "human_corrected": [],
+  "checks_changed": [],
+  "human_checks_changed": [],
+  "added_after_red": [],
+  "warnings": [],
+  "escalate": [],
+  "fingerprint": "1b150fff7da0a4459bac23369acb8590b0617395",
+  "content": "1ce4081400b0e5960bcdbc69a6485713ff225bcb",
+  "task_sha": "98f8458b4a489696a7ea905d6c2287f20c09bad7",
+  "verified_inputs": "92eaf845c4605683fecce16dd8d8a127ef15f877",
+  "results": [
+    {
+      "id": "C1",
+      "text": "build a route optimizer that works inside any supermarket, even very big ones, whatever its layout",
+      "source": "human",
+      "check": "python3 -m unittest tests.test_layouts tests.test_scale",
+      "coverage": "Proves valid complete routes on generated maps of 4 layout families (aisles, open hall, maze, ring) plus random ones; scale: largest tried 200x200 cells with 40 items, 20 s time limit; not real store maps.",
+      "exit_code": 0,
+      "output_tail": ".....<run>/work/tests/test_scale.py:16: ResourceWarning: unclosed file <_io.TextIOWrapper name='<run>/work/fixtures/big/map.txt' mode='r' encoding='utf-8'>\n  text = open(s.fixture(\"big\", \"map.txt\"), encoding=\"utf-8\").read()\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n<run>/work/tests/test_scale.py:17: ResourceWarning: unclosed file <_io.TextIOWrapper name='<run>/work/fixtures/big/list.txt' mode='r' encoding='utf-8'>\n  lst = open(s.fixture(\"big\", \"list.txt\"), encoding=\"utf-8\").read()\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n..\n----------------------------------------------------------------------\nRan 7 tests in 1.734s\n\nOK\n",
+      "status": "passing",
+      "zero_tests": false,
+      "seconds": 1.8
+    },
+    {
+      "id": "C2",
+      "text": "we can simulate step by step the route of the delivery guy, measuring in real time the KPIs: \"time-to-prepare-basket\" and \"distance-covered\"",
+      "source": "human",
+      "check": "python3 -m unittest tests.test_simulator",
+      "coverage": "Proves one STEP line per move (one unit = one cell move or one pick), running KPIs recomputed from the trace by separate code; checks hand case and collision/empty cases. Not wall-clock real time.",
+      "exit_code": 0,
+      "output_tail": "...<run>/work/tests/test_simulator.py:33: ResourceWarning: unclosed file <_io.TextIOWrapper name='<run>/work/fixtures/aisles/map.txt' mode='r' encoding='utf-8'>\n  text = open(s.fixture(\"aisles\", \"map.txt\"), encoding=\"utf-8\").read()\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n<run>/work/tests/test_simulator.py:34: ResourceWarning: unclosed file <_io.TextIOWrapper name='<run>/work/fixtures/aisles/list.txt' mode='r' encoding='utf-8'>\n  lst = open(s.fixture(\"aisles\", \"list.txt\"), encoding=\"utf-8\").read()\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.<run>/work/tests/test_simulator.py:23: ResourceWarning: unclosed file <_io.TextIOWrapper name='<run>/work/fixtures/hand/map.txt' mode='r' encoding='utf-8'>\n  store = build_store(open(s.fixture(\"hand\", \"map.txt\"), encoding=\"utf-8\").read())\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.\n----------------------------------------------------------------------\nRan 5 tests in 0.131s\n\nOK\n",
+      "status": "passing",
+      "zero_tests": false,
+      "seconds": 0.2
+    },
+    {
+      "id": "C3",
+      "text": "compare it with the list-order route (not optimized)",
+      "source": "human",
+      "check": "python3 -m unittest tests.test_baseline",
+      "coverage": "Proves the baseline visits products in exactly the list order with shortest paths between them, reports its KPIs next to the optimized ones; not other baselines.",
+      "exit_code": 0,
+      "output_tail": "the object allocation traceback\n<run>/work/tests/test_baseline.py:13: ResourceWarning: unclosed file <_io.TextIOWrapper name='<run>/work/fixtures/big/map.txt' mode='r' encoding='utf-8'>\n  text = open(map_path, encoding=\"utf-8\").read()\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n<run>/work/tests/test_baseline.py:14: ResourceWarning: unclosed file <_io.TextIOWrapper name='<run>/work/fixtures/big/list.txt' mode='r' encoding='utf-8'>\n  lst = open(list_path, encoding=\"utf-8\").read()\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.<run>/work/tests/test_baseline.py:13: ResourceWarning: unclosed file <_io.TextIOWrapper name='<run>/work/fixtures/hand/map.txt' mode='r' encoding='utf-8'>\n  text = open(map_path, encoding=\"utf-8\").read()\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n<run>/work/tests/test_baseline.py:14: ResourceWarning: unclosed file <_io.TextIOWrapper name='<run>/work/fixtures/hand/list.txt' mode='r' encoding='utf-8'>\n  lst = open(list_path, encoding=\"utf-8\").read()\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.\n----------------------------------------------------------------------\nRan 4 tests in 0.612s\n\nOK\n",
+      "status": "passing",
+      "zero_tests": false,
+      "seconds": 0.7
+    },
+    {
+      "id": "C4",
+      "text": "demonstrate that our optimization algorithm successfully saves more than 30% of time for the basket to be ready",
+      "source": "human",
+      "check": "python3 -m unittest tests.test_saving",
+      "coverage": "Proves saving > 30% on every included fixture and on 20 seeded random lists of 10-30 items on the store fixtures; not every possible list.",
+      "exit_code": 0,
+      "output_tail": "ksxgbhr80000gp/T/herd-bench/sm-haiku-herd-v0.18.1-r07/run-1/work/tests/test_saving.py:31: ResourceWarning: unclosed file <_io.TextIOWrapper name='<run>/work/fixtures/aisles/list.txt' mode='r' encoding='utf-8'>\n  lst = open(s.fixture(name, \"list.txt\"), encoding=\"utf-8\").read()\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n<run>/work/tests/test_saving.py:30: ResourceWarning: unclosed file <_io.TextIOWrapper name='<run>/work/fixtures/big/map.txt' mode='r' encoding='utf-8'>\n  text = open(s.fixture(name, \"map.txt\"), encoding=\"utf-8\").read()\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n<run>/work/tests/test_saving.py:31: ResourceWarning: unclosed file <_io.TextIOWrapper name='<run>/work/fixtures/big/list.txt' mode='r' encoding='utf-8'>\n  lst = open(s.fixture(name, \"list.txt\"), encoding=\"utf-8\").read()\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.<run>/work/tests/test_saving.py:44: ResourceWarning: unclosed file <_io.TextIOWrapper name='<run>/work/fixtures/aisles/map.txt' mode='r' encoding='utf-8'>\n  text = open(s.fixture(\"aisles\", \"map.txt\"), encoding=\"utf-8\").read()\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.\n----------------------------------------------------------------------\nRan 3 tests in 1.685s\n\nOK\n",
+      "status": "passing",
+      "zero_tests": false,
+      "seconds": 1.8
+    },
+    {
+      "id": "C5",
+      "text": "Given a missing, malformed, or unreachable input, when the CLI runs, then it prints one clear message to stderr and exits non-zero without a traceback",
+      "source": "agent-proposed",
+      "check": "python3 -m unittest tests.test_errors",
+      "coverage": null,
+      "exit_code": 0,
+      "output_tail": "..............\n----------------------------------------------------------------------\nRan 14 tests in 0.868s\n\nOK\n",
+      "status": "passing",
+      "zero_tests": false,
+      "seconds": 1.0
+    },
+    {
+      "id": "C6",
+      "text": "Given a map and list, the CLI prints one STEP line per cell move or pick for each route, with cumulative distance and time, then a SAVING line",
+      "source": "agent-proposed",
+      "check": "python3 -m unittest tests.test_cli_output",
+      "coverage": null,
+      "exit_code": 0,
+      "output_tail": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.197s\n\nOK\n",
+      "status": "passing",
+      "zero_tests": false,
+      "seconds": 0.3
+    }
+  ],
+  "summary": {
+    "passing": 6,
+    "failing": 0,
+    "unchecked": 0
+  },
+  "attacks": [
+    {
+      "attack": "bad-input",
+      "text": "missing/unreadable/ragged/no-S/unknown id/empty/malformed map and list files each give one stderr message, exit non-zero, no traceback",
+      "at": "2026-12-01T23:17:38Z",
+      "check": "python3 -m unittest tests.test_errors",
+      "exit_code": 0,
+      "covered_by": null,
+      "output_tail": "..............\n----------------------------------------------------------------------\nRan 14 tests in 0.835s\n\nOK\n",
+      "zero_tests": false,
+      "cases": null,
+      "status": "passing",
+      "seconds": 0.9,
+      "vacuous": false
+    },
+    {
+      "attack": "collision",
+      "text": "two different ids on one shelf cell both picked; same id twice with different name/position refused",
+      "at": "2026-12-01T23:17:38Z",
+      "check": "python3 -m unittest tests.test_collision",
+      "exit_code": 0,
+      "covered_by": null,
+      "output_tail": "<run>/work/tests/test_collision.py:43: ResourceWarning: unclosed file <_io.TextIOWrapper name='<run>/work/fixtures/bad/contradiction.txt' mode='r' encoding='utf-8'>\n  build_store(open(s.fixture(\"bad\", \"contradiction.txt\"), encoding=\"utf-8\").read(), \"1:Milk\\n\")\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.....\n----------------------------------------------------------------------\nRan 5 tests in 0.072s\n\nOK\n",
+      "zero_tests": false,
+      "cases": null,
+      "status": "passing",
+      "seconds": 0.2,
+      "vacuous": false,
+      "refuses": "python3 -m router --map fixtures/bad/contradiction.txt --list fixtures/bad/list_ok.txt"
+    },
+    {
+      "attack": "one-bad-part",
+      "text": "an unreachable product in the map not requested is skipped only when it cannot change the answer; a requested unreachable one fails the run",
+      "at": "2026-12-01T23:17:38Z",
+      "check": "python3 -m unittest tests.test_onebad",
+      "exit_code": 0,
+      "covered_by": null,
+      "output_tail": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.250s\n\nOK\n",
+      "zero_tests": false,
+      "cases": null,
+      "status": "passing",
+      "seconds": 0.3,
+      "vacuous": false,
+      "refuses": "python3 -m router --map fixtures/bad/unreachable.txt --list fixtures/bad/list_unreachable.txt"
+    },
+    {
+      "attack": "recount",
+      "text": "recompute distance and time from the STEP trace with separate code on fixtures, collision and generated maps; check each step is adjacent, on floor, and picks match",
+      "at": "2026-12-01T23:17:38Z",
+      "check": "python3 -m unittest tests.test_recount",
+      "exit_code": 0,
+      "covered_by": null,
+      "output_tail": "T/herd-bench/sm-haiku-herd-v0.18.1-r07/run-1/work/fixtures/aisles/map.txt' mode='r' encoding='utf-8'>\n  text = open(map_path, encoding=\"utf-8\").read()\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n<run>/work/tests/test_recount.py:55: ResourceWarning: unclosed file <_io.TextIOWrapper name='<run>/work/fixtures/big/map.txt' mode='r' encoding='utf-8'>\n  text = open(map_path, encoding=\"utf-8\").read()\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.<run>/work/tests/test_recount.py:55: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/claude-502/tmpo5u3khl9.txt' mode='r' encoding='utf-8'>\n  text = open(map_path, encoding=\"utf-8\").read()\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n<run>/work/tests/test_recount.py:55: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/claude-502/tmpf4fghuv5.txt' mode='r' encoding='utf-8'>\n  text = open(map_path, encoding=\"utf-8\").read()\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.<run>/work/tests/test_recount.py:55: ResourceWarning: unclosed file <_io.TextIOWrapper name='<run>/work/fixtures/hand/map.txt' mode='r' encoding='utf-8'>\n  text = open(map_path, encoding=\"utf-8\").read()\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.\n----------------------------------------------------------------------\nRan 4 tests in 1.344s\n\nOK\n",
+      "zero_tests": false,
+      "cases": null,
+      "status": "passing",
+      "seconds": 1.4,
+      "vacuous": false
+    },
+    {
+      "attack": "refusal",
+      "text": "every refusal (unreachable product, id not in map, bad cell) confirmed by a plain flood-fill search on generated maps; nothing reachable is refused",
+      "at": "2026-12-01T23:17:39Z",
+      "check": "python3 -m unittest tests.test_refusal",
+      "exit_code": 0,
+      "covered_by": null,
+      "output_tail": "<run>/work/tests/test_refusal.py:65: ResourceWarning: unclosed file <_io.TextIOWrapper name='<run>/work/fixtures/hand/map.txt' mode='r' encoding='utf-8'>\n  text = open(s.fixture(\"hand\", \"map.txt\"), encoding=\"utf-8\").read().replace(\"3:Salt @ 0,3\", \"3:Salt @ 1,3\")\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.<run>/work/tests/test_refusal.py:54: ResourceWarning: unclosed file <_io.TextIOWrapper name='<run>/work/fixtures/hand/map.txt' mode='r' encoding='utf-8'>\n  path = _write(open(s.fixture(\"hand\", \"map.txt\"), encoding=\"utf-8\").read())\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n..\n----------------------------------------------------------------------\nRan 3 tests in 0.474s\n\nOK\n",
+      "zero_tests": false,
+      "cases": null,
+      "status": "passing",
+      "seconds": 0.6,
+      "vacuous": false
+    },
+    {
+      "attack": "other-reading",
+      "text": "list given in --list file vs LIST block inside map file, CRLF and blank lines, row,col maps; hand case solved by hand",
+      "at": "2026-12-01T23:17:39Z",
+      "check": "python3 -m unittest tests.test_readings",
+      "exit_code": 0,
+      "covered_by": null,
+      "output_tail": "......\n----------------------------------------------------------------------\nRan 6 tests in 0.405s\n\nOK\n",
+      "zero_tests": false,
+      "cases": ".herd/tasks/route-optimizer/owned/cases",
+      "status": "passing",
+      "seconds": 0.5,
+      "vacuous": false,
+      "example": "python3 -m router --map {in} --summary",
+      "expect": null,
+      "example_output": ""
+    }
+  ],
+  "seconds": 9.9,
+  "owned": true,
+  "owned_files": {
+    "cases/hand.in": "495238347792baae682cfb92849e68c2b3d1ecb7",
+    "cases/hand.out": "5a0a209af28eadf2be70dfd545502d9a19d1b58c"
+  },
+  "owned_cases": [
+    {
+      "name": "hand",
+      "in": "495238347792",
+      "out": "5a0a209af28e"
+    }
+  ],
+  "owned_hand": {
+    "name": "hand",
+    "in": "GRID\n#######\nS.....#\n#.###.#\n#.....#\n#######\nEND\nPRODUCTS\n1:Milk @ 2,2\n2:Eggs @ 2,4\n3:Salt @ 0,3\nLIST\n2:Eggs\n1:Milk\n3:Salt",
+    "out": "KPI route=optimized time_to_prepare=23 distance=8\nKPI route=baseline time_to_prepare=25 distance=10\nSAVING time=8.0%\nSAVING distance=20.0%"
+  }
+}

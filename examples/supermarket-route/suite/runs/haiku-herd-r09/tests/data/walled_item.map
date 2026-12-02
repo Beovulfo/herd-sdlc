@@ -1,0 +1,16 @@
+[grid]
+#######
+#S....#
+#.###.#
+#.###.#
+#.###.#
+#.....#
+#######
+
+[products]
+W1:Walled item @ 3,3
+B1:Bread @ 1,4
+
+[list]
+B1:Bread
+W1:Walled item

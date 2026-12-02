@@ -1,0 +1,16 @@
+# Customer list: id:short name (order as written by the customer)
+P0164:Crisps 500g
+P0029:Wine
+P0007:Milk 1L
+P0190:Shampoo 1L
+P0071:Yogurt 1L
+P0063:Orange Juice 500g
+P0058:Water 1L
+P0036:Cheese
+P0189:Pork
+P0027:Spinach 2L
+P0174:Foil 500g
+P0140:Ham
+P0023:Pork 500g
+P0152:Soap 2L
+P0109:Bananas

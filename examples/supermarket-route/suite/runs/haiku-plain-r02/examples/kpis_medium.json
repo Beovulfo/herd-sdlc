@@ -1,0 +1,53 @@
+{
+ "store": "synthetic-100x70-seed1",
+ "basket_size": 15,
+ "assumptions": {
+  "walk_speed_mps": 1.2,
+  "pick_time_s": 6.0,
+  "cell_size_m": 0.5
+ },
+ "list_order": {
+  "sequence": [
+   "P00484",
+   "P00622",
+   "P00212",
+   "P01478",
+   "P00812",
+   "P00981",
+   "P00318",
+   "P00185",
+   "P00137",
+   "P00041",
+   "P00823",
+   "P01126",
+   "P01880",
+   "P00593",
+   "P01640"
+  ],
+  "time_to_prepare_s": 464.1666666666667,
+  "distance_m": 449.0
+ },
+ "optimized": {
+  "sequence": [
+   "P01880",
+   "P01640",
+   "P01126",
+   "P00981",
+   "P00823",
+   "P00622",
+   "P00484",
+   "P00318",
+   "P00185",
+   "P00041",
+   "P00212",
+   "P00593",
+   "P00812",
+   "P01478",
+   "P00137"
+  ],
+  "time_to_prepare_s": 242.5,
+  "distance_m": 183.0
+ },
+ "time_saving_pct": 47.75583482944345,
+ "distance_saving_pct": 59.24276169265033
+}

@@ -1,0 +1,22 @@
+{
+  "name": "Small corner store (hand-drawn example)",
+  "cellSizeM": 1,
+  "layout": [
+    "##########",
+    "#........#",
+    "#.FFF.FFF#",
+    "#........#",
+    "#.FFF.FFF#",
+    "#........#",
+    "#S.......E",
+    "##########"
+  ],
+  "products": [
+    { "id": "1001", "shortName": "Milk 1L", "x": 2, "y": 2 },
+    { "id": "1002", "shortName": "Bread", "x": 3, "y": 2 },
+    { "id": "1003", "shortName": "Eggs x12", "x": 6, "y": 2 },
+    { "id": "1004", "shortName": "Cola 2L", "x": 2, "y": 4 },
+    { "id": "1005", "shortName": "Rice 1kg", "x": 6, "y": 4 },
+    { "id": "1006", "shortName": "Coffee", "x": 7, "y": 4 }
+  ]
+}

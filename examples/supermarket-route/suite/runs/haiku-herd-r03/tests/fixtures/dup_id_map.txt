@@ -1,0 +1,8 @@
+GRID
+#######
+S.....E
+#######
+PRODUCTS
+P1|milk|5|0
+P1|milk|1|2
+P3|eggs|3|0

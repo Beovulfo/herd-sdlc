@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Draw the benchmark suite summary as SVG from examples/SUITE.md and the arm files it cites.
+"""Draw the benchmark suite summary as SVG from the stored arm JSON files.
 
   python3 examples/suite/launch/make_image.py [--suite SUITE.md] [--out summary.svg]
 
-Standard library only. Every number is parsed, none is typed here. A malformed or missing
+Standard library only. Every number is parsed from the arm files
+(statistics from report.py); SUITE.md only supplies the small-task cost ratio. A malformed or missing
 input ends with one line on stderr and exit 1. The PNG is made once from the SVG:
   rsvg-convert -o summary.png summary.svg
 """
 import argparse
+import glob
 import json
 import os
 import re
@@ -155,102 +157,118 @@ def parse(suite_path):
     return data
 
 
-def wrap(text, width):
-    lines, cur = [], ""
-    for word in text.split():
-        if cur and len(cur) + 1 + len(word) > width:
-            lines.append(cur)
-            cur = word
-        else:
-            cur = f"{cur} {word}".strip()
-    return lines + ([cur] if cur else [])
+ARM_STYLE = {"haiku-herd": ("Herd", "#257de0"), "haiku-plain": ("Plain Haiku", "#f47230"),
+             "sonnet-plain": ("Plain Sonnet", "#00b894")}
+INK, MUTED = "#191919", "#666666"
+EXAMPLES = os.path.dirname(os.path.dirname(HERE))
 
 
-def run_line(label, r):
-    return f"{label} ({r['model']}) {r['runs']} runs: {r['full']} of {r['runs']} fully correct, ${r['usd']}, {r['minutes']} min"
+def load_report():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("suite_report", os.path.join(os.path.dirname(HERE), "report.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
-def build_cards(d):
-    """Each card: title, data lines (text, bold), strengths, needs."""
-    cards = []
-    lines, strengths, needs = [], [], []
-    for task, rows in d["tasks"].items():
-        lines.append((task, True))
-        for arm, label in zip(ARMS, ("Herd", "Plain", "Plain")):
-            r = rows[arm]
-            lines.append((run_line(label, r), False))
-        h, hp, sp = rows["haiku-herd"], rows["haiku-plain"], rows["sonnet-plain"]
-        strengths.append(f"{task}: Herd fully correct in {h['full']} of {h['runs']} runs; plain Haiku "
-                         f"{hp['full']} of {hp['runs']}, plain Sonnet {sp['full']} of {sp['runs']}.")
-        needs.append(f"{task}: Herd costs ${h['usd']} per run against ${hp['usd']} for plain Haiku.")
-    cards.append(("New program from a prompt", lines, strengths, needs))
-    for title, task, note in (("Small bug fix in existing code", "swe-verified", "instances"),
-                              ("Refactor", "refactor-bench", "tasks")):
-        h, p = d["small"][(task, "Herd")], d["small"][(task, "plain")]
-        lines = [(task, True),
-                 (f"Herd ({d['small_model']}) 1 run per {note[:-1]}: {h['passed']} of {h['total']} passed, "
-                  f"${h['usd']}, {h['minutes']} min", False),
-                 (f"Plain ({d['small_model']}) 1 run per {note[:-1]}: {p['passed']} of {p['total']} passed, "
-                  f"${p['usd']}, {p['minutes']} min", False)]
-        cards.append((title, lines,
-                      [f"Passes as many as plain ({h['passed']} of {h['total']})."],
-                      [f"Herd is no better than plain here and costs about {d['ratio']} times more "
-                       f"(${h['usd']} against ${p['usd']}). One run each, no interval."]))
-    cards.append(("Harder bug fix", [("swe-verified, harder instances", True),
-                                     ("Herd against plain: no data yet", False)],
-                  ["None shown yet."], ["Herd against plain: not measured yet."]))
-    return cards
+def load_arms(examples=EXAMPLES):
+    """{task: {arm: parsed arm}} for every arm file with 2 or more runs. Other JSON files are skipped."""
+    report = load_report()
+    paths = sorted(glob.glob(os.path.join(examples, "*", "arms", "*.json"))
+                   + glob.glob(os.path.join(examples, "*", "suite", "arms", "*.json")))
+    tasks = {}
+    for path in paths:
+        try:
+            data = report.read_json(path)
+            if not isinstance(data, dict) or "task" not in data or not isinstance(data.get("runs"), list) \
+                    or len(data["runs"]) < 2:
+                continue
+            arm = report.parse_arm(data)
+        except report.Refused as e:
+            raise Refused(f"{path}: {e}")
+        if arm["arm"] not in ARM_STYLE:
+            raise Refused(f"{path}: no colour for arm {arm['arm']}")
+        if arm["arm"] in tasks.setdefault(arm["task"], {}):
+            raise Refused(f"{path}: same task and arm as an earlier file")
+        tasks[arm["task"]][arm["arm"]] = arm
+    if not tasks:
+        raise Refused(f"no arm files under {examples}")
+    return report, tasks
 
 
-def svg(d):
-    W, LEFT, COLS = 1800, 40, (40, 800, 1290)
-    cards = build_cards(d)
-    out = []
-    y = 0
+def arm_numbers(report, arm):
+    """The strings the image prints for one arm, as report.py computes them."""
+    runs = arm["runs"]
+    q = [r["quality"] for r in runs]
+    return {"quality": report.pm(q, 1), "mean": sum(q) / len(q), "qmax": runs[0]["qmax"],
+            "full": f"{sum(r['full'] for r in runs)} of {len(runs)}", "n": len(runs),
+            "usd": "$" + report.pm([r["usd"] for r in runs], 3),
+            "minutes": report.pm([r["minutes"] for r in runs], 1) + " min"}
+
+
+def svg(report, tasks, ratio):
+    W, X0, X1 = 1180, 230, 560
     body = []
 
-    def text(x, yy, s, size=18, weight="normal", fill="#1d1d1f"):
-        body.append(f'<text x="{x}" y="{yy}" font-size="{size}" font-weight="{weight}" fill="{fill}">{escape(s)}</text>')
+    def text(x, y, s, size=16, weight="normal", fill=INK, anchor="start"):
+        body.append(f'<text x="{x}" y="{y}" font-size="{size}" font-weight="{weight}" fill="{fill}" '
+                    f'text-anchor="{anchor}">{escape(s)}</text>')
 
-    text(LEFT, 62, "Herd against plain Claude, on a public benchmark suite", 40, "bold")
-    text(LEFT, 100, f"Herd (Haiku builds, Sonnet designs) against plain Haiku and plain Sonnet. {d['stamp']}.", 20, fill="#555")
-    y = 150
-    for x, head in zip(COLS, ("Use case and data", "Strengths", "Needs improvement")):
-        text(x, y, head, 22, "bold", "#0b5cad")
-    y += 14
-    for title, lines, strengths, needs in cards:
-        data_lines = []
-        for t, bold in lines:
-            for i, part in enumerate(wrap(t, 88)):
-                data_lines.append((part, bold, i))
-        s_lines = [p for s in strengths for p in wrap(s, 50)]
-        n_lines = [p for s in needs for p in wrap(s, 50)]
-        height = 44 + max(len(data_lines) * 25, len(s_lines) * 25, len(n_lines) * 25) + 16
-        body.append(f'<rect x="{LEFT - 15}" y="{y}" width="{W - 2 * LEFT + 30}" height="{height}" rx="10" '
-                    f'fill="#f4f6f8" stroke="#d0d5da"/>')
-        text(COLS[0], y + 30, title, 22, "bold")
-        ty = y + 58
-        for part, bold, _ in data_lines:
-            text(COLS[0], ty, part, 16, "bold" if bold else "normal", "#1d1d1f" if bold else "#333")
-            ty += 25
-        ty = y + 58
-        for part in s_lines:
-            text(COLS[1], ty, part, 16, fill="#1a6b2c")
-            ty += 25
-        ty = y + 58
-        for part in n_lines:
-            text(COLS[2], ty, part, 16, fill="#a3331a")
-            ty += 25
-        y += height + 14
-    text(LEFT, y + 28, f"Herd is no better than plain on small bug fixes and refactors, and costs about {d['ratio']} times more.", 20, "bold")
-    text(LEFT, y + 60, f"The benchmarks are public and rerunnable: see {FOLDER} (start with {FOLDER}SUITE.md). "
-                       "Quality scored by each task's hidden verifier.", 18, fill="#555")
-    height = y + 90
-    out.append(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{height}" viewBox="0 0 {W} {height}" '
-               f'font-family="Helvetica, Arial, sans-serif">')
-    out.append(f'<rect width="{W}" height="{height}" fill="#ffffff"/>')
-    out.extend(body)
-    out.append("</svg>")
+    text(40, 50, "Herd against plain Claude: every run, mean ± sd", 28, "bold")
+    lx = 40
+    for arm in ARMS:
+        label, colour = ARM_STYLE[arm]
+        body.append(f'<circle cx="{lx + 5}" cy="76" r="5" fill="{colour}"/>')
+        text(lx + 16, 81, label, 15, fill=MUTED)
+        lx += 150
+    y = 110
+    for task in sorted(tasks):
+        group = [tasks[task][a] for a in ARMS if a in tasks[task]]
+        nums = {a["arm"]: arm_numbers(report, a) for a in group}
+        qmax = group[0]["runs"][0]["qmax"]
+        herd = nums.get("haiku-herd")
+        head = f"{task}: Herd fully correct in {herd['full']}" if herd else task
+        text(40, y, head, 22, "bold")
+        y += 28
+        for x, h in ((X0, f"Quality, 0 to {report.fmt_max(qmax)}"), (590, "Mean ± sd"), (700, "Fully correct"),
+                     (830, "$ per run"), (980, "Minutes"), (1140, "n")):
+            text(x, y, h, 14, fill=MUTED, anchor="end" if x == 1140 else "start")
+        y += 12
+        for arm in group:
+            label, colour = ARM_STYLE[arm["arm"]]
+            n = nums[arm["arm"]]
+            cy = y + 30
+            text(40, cy + 5, label, 16, "bold")
+            body.append(f'<line x1="{X0}" y1="{cy}" x2="{X1}" y2="{cy}" stroke="#dddddd" stroke-width="1"/>')
+            seen = {}
+            for r in arm["runs"]:
+                k = seen[r["quality"]] = seen.get(r["quality"], 0) + 1
+                cx = X0 + (X1 - X0) * r["quality"] / qmax
+                dy = ((k - 1) % 5 - 2) * 3
+                body.append(f'<circle cx="{cx:.1f}" cy="{cy + dy}" r="5" fill="{colour}" fill-opacity="0.6" '
+                            f'stroke="{colour}" stroke-width="1"/>')
+            mx = X0 + (X1 - X0) * n["mean"] / qmax
+            body.append(f'<line x1="{mx:.1f}" y1="{cy - 14}" x2="{mx:.1f}" y2="{cy + 14}" stroke="{INK}" '
+                        f'stroke-width="2"/>')
+            text(590, cy + 5, n["quality"], 16, "bold")
+            text(700, cy + 5, n["full"])
+            text(830, cy + 5, n["usd"])
+            text(980, cy + 5, n["minutes"])
+            text(1140, cy + 5, str(n["n"]), anchor="end")
+            y += 44
+        y += 40
+    short = [f"{ARM_STYLE[a['arm']][0]} {len(a['runs'])}" for t, g in sorted(tasks.items()) for a in g.values()
+             if len(a["runs"]) < max(len(b["runs"]) for b in g.values())]
+    cav = [f"Small tasks: 1 run each. Herd is no better than plain there, about {ratio} times the cost."]
+    cav.append((f"Short arms: {', '.join(short)} runs. " if short else "")
+               + "Data is public and rerunnable: examples/SUITE.md.")
+    for line in cav:
+        text(40, y, line, 15, fill=MUTED)
+        y += 24
+    height = y + 10
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{height}" viewBox="0 0 {W} {height}" '
+           f'font-family="Helvetica, Arial, sans-serif">',
+           f'<rect width="{W}" height="{height}" fill="#ffffff"/>'] + body + ["</svg>"]
     return "\n".join(out) + "\n"
 
 
@@ -260,7 +278,9 @@ def main(argv=None):
     ap.add_argument("--out", default=DEFAULT_OUT)
     args = ap.parse_args(argv)
     try:
-        image = svg(parse(args.suite))
+        ratio = parse(args.suite)["ratio"]
+        report, tasks = load_arms()
+        image = svg(report, tasks, ratio)
         with open(args.out, "w", encoding="utf-8") as f:
             f.write(image)
     except Refused as e:

@@ -35,6 +35,17 @@ Haiku builder, Herd against plain, first local legs:
 
 On these small tasks Herd ties plain and costs about 20 times more. The instances are easy and one run each gives no interval.
 
+## Haiku as designer on small tasks (1 run per task)
+
+Herd 0.18.1 with `[models] design = "haiku"` (set through `run_leg.py --herd-toml`) against the default Sonnet design, on the 11 bug-fix and refactor tasks above, 2026-12-02. One run per task, no interval.
+
+| Design model | Tasks passed (behaviour) | $ per run (mean) | Minutes per run (mean) |
+| --- | --- | --- | --- |
+| Haiku | 11 of 11 | 0.06 | 5.5 |
+| Sonnet (default) | 9 of 11 | 0.24 | 3.6 |
+
+Both designs failed the structure check of `debughelpers-to-helpers.py`. The Sonnet-design misses were `pytest-dev__pytest-7432` and `debughelpers-to-helpers.py` (behaviour). Raw data for a decision, not a verdict.
+
 ## What this says
 
 - Herd with a Haiku builder passed every case in all 20 runs of the two tasks: 48 of 48 and 6 of 6 bad inputs each time.

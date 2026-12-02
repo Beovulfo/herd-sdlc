@@ -5,6 +5,7 @@
 import json
 import os
 import re
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -104,44 +105,82 @@ class TestImageContent(unittest.TestCase):
     def text(self):
         return re.sub(r"<[^>]+>", " ", generated_svg())
 
-    def test_use_cases(self):
-        for label in ("New program from a prompt", "Small bug fix", "Refactor", "Harder bug fix",
-                      "Strengths", "Needs improvement"):
+    def test_every_task_and_arm_appears(self):
+        for (task, arm), data in arm_rows().items():
+            self.assertIn(task, self.text)
+        for label in ("Herd", "Plain Haiku", "Plain Sonnet", "Mean ± sd", "Fully correct", "$ per run", "Minutes"):
             self.assertIn(label, self.text)
 
-    def test_harder_bug_fix_not_measured(self):
-        self.assertIn("not measured yet", self.text)
+    def test_one_dot_per_run_at_least_8px(self):
+        svg = generated_svg()
+        dots = re.findall(r'<circle cx="[\d.]+" cy="[\d.]+" r="([\d.]+)"', svg)
+        runs = sum(len(d["runs"]) for d in arm_rows().values())
+        self.assertEqual(len(dots), runs + 3)  # plus three legend dots
+        self.assertTrue(all(float(r) * 2 >= 8 for r in dots))
 
-    def test_new_program_numbers_match_arm_files(self):
-        for (task, arm), data in arm_rows().items():
-            runs = data["runs"]
-            n = len(runs)
-            full = sum(1 for r in runs if r["fully_correct"])
-            usd = sum(r["usd"] for r in runs) / n
-            mins = sum(r["minutes"] for r in runs) / n
-            self.assertIn(task, self.text)
-            self.assertIn(data["model"], self.text)
-            line = f"{n} runs: {full} of {n} fully correct, ${usd:.3f}, {mins:.1f} min"
-            self.assertIn(line, self.text, f"{task} {arm}")
+    def test_colours_and_background(self):
+        svg = generated_svg()
+        for colour in ("#257de0", "#f47230", "#00b894", "#191919", "#666666", "#ffffff"):
+            self.assertIn(colour, svg)
 
-    def test_small_task_numbers_match_suite(self):
-        for token in ("5 of 5", "5 of 6", "$0.34", "$0.012", "$0.22", "6.4 min", "1.1 min", "4.0 min", "0.7 min"):
-            self.assertIn(token, self.text)
-
-    def test_generator_refuses_changed_numbers(self):
-        # A changed table value must change the image: nothing is typed in the generator.
+    def test_new_task_appears_with_its_arm_files(self):
         with tempfile.TemporaryDirectory() as d:
-            p = os.path.join(d, "SUITE.md")
-            text = read(SUITE_MD).replace("| Herd | 5 of 5 | 0.34 | 6.4 |", "| Herd | 5 of 5 | 0.35 | 6.4 |")
-            self.assertNotEqual(text, read(SUITE_MD))
-            with open(p, "w", encoding="utf-8") as f:
-                f.write(text)
-            os.symlink(os.path.join(EXAMPLES, "bus-transfer"), os.path.join(d, "bus-transfer"))
-            os.symlink(os.path.join(EXAMPLES, "supermarket-route"), os.path.join(d, "supermarket-route"))
-            out = os.path.join(d, "o.svg")
-            r = run_gen("--suite", p, "--out", out)
-            self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertIn("$0.35", read(out))
+            for arm in ("haiku-herd", "haiku-plain", "sonnet-plain"):
+                os.makedirs(os.path.join(d, "newtask", "arms"), exist_ok=True)
+                data = {"task": "newtask", "arm": arm, "model": "m", "herd": None, "claude_code": "1",
+                        "runs": [{"run": f"r{i}", "quality": 5 + i, "quality_max": 10, "fully_correct": False,
+                                  "bad_inputs": 0, "bad_inputs_max": 1, "usd": 0.1, "minutes": 1.0}
+                                 for i in range(3)]}
+                with open(os.path.join(d, "newtask", "arms", f"arm-{arm}.json"), "w") as f:
+                    json.dump(data, f)
+            import importlib.util
+            spec = importlib.util.spec_from_file_location("mk", GEN)
+            mk = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mk)
+            report, tasks = mk.load_arms(d)
+            self.assertEqual(list(tasks), ["newtask"])
+            self.assertIn("newtask", mk.svg(report, tasks, "20"))
+
+    def test_other_json_in_arms_folders_is_skipped(self):
+        self.assertNotIn("control", self.text)
+
+
+class TestImageNumbers(unittest.TestCase):
+    def test_every_arm_matches_report_py(self):
+        text = re.sub(r"<[^>]+>", "|", generated_svg())
+        files = [os.path.join(EXAMPLES, "bus-transfer", "arms", f"arm-{a}.json") for a in
+                 ("haiku-herd", "haiku-plain", "sonnet-plain")]
+        files += [os.path.join(EXAMPLES, "supermarket-route", "suite", "arms", f"arm-{a}.json") for a in
+                  ("haiku-herd", "haiku-plain", "sonnet-plain")]
+        r = subprocess.run([sys.executable, os.path.join(HERE, "report.py"), *files], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        rows = [[c.strip() for c in line.strip("|").split("|")] for line in r.stdout.splitlines()
+                if line.startswith("| haiku") or line.startswith("| sonnet")]
+        self.assertEqual(len(rows), 6)
+        raw = arm_rows()
+        for idx, c in enumerate(rows):
+            n = int(c[1])
+            task = "bus-transfer" if idx < 3 else "supermarket-route"
+            q = [r["quality"] for r in raw[(task, c[0])]["runs"]]
+            quality = f"{statistics.fmean(q):.1f} ± {statistics.stdev(q):.1f}"
+            for want in (quality, "$" + c[7], c[8] + " min", c[5]):
+                self.assertIn(want, text, want)
+            self.assertIn(f"|{n}|", text.replace(" ", ""))
+
+
+class TestImageBrevity(unittest.TestCase):
+    def texts(self):
+        return [re.sub(r"<[^>]+>", "", t) for t in re.findall(r"<text[^>]*>.*?</text>", generated_svg())]
+
+    def test_no_sentence_over_15_words(self):
+        for t in self.texts():
+            for sentence in re.split(r"[.!?:;](?:\s|$)", t):
+                self.assertLessEqual(len(sentence.split()), 15, sentence)
+
+    def test_at_most_two_caveat_lines(self):
+        svg = generated_svg()
+        last = re.findall(r'<text x="40" y="(\d+)"[^>]*font-size="15"', svg)
+        self.assertEqual(len(last), 2)
 
 
 class TestGeneratorErrors(unittest.TestCase):

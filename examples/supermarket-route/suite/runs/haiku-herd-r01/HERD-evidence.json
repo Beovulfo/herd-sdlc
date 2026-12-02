@@ -1,0 +1,330 @@
+{
+  "task": "supermarket-route-optimizer",
+  "goal": "A Python route optimizer for a supermarket map (grid/aisle layout, products with IDs and short names located on the map), taking a shopping list, producing an optimized picking route, a step-by-step simulator reporting time-to-prepare-basket and distance-covered KPIs live, and a comparison with the list-order baseline showing >30% time saving on the demo scenario",
+  "at": "2026-12-01T22:50:42Z",
+  "head": "5a8b086eec2a38ab4eabe44a1f8e20f638d7e3d7",
+  "dirty": false,
+  "route": "standard",
+  "test_budget": "Tested: generated layouts of several families (aisles, open hall, maze, random obstacles, disconnected, degenerate 1xN) incl. a 500x500 map under a time limit; exact optimality vs brute force on 7 or fewer items; step-by-step KPI trace recounted by separate code; >30% saving on one fixed benchmark (benchmarks/demo_map.json, 41x25, 25 items). Not tested: real store maps, congestion, multiple pickers, item weight or fragility ordering, saving on arbitrary layouts or lists.",
+  "known_limits": "The 30% claim is measured on the fixed benchmark map and list, not on every store or list: short lists on small maps can save less. Brute-force comparison covers 7 or fewer items; longer lists use a heuristic. Time model is constant: 1 s per step, 5 s per pick, start and end at the start cell.",
+  "notes": [
+    {
+      "at": "2026-12-01T22:41:38Z",
+      "kind": "decision",
+      "text": "request.md holds the /herd:run message from the session log, not --request; the human's words win; --request was: build a route optimizer that works inside any supermarket, even very big ones, whatever its layout. It uses as input the MAP of the supermarket with all the products localised in the map with the product ID and the short-name, and the list of products (id:short name) requested by a customer. The goal is to find the best route for the \"delivery guy\" that is preparing the basket and shipping the shopping list to the customer. Success looks like we can simulate step by step the route of the delivery guy, measuring in real time the KPIs: \"time-to-prepare-basket\" and \"distance-covered\", and compare it with the list-order route (not optimized) so we can demonstrate that our optimization algorithm successfully saves more than 30% of time for the basket to be ready",
+      "elapsed_s": 0
+    },
+    {
+      "at": "2026-12-01T22:43:17Z",
+      "kind": "decision",
+      "text": "Map is JSON (grid, start, products); list is id:short name lines or comma separated; time = 1 s/step + 5 s/pick; picker starts and ends at start; id identifies a product; list order baseline; >30% claim measured on fixed benchmarks/demo_map.json + demo_list.txt (see ANSWERS.md)",
+      "elapsed_s": 99
+    },
+    {
+      "at": "2026-12-01T22:43:17Z",
+      "kind": "decision",
+      "text": "Unrequested unreachable products are ignored; a requested unreachable or unknown product fails the whole run",
+      "elapsed_s": 99
+    },
+    {
+      "at": "2026-12-01T22:43:17Z",
+      "kind": "tried",
+      "text": "Missing/unreadable/malformed map and list files, bad start, unknown id, name mismatch, empty list, missing flags: one stderr line, non-zero exit, no traceback",
+      "elapsed_s": 99,
+      "attack": "bad-input",
+      "check": "python3 -m unittest tests.test_errors"
+    },
+    {
+      "at": "2026-12-01T22:43:17Z",
+      "kind": "tried",
+      "text": "Two products at the same cell are both picked; same id with different data in the map is refused; duplicate ids in the list are picked once",
+      "elapsed_s": 99,
+      "attack": "collision",
+      "check": "python3 -m unittest tests.test_collision",
+      "refuses": "python3 -m routeopt compare --map tests/fixtures/dup_map.json --list tests/fixtures/dup_list.txt"
+    },
+    {
+      "at": "2026-12-01T22:43:17Z",
+      "kind": "tried",
+      "text": "A requested product walled off from start fails the whole run; an unrequested walled-off product does not change the answer",
+      "elapsed_s": 99,
+      "attack": "one-bad-part",
+      "check": "python3 -m unittest tests.test_one_bad_part",
+      "refuses": "python3 -m routeopt compare --map tests/fixtures/walled_map.json --list tests/fixtures/walled_list.txt"
+    },
+    {
+      "at": "2026-12-01T22:43:17Z",
+      "kind": "tried",
+      "text": "Recompute distance, time and saving from the simulate trace with separate code on tiny, benchmark, generated and collision maps",
+      "elapsed_s": 99,
+      "attack": "recount",
+      "check": "python3 -m unittest tests.test_recount"
+    },
+    {
+      "at": "2026-12-01T22:43:18Z",
+      "kind": "tried",
+      "text": "Refusals: unreachable requested product, unknown id; confirmed with a plain flood fill on generated maps, and nothing reachable is refused",
+      "elapsed_s": 100,
+      "attack": "refusal",
+      "check": "python3 -m unittest tests.test_refusal"
+    },
+    {
+      "at": "2026-12-01T22:43:18Z",
+      "kind": "tried",
+      "text": "Readings: products on shelf cells vs walkable cells; list newline vs comma separated vs id only vs case/space differing names; generated by code calling no project code",
+      "elapsed_s": 100,
+      "attack": "other-reading",
+      "check": "python3 -m unittest tests.test_readings",
+      "example": "python3 -m routeopt compare --map examples/tiny_map.json --list {in}",
+      "cases": ".herd/tasks/supermarket-route-optimizer/owned/cases"
+    },
+    {
+      "at": "2026-12-01T22:49:19Z",
+      "kind": "decision",
+      "text": "Exact search up to 10 products, heuristic above; Held-Karp exact over access cells; 12! orders is infeasible, so the design's 12 was wrong; override with EXACT_LIMIT in routeopt/plan.py",
+      "elapsed_s": 461
+    }
+  ],
+  "inputs": [
+    {
+      "human": "the MAP of the supermarket with all the products localised in the map with the product ID and the short-name",
+      "program": "a JSON map file: grid rows ('#' blocked, '.' walkable), start cell [row, col], and products [{id, name, pos [row, col]}]",
+      "readings": [
+        "the MAP of the supermarket with all the products localised in the map with the product ID and the short-name",
+        "products sit on shelf cells and are picked from an adjacent walkable cell",
+        "products sit on a walkable cell and are picked from that very cell"
+      ]
+    },
+    {
+      "human": "the list of products (id:short name) requested by a customer",
+      "program": "a text file listing id:short name entries",
+      "readings": [
+        "the list of products (id:short name) requested by a customer",
+        "one id:short name per line",
+        "all entries on one line separated by commas",
+        "an id with no short name, or a short name differing from the map in case or surrounding spaces"
+      ]
+    }
+  ],
+  "inputs_left": [],
+  "red": {
+    "failed": 6,
+    "total": 6,
+    "code_before": [],
+    "code_hidden": [],
+    "stashed": []
+  },
+  "red_unreadable": false,
+  "timing": {
+    "started_at": "2026-12-01T22:41:38Z",
+    "elapsed_s": 544,
+    "first_verify_s": 101
+  },
+  "human_not_verbatim": [],
+  "risk": {
+    "start": "medium",
+    "changed": "low",
+    "effective": "medium",
+    "rules": []
+  },
+  "legacy": false,
+  "human_changed": [],
+  "human_corrected": [],
+  "checks_changed": [],
+  "human_checks_changed": [],
+  "added_after_red": [],
+  "warnings": [],
+  "escalate": [],
+  "fingerprint": "c835c0cef7992dd6bed3476a75ca9eed9889ce7b",
+  "content": "844fdfcdb81dd850d6e6efd2147a1b32d753ea20",
+  "task_sha": "e3b30f8bd4d04aac9699bf185c7d6430230ddace",
+  "verified_inputs": "d213725492afabaa72ce70abd47b3edd2aa1289d",
+  "results": [
+    {
+      "id": "C1",
+      "text": "works inside any supermarket, even very big ones, whatever its layout",
+      "source": "human",
+      "check": "python3 -m unittest tests.test_layouts",
+      "coverage": "Proves routes on generated aisle, open, maze and random-obstacle layouts; scale: largest 500x500 map with 20 items within 60 s time limit; disconnected and 1xN handled. Misses real store maps.",
+      "exit_code": 0,
+      "output_tail": "...\n----------------------------------------------------------------------\nRan 3 tests in 6.997s\n\nOK\n",
+      "status": "passing",
+      "zero_tests": false,
+      "seconds": 7.1
+    },
+    {
+      "id": "C2",
+      "text": "find the best route for the \"delivery guy\" that is preparing the basket",
+      "source": "human",
+      "check": "python3 -m unittest tests.test_route",
+      "coverage": "Proves every requested product is picked, every move is to a walkable neighbour cell, and distance equals the brute-force optimum on random maps with 7 or fewer items; larger lists only validity.",
+      "exit_code": 0,
+      "output_tail": "...\n----------------------------------------------------------------------\nRan 3 tests in 3.132s\n\nOK\n",
+      "status": "passing",
+      "zero_tests": false,
+      "seconds": 3.2
+    },
+    {
+      "id": "C3",
+      "text": "we can simulate step by step the route of the delivery guy, measuring in real time the KPIs: \"time-to-prepare-basket\" and \"distance-covered\"",
+      "source": "human",
+      "check": "python3 -m unittest tests.test_simulate",
+      "coverage": "Proves the simulate command prints one line per step with running time and distance, and a final KPI line matching the route; not any graphical or wall-clock real-time display.",
+      "exit_code": 0,
+      "output_tail": "..\n----------------------------------------------------------------------\nRan 2 tests in 0.411s\n\nOK\n",
+      "status": "passing",
+      "zero_tests": false,
+      "seconds": 0.5
+    },
+    {
+      "id": "C4",
+      "text": "compare it with the list-order route (not optimized) so we can demonstrate that our optimization algorithm successfully saves more than 30% of time for the basket to be ready",
+      "source": "human",
+      "check": "python3 -m unittest tests.test_benchmark && python3 -m routeopt compare --map benchmarks/demo_map.json --list benchmarks/demo_list.txt --min-saving 30",
+      "coverage": "Proves more than 30% time saving vs list-order on the fixed benchmark file only, via CLI compare --min-saving 30; says nothing about other maps or lists.",
+      "exit_code": 0,
+      "output_tail": "optimized distance=236 time=361\nlist-order distance=660 time=785\nsaving=54.0%\n..\n----------------------------------------------------------------------\nRan 2 tests in 0.111s\n\nOK\n",
+      "status": "passing",
+      "zero_tests": false,
+      "seconds": 0.3
+    },
+    {
+      "id": "C5",
+      "text": "Given a requested product id missing from the map or unreachable from the start, when the tool runs, then it prints one clear message to stderr and exits non-zero with no traceback",
+      "source": "agent-proposed",
+      "check": "python3 -m unittest tests.test_errors",
+      "coverage": null,
+      "exit_code": 0,
+      "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 1.195s\n\nOK\n",
+      "status": "passing",
+      "zero_tests": false,
+      "seconds": 1.3
+    },
+    {
+      "id": "C6",
+      "text": "Given a route, when `simulate` runs, then it prints one line per step, a step being one move to a neighbouring walkable cell or one product pick, each with running time and distance",
+      "source": "agent-proposed",
+      "check": "python3 -m unittest tests.test_steps",
+      "coverage": "Proves line count equals moves plus picks, running values are monotonic and the last line equals the route totals, for optimized and list-order strategies on the tiny map, benchmark and generated maps.",
+      "exit_code": 0,
+      "output_tail": "..\n----------------------------------------------------------------------\nRan 2 tests in 0.703s\n\nOK\n",
+      "status": "passing",
+      "zero_tests": false,
+      "seconds": 0.8
+    }
+  ],
+  "summary": {
+    "passing": 6,
+    "failing": 0,
+    "unchecked": 0
+  },
+  "attacks": [
+    {
+      "attack": "bad-input",
+      "text": "Missing/unreadable/malformed map and list files, bad start, unknown id, name mismatch, empty list, missing flags: one stderr line, non-zero exit, no traceback",
+      "at": "2026-12-01T22:43:17Z",
+      "check": "python3 -m unittest tests.test_errors",
+      "exit_code": 0,
+      "covered_by": null,
+      "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 1.138s\n\nOK\n",
+      "zero_tests": false,
+      "cases": null,
+      "status": "passing",
+      "seconds": 1.2,
+      "vacuous": false
+    },
+    {
+      "attack": "collision",
+      "text": "Two products at the same cell are both picked; same id with different data in the map is refused; duplicate ids in the list are picked once",
+      "at": "2026-12-01T22:43:17Z",
+      "check": "python3 -m unittest tests.test_collision",
+      "exit_code": 0,
+      "covered_by": null,
+      "output_tail": "....\n----------------------------------------------------------------------\nRan 4 tests in 0.294s\n\nOK\n",
+      "zero_tests": false,
+      "cases": null,
+      "status": "passing",
+      "seconds": 0.4,
+      "vacuous": false,
+      "refuses": "python3 -m routeopt compare --map tests/fixtures/dup_map.json --list tests/fixtures/dup_list.txt"
+    },
+    {
+      "attack": "one-bad-part",
+      "text": "A requested product walled off from start fails the whole run; an unrequested walled-off product does not change the answer",
+      "at": "2026-12-01T22:43:17Z",
+      "check": "python3 -m unittest tests.test_one_bad_part",
+      "exit_code": 0,
+      "covered_by": null,
+      "output_tail": "...\n----------------------------------------------------------------------\nRan 3 tests in 1.335s\n\nOK\n",
+      "zero_tests": false,
+      "cases": null,
+      "status": "passing",
+      "seconds": 1.4,
+      "vacuous": false,
+      "refuses": "python3 -m routeopt compare --map tests/fixtures/walled_map.json --list tests/fixtures/walled_list.txt"
+    },
+    {
+      "attack": "recount",
+      "text": "Recompute distance, time and saving from the simulate trace with separate code on tiny, benchmark, generated and collision maps",
+      "at": "2026-12-01T22:43:17Z",
+      "check": "python3 -m unittest tests.test_recount",
+      "exit_code": 0,
+      "covered_by": null,
+      "output_tail": "....\n----------------------------------------------------------------------\nRan 4 tests in 1.988s\n\nOK\n",
+      "zero_tests": false,
+      "cases": null,
+      "status": "passing",
+      "seconds": 2.1,
+      "vacuous": false
+    },
+    {
+      "attack": "refusal",
+      "text": "Refusals: unreachable requested product, unknown id; confirmed with a plain flood fill on generated maps, and nothing reachable is refused",
+      "at": "2026-12-01T22:43:18Z",
+      "check": "python3 -m unittest tests.test_refusal",
+      "exit_code": 0,
+      "covered_by": null,
+      "output_tail": ".\n----------------------------------------------------------------------\nRan 1 test in 2.891s\n\nOK\n",
+      "zero_tests": false,
+      "cases": null,
+      "status": "passing",
+      "seconds": 3.0,
+      "vacuous": false
+    },
+    {
+      "attack": "other-reading",
+      "text": "Readings: products on shelf cells vs walkable cells; list newline vs comma separated vs id only vs case/space differing names; generated by code calling no project code",
+      "at": "2026-12-01T22:43:18Z",
+      "check": "python3 -m unittest tests.test_readings",
+      "exit_code": 0,
+      "covered_by": null,
+      "output_tail": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.461s\n\nOK\n",
+      "zero_tests": false,
+      "cases": ".herd/tasks/supermarket-route-optimizer/owned/cases",
+      "status": "passing",
+      "seconds": 0.6,
+      "vacuous": false,
+      "example": "python3 -m routeopt compare --map examples/tiny_map.json --list {in}",
+      "expect": null,
+      "example_output": ""
+    }
+  ],
+  "seconds": 22.0,
+  "owned": true,
+  "owned_files": {
+    "cases/tiny.in": "c1ce6f00c73b56206a2223fafce2abba79a2c230",
+    "cases/tiny.out": "92bca6eea7ebf12d123d5673ea858cfee166bed2"
+  },
+  "owned_cases": [
+    {
+      "name": "tiny",
+      "in": "c1ce6f00c73b",
+      "out": "92bca6eea7eb"
+    }
+  ],
+  "owned_hand": {
+    "name": "tiny",
+    "in": "A:apples\nC:cheese\nB:bread",
+    "out": "optimized distance=8 time=23\nlist-order distance=10 time=25\nsaving=8.0%"
+  }
+}

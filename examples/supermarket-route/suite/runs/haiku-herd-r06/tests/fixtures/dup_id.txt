@@ -1,0 +1,8 @@
+MAP
+S..
+...
+PRODUCTS
+101:bread@0,2
+101:milk@0,1
+LIST
+101:bread

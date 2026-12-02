@@ -1,0 +1,25 @@
+P0244:Salmon 2L
+P0607:Ham 250g
+P0558:Tea 1L
+P0134:Apples 330ml
+P0379:Bananas 1L
+P0938:Ham 330ml
+P0619:Vinegar 1kg
+P0486:Tomatoes x12
+P0641:Onions 6 pack
+P0595:Butter 1L
+P0068:Ketchup 2L
+P0621:Oats 1kg
+P0014:Tuna 1kg
+P0931:Juice 1kg
+P0858:Butter 2L
+P0481:Butter 250g
+P0266:Flour 1L
+P0565:Honey 500g
+P0240:Bread 2L
+P0197:Flour 1L
+P0735:Honey 6 pack
+P0482:Mustard 2L
+P0554:Apples 1L
+P0857:Bananas 6 pack
+P0563:Beans 1L

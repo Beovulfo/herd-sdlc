@@ -1,0 +1,15 @@
+P00484:Eggs 250g
+P00622:Salt 250g
+P00212:Rice 250g
+P01478:Juice 500g
+P00812:Cheese Family
+P00981:Juice 6-pack
+P00318:Bananas Organic
+P00185:Apples 500g
+P00137:Tea Mini
+P00041:Flour 250g
+P00823:Apples 1L
+P01126:Yogurt Light
+P01880:Eggs 500g
+P00593:Soup 500g
+P01640:Butter Family

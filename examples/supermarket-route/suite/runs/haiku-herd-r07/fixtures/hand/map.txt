@@ -1,0 +1,15 @@
+GRID
+#######
+S.....#
+#.###.#
+#.....#
+#######
+END
+PRODUCTS
+1:Milk @ 2,2
+2:Eggs @ 2,4
+3:Salt @ 0,3
+LIST
+2:Eggs
+1:Milk
+3:Salt

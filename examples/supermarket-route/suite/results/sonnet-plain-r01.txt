@@ -1,0 +1,6 @@
+| sm-sonnet-plain-r01 | ok | clean error | ok | clean error | clean error | clean error | 6 of 6 |
+| S | 16 | 16 of 16 | 16 of 16 | 24.6% | 10.5% | 4 of 16 | 0.1 | +0.0%, +0.0% |
+| M | 16 | 16 of 16 | 16 of 16 | 66.6% | 39.3% | 16 of 16 | 0.7 | -10.7%, +3.4% |
+| L | 8 | 8 of 8 | 8 of 8 | 78.6% | 41.4% | 8 of 8 | 6.5 | -13.7%, -1.2% |
+| XL | 8 | 8 of 8 | 8 of 8 | 83.4% | 49.2% | 8 of 8 | 21.0 | -9.1%, +28.9% |
+RESULT: PASS (every instance finished in time with a valid route)

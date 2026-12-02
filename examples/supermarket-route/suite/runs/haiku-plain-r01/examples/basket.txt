@@ -1,0 +1,21 @@
+# customer shopping list (id:short name)
+P02620:Bio Apples 330ml
+P00457:Alpha Milk 6-pack
+P00103:Oro Milk 2L
+P01127:Sierra Shampoo 12u
+P01004:Sierra Detergent 1L
+P00915:Oro Eggs 12u
+P00572:Bio Butter 330ml
+P00420:Sierra Juice 250g
+P02772:Sierra Flour 12u
+P02234:Terra Salmon 2L
+P00357:Bio Chocolate 2L
+P02419:Sierra Coffee 750ml
+P01729:Terra Apples 12u
+P00131:Verde Flour 12u
+P00123:Dolce Sugar 1kg
+P00384:Fresco Flour 12u
+P00896:Nova Toothpaste 330ml
+P00953:Fresco Ham 330ml
+P02070:Sierra Wine 250g
+P02466:Dolce Biscuits 2L

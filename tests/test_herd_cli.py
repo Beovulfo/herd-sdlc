@@ -2414,9 +2414,9 @@ class TestBudgets(Base):
         rc, out = self.cli("done", "--verbose")
         self.assertIn("# Evidence: t1", out)
 
-    def test_cli_triage_is_one_line_and_json_on_request(self):
+    def test_cli_triage_prints_risk_and_route_and_json_on_request(self):
         rc, out = self.cli("triage", "Change auth/session.py")
-        self.assertEqual(len(out), 1)
+        self.assertEqual(len(out), 2)  # the risk line, then the route line (issue #288)
         self.assertIn("risk: high", out[0])
         self.assertIn("auth/**", out[0])
         rc, out = self.cli("triage", "Change auth/session.py", "--json")

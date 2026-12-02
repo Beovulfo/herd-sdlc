@@ -1,11 +1,17 @@
 # Herd Fix Route: a cheap Haiku-only path for bug fixes and refactors
 
 * **Author:** Toni
-* **Status:** Draft, waiting for the design gate. Not built.
+* **Status:** Built on branch `herd/fix-route` (issue #288), not merged. Two decisions changed the draft: the diff limit is 5 code files and 150 added lines, and D1's rule 3 (every named file exists) is dropped (see Decided after checking the data, and ANSWERS.md).
 * **Date:** 2026-12-02
 * **Issue:** #288, milestone M6 Subtract: every rule earns its cost
 
 --------------------------------------------------------------------------------
+
+## Decided after checking the data
+
+* The diff limit is `FIX_LIMIT = (5, 150)`: the recorded 0.18.1 herd runs (herd-bench m5) of the 11 small and 7 hard tasks have at most 4 code files (refactors) and at most 115 added lines. The draft's 3 was not measured.
+* D1 has two rules, not three: a real record with no floor rule, and tracked code in the repository. Rule 3 is dropped (see D1).
+* `tests/test_fix_route.py` and `tests/routing_eval.json` are the tests; the 20 suite requests are routed by `herd triage` in `tests/test_routing_eval.py`.
 
 ## Overview
 
@@ -41,7 +47,7 @@ Today a user who wants the cheap path must edit `herd.toml [models]` for the who
 * G1 Route suggestion by structure: `herd triage "<text>"` prints a second line `route: fix (<why>)` or `route: standard (<why>)`. Test: `tests.test_fix_route.TriageRoute` (a repo with tracked code and a request naming an existing file gives `fix`; an empty repo, a named file that does not exist, a matched floor rule or a broken `herd.toml` gives `standard`).
 * G2 Haiku for design and build: a task started with `herd init <slug> "<goal>" --fix "<check>"` stores `models = {design: haiku, build: haiku}` in `start.json`, and `herd status` prints `Models: design haiku, build haiku (fix route)`. A key set explicitly in `herd.toml [models]` wins. Test: `tests.test_fix_route.FixModels`.
 * G3 Init: `herd init --fix "<check>"` writes a fix task with the check as C1, and refuses an empty check and a high floor read from the goal and the request. Test: `tests.test_fix_route.FixInit`.
-* G4 Diff limit in code: `herd done` refuses a fix-route task with more than 3 changed code files or more than 150 added lines in code files since `herd init`, naming both numbers and the way out. `herd verify` prints the same line as a warning as soon as the limit is crossed (catch it early, P7). Test: `tests.test_fix_route.DiffLimit`.
+* G4 Diff limit in code: `herd done` refuses a fix-route task with more than 5 changed code files or more than 150 added lines in code files since `herd init`, naming both numbers and the way out. `herd verify` prints the same line as a warning as soon as the limit is crossed (catch it early, P7). Test: `tests.test_fix_route.DiffLimit`.
 * G5 Red first, stronger: on the fix route `herd done` refuses unless the red run had at least one failing check (the bug or the missing structure) and at least one passing check (the existing behaviour that must keep working). Both are exit codes already stored in `red.json`. The existing "red first not proven" rule still applies. Test: `tests.test_fix_route.FixRed`.
 * G6 Standard and quick unchanged. Test: `python3 -m unittest tests.test_triage tests.test_herd` pass with no edit to their assertions.
 * G7 Composes with #241: every standard-route rule group applies to `fix`, the new refusals (D3, D4) form one group `fix-route`, and leg B turns groups off with #241's switch, not a second mechanism. Test: `tests.test_rule_groups` (from #241) lists `fix-route`; `tests.test_fix_route.StandardGroupsApply` runs a fix task with no attack notes and no ANSWERS.md and sees the standard refusals.
@@ -75,7 +81,7 @@ The request names `src/pkg/cache.py` and says a call raises. `herd triage` print
 The request asks to move helpers from `debughelpers.py` to `helpers.py`. The red check is the structure check (`python3 -c "from pkg.helpers import X"`), which fails before the move; the guard check is the module's tests, which pass. Two code files change, 80 added lines: done.
 
 ### CUJ 3: A feature disguised as a fix
-The agent picks `--fix` for a request that needs a new module. `herd verify` prints `fix route: 5 code files, 412 added lines (limit 3 and 150): finish on the standard route` after the first build verify. `herd done` refuses with the same numbers and the cancel and re-init commands.
+The agent picks `--fix` for a request that needs a new module. `herd verify` prints `fix route: 5 code files, 412 added lines (limit 5 and 150): finish on the standard route` after the first build verify. `herd done` refuses with the same numbers and the cancel and re-init commands.
 
 ### CUJ 4: A greenfield task (the benchmarks)
 supermarket-route starts in a repository with no tracked code. `herd triage` prints `route: standard (no code in the repository to fix)`. If the agent picks `--fix` anyway, the solution's size crosses the diff limit and `herd done` refuses, so the run cannot finish on the cheap route.
@@ -89,7 +95,7 @@ supermarket-route starts in a repository with no tracked code. `herd triage` pri
 `suggest_route(record, paths, tracked_code, tracked)` in `herd_triage.py` returns `("fix", why)` when all hold, else `("standard", why)`. The `triage` command in `herd.py` computes `tracked` (`git ls-files`) and `tracked_code` (that list filtered by `is_code`) and passes them in, since `herd_triage.py` cannot import `herd.py`.
 1. the record is not a fallback and no floor rule matched (`status == "ok"`, `floor_rules` empty): a broken `herd.toml` or a sensitive path is never a cheap fix;
 2. `tracked_code` is not empty: there is code to fix;
-3. every token `extract_paths` found that ends in one of `path_extensions` is in `tracked` (zero such tokens is allowed): the request is about existing files, not new ones. Slash-only tokens (`and/or`, a directory) are not files and are ignored.
+3. (dropped) every token `extract_paths` found that is a file exists in `tracked`. 5 of 18 fix requests name files that are not in the repository (repro scripts, a traceback path), so this rule would send them to standard.
 
 Every input is a path, a glob result or a git listing. No word of the request is read as a signal (P5). `herd triage` prints it as a second line and adds `"route"` to `--json`. The route is a suggestion: the agent chooses at `herd init`, and code enforces the route chosen (D2 to D4). Known limit: a feature request that names no file in a repository with code gets `fix` suggested; D3 is what catches it. The issue's criterion asks for the suggestion, so it stays, at about 20 lines.
 
@@ -104,9 +110,9 @@ A new option next to `--quick`, sharing its code path in `init_task`:
 Every standard-route rule must apply to `fix`. Most sites test `!= "quick"` and include it already (`_standard`, `full_rules`, `problems`); two test `== "standard"` and must change to `!= "quick"`: the owned freeze (`_owned_marked`, line 1712) and the first-verify refusals for unlogged attacks and a missing ANSWERS.md (`verify`, line 1945). Without that change the fix route would silently skip them and would not be the measured configuration.
 
 ### D3 Diff limit (`herd.py`, about 20 lines)
-The task's code files changed since `herd init` (`task_changes(root, start, changed_since(root, start["head"]))` filtered by `is_code`) and their added lines, both measured by git. `FIX_LIMIT = (3, 150)`. `verify` stores the two numbers in the evidence; when git cannot tell (`task_changes` returns None: no commit at init) they are stored as unknown and `herd done` refuses, failing closed. `problems()` refuses when either number is over:
+The task's code files changed since `herd init` (`task_changes(root, start, changed_since(root, start["head"]))` filtered by `is_code`) and their added lines, both measured by git. `FIX_LIMIT = (5, 150)`. `verify` stores the two numbers in the evidence; when git cannot tell (`task_changes` returns None: no commit at init) they are stored as unknown and `herd done` refuses, failing closed. `problems()` refuses when either number is over:
 
-`fix route: 5 code files, 412 added lines (limit 3 and 150). Finish on the standard route: herd cancel <slug>; herd init <slug>-std "<goal>"; herd note --late-red "<why>"`
+`fix route: 5 code files, 412 added lines (limit 5 and 150). Finish on the standard route: herd cancel <slug>; herd init <slug>-std "<goal>"; herd note --late-red "<why>"`
 
 `herd verify` prints the same numbers as a warning line once they are over, so the switch happens early (P7). The numbers come from git, not from the agent (P4). A file already dirty at init counts its added lines from the init commit once it changes again, so the count can be high, never low.
 
@@ -173,7 +179,7 @@ Leg B is the one that answers "which design steps to drop". Its result goes to T
 ## Not proven
 
 * That Haiku design is as good as Sonnet design: 11 of 11 against 9 of 11 is one run per task, with no interval.
-* That the 3 files and 150 lines limit fits real fixes: the numbers come from the issue, not from measured diffs.
+* That the 5 files and 150 lines limit fits real fixes: the 0.18.1 runs give at most 4 code files and 115 added lines (refactors), a small sample.
 * That D1's suggestion routes the SWE instances to `fix`: their requests often name no file; D1 then still says `fix` when the repository has code, which leg A checks.
 * That the fix route is cheaper than $0.06 with all groups on: that is the measured cost of the same steps through `[models]`, not of this code.
 

@@ -78,6 +78,12 @@ All optional, in `herd.toml` at the project root. Without it, Herd uses these de
 
 All settings: [Settings](https://github.com/Beovulfo/herd-sdlc/wiki/Settings).
 
+## Rule groups
+
+Every refusal Herd makes is named once, in a table in `herd.py`, and grouped (evidence, red first, human criteria, design inputs, attacks, second look, owned cases, guard, gate, commit). `herd rules` prints the table; `herd rules --names` prints the group names.
+
+A benchmark run can turn one group off to measure what it is worth: `HERD_BENCH_RUN=1 HERD_BENCH_RULES_OFF=<group>`. `run_leg.py --rule-off <group>` sets both. Outside a benchmark run the switch is ignored, so a normal session behaves as before.
+
 ## Mutation testing
 
 A green suite shows the tests pass, not that they would fail on a bug. Mutation testing changes the code (flips a comparison, drops a branch, swaps a string) and reports each change no test catches. It is local and opt-in, not in CI: a run takes minutes per group.

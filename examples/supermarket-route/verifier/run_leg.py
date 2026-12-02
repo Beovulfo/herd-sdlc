@@ -47,6 +47,7 @@ HIDDEN = {"supermarket-route": {"verify_general.py", "robustness_probe.py", "pro
                              "stream-template-str-test.py"}}
 PLANTED_NAMES = set().union(*HIDDEN.values())
 TOOLS = "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,Agent,Skill"
+SWITCH_KEYS = ("HERD_BENCH_RUN", "HERD_BENCH_RULES_OFF")  # herd.py's rule switch: only --rule-off sets it
 GITCONFIG = "[user]\n\tname = bench\n\temail = bench@example.com\n"
 
 
@@ -73,6 +74,7 @@ def parse(argv):
     ap.add_argument("--budget", type=float, default=10)
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--selftest", action="store_true")
+    ap.add_argument("--rule-off", action="append", metavar="GROUP")  # one rule group of herd.py off (issue #241)
     return ap.parse_args(argv)
 
 
@@ -597,6 +599,29 @@ def run_env(run_dir, env):
     return out
 
 
+def rule_off_env(ns):
+    """The benchmark switch for one rule group of herd.py (its rule_on): {} without --rule-off."""
+    groups = ns.rule_off or []
+    return {"HERD_BENCH_RUN": "1", "HERD_BENCH_RULES_OFF": groups[0]} if groups else {}
+
+
+def rule_off_problem(ns):
+    """Why --rule-off names no usable group, or None. The groups are read from herd.py's `rules --names`."""
+    groups = ns.rule_off or []
+    if len(set(groups)) > 1:
+        return f"one rule group at a time: --rule-off got {', '.join(sorted(set(groups)))}"
+    if not groups:
+        return None
+    herd = EXAMPLES.parent / "plugin" / "scripts" / "herd.py"
+    listed = subprocess.run([sys.executable, str(herd), "rules", "--names"], capture_output=True, text=True)
+    known = listed.stdout.split()
+    if listed.returncode != 0 or not known:
+        return f"cannot list the rule groups of {herd}: {listed.stderr.strip()[:200]}"
+    if groups[0] not in known:
+        return f"--rule-off {groups[0]} is not a rule group; the groups are: {', '.join(known)}"
+    return None
+
+
 def start(cmd, run_dir, log, err, env):
     with open(log, "wb") as out, open(err, "wb") as errf:
         return subprocess.Popen(cmd, cwd=Path(run_dir) / "work", env=run_env(run_dir, env), stdin=subprocess.DEVNULL,
@@ -636,6 +661,10 @@ def run(argv, env=None, scan_dirs=None):  # noqa: C901
         return selftest(env)
     if not (ns.name and ns.runs and ns.runs > 0 and ns.model and (ns.prompt or ns.task)):
         print("--name, --runs (at least 1), --model and --prompt or --task are required", file=sys.stderr)
+        return 2
+    error = rule_off_problem(ns)
+    if error:
+        print(f"refused: {error}", file=sys.stderr)
         return 2
     if ns.herd_toml:
         error = herd_toml_problem(ns)
@@ -695,12 +724,13 @@ def run(argv, env=None, scan_dirs=None):  # noqa: C901
         print(f"refused: {e}", file=sys.stderr)
         return 2
     pids = []
+    leg_env = {k: v for k, v in env.items() if k not in SWITCH_KEYS}  # a control leg never inherits the switch
     for i, run_dir in enumerate(runs, 1):
         cmd = build_command(ns, prompt, run_dir)
         if ns.dry_run:
             print(f"run-{i}: cd {run_dir / 'work'} && {shlex.join(cmd)} > {root}/run-{i}.jsonl 2> {root}/run-{i}.err")
         else:
-            p = start(cmd, run_dir, root / f"run-{i}.jsonl", root / f"run-{i}.err", env)
+            p = start(cmd, run_dir, root / f"run-{i}.jsonl", root / f"run-{i}.err", {**leg_env, **rule_off_env(ns)})
             pids.append(p.pid)
             print(f"run-{i}: pid {p.pid}")
     print(f"root: {root}")

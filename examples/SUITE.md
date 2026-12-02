@@ -46,9 +46,33 @@ Herd 0.18.1 with `[models] design = "haiku"` (set through `run_leg.py --herd-tom
 
 Both designs failed the structure check of `debughelpers-to-helpers.py`. The Sonnet-design misses were `pytest-dev__pytest-7432` and `debughelpers-to-helpers.py` (behaviour). Raw data for a decision, not a verdict.
 
+## Harder bug fixes (7 instances, 3 runs per arm)
+
+Seven harder pytest instances from SWE-bench Verified, Herd 0.18.1 against plain Haiku (Haiku builder), 3 runs per arm, scored on the host. Every run is a row of [`swe-verified/results/hard-0.18.1.json`](swe-verified/results/hard-0.18.1.json); [`swe-verified/test_hard_results.py`](swe-verified/test_hard_results.py) recomputes the numbers below from it.
+
+| Instance | Herd passes | Plain passes |
+| --- | --- | --- |
+| pytest-5631 | 3 of 3 | 3 of 3 |
+| pytest-5840 | 0 of 3 | 0 of 3 |
+| pytest-7236 | 3 of 3 | 3 of 3 |
+| pytest-7324 | 3 of 3 | 3 of 3 |
+| pytest-7490 | 3 of 3 | 3 of 3 |
+| pytest-7571 | 3 of 3 | 3 of 3 |
+| pytest-8399 | 3 of 3 | 3 of 3 |
+
+Means ± sample sd over the 3 runs of each arm:
+
+| Arm | Resolved of 7 per run | $ per run | Minutes per run |
+| --- | --- | --- | --- |
+| Herd | 6.0 ± 0.0 | 0.259 ± 0.131 | 4.4 ± 2.1 |
+| Plain | 6.0 ± 0.0 | 0.014 ± 0.011 | 1.1 ± 1.4 |
+
+pytest-5840 failed in all 6 runs (3 Herd, 3 plain). Every leak-audit finding was a sandbox-blocked command: no read reached the verifier or the solutions.
+
 ## What this says
 
 - Herd with a Haiku builder passed every case in all 20 runs of the two tasks: 48 of 48 and 6 of 6 bad inputs each time.
 - Plain Haiku was fully correct in 2 of 10 bus runs and 2 of 7 supermarket runs; plain Sonnet in 9 of 10 and 2 of 4.
 - Herd cost about as much as plain Sonnet ($0.51 to $0.54 against $0.57 to $0.61) and more than plain Haiku, and took longer on the supermarket task.
 - On small fixes and refactors Herd gives no gain at a much higher cost.
+- On harder bug fixes Herd still ties plain at about 18 times the cost.

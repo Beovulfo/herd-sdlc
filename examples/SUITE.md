@@ -69,7 +69,7 @@ Means ± sample sd over the 3 runs of each arm:
 
 pytest-5840 failed in all 6 runs (3 Herd, 3 plain). Every leak-audit finding was a sandbox-blocked command: no read reached the verifier or the solutions.
 
-On the instance that Herd and plain Haiku both fail, plain Sonnet resolved pytest-5840 in 3 of 3 runs at $0.16 per run. Its runs are the rows of [`swe-verified/results/hard-sonnet-5840.json`](swe-verified/results/hard-sonnet-5840.json). This is one instance and 3 runs, so it has no interval; its one leak-audit finding, in run r03, was also sandbox-blocked.
+On the instance that Herd and plain Haiku both fail, plain Sonnet resolved pytest-5840 in 3 of 3 runs at $0.16 per run. Its runs are the rows of [`swe-verified/results/hard-sonnet-5840.json`](swe-verified/results/hard-sonnet-5840.json). This is one instance and 3 runs, so it has no interval; its one leak-audit finding, in run r03, was also sandbox-blocked. Haiku found the right root cause in its runs; its fixes failed because the hidden tests check the type of an internal cache key (`Path(str(conftestpath)).resolve()`), which only the upstream design produces. Sonnet wrote that upstream design, with the upstream code comment almost word for word, so its pass may come from having seen the upstream fix. Read it as one white-box test, not as proof that Sonnet builds better.
 
 ## What this says
 

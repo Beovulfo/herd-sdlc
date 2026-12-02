@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="950" viewBox="0 0 1800 950" font-family="Helvetica, Arial, sans-serif">
+<rect width="1800" height="950" fill="#ffffff"/>
+<text x="40" y="62" font-size="40" font-weight="bold" fill="#1d1d1f">Herd against plain Claude, on a public benchmark suite</text>
+<text x="40" y="100" font-size="20" font-weight="normal" fill="#555">Herd (Haiku builds, Sonnet designs) against plain Haiku and plain Sonnet. Claude Code 2.1.332, Herd 0.18.1, 2026-12-01 to 2026-12-02.</text>
+<text x="40" y="150" font-size="22" font-weight="bold" fill="#0b5cad">Use case and data</text>
+<text x="800" y="150" font-size="22" font-weight="bold" fill="#0b5cad">Strengths</text>
+<text x="1290" y="150" font-size="22" font-weight="bold" fill="#0b5cad">Needs improvement</text>
+<rect x="25" y="164" width="1750" height="260" rx="10" fill="#f4f6f8" stroke="#d0d5da"/>
+<text x="40" y="194" font-size="22" font-weight="bold" fill="#1d1d1f">New program from a prompt</text>
+<text x="40" y="222" font-size="16" font-weight="bold" fill="#1d1d1f">bus-transfer</text>
+<text x="40" y="247" font-size="16" font-weight="normal" fill="#333">Herd (claude-haiku-5-5) 10 runs: 10 of 10 fully correct, $0.539, 9.9 min</text>
+<text x="40" y="272" font-size="16" font-weight="normal" fill="#333">Plain (claude-haiku-5-5) 10 runs: 2 of 10 fully correct, $0.391, 10.0 min</text>
+<text x="40" y="297" font-size="16" font-weight="normal" fill="#333">Plain (claude-sonnet-5-5) 10 runs: 9 of 10 fully correct, $0.613, 5.0 min</text>
+<text x="40" y="322" font-size="16" font-weight="bold" fill="#1d1d1f">supermarket-route</text>
+<text x="40" y="347" font-size="16" font-weight="normal" fill="#333">Herd (claude-haiku-5-5) 10 runs: 10 of 10 fully correct, $0.512, 9.6 min</text>
+<text x="40" y="372" font-size="16" font-weight="normal" fill="#333">Plain (claude-haiku-5-5) 7 runs: 2 of 7 fully correct, $0.100, 7.2 min</text>
+<text x="40" y="397" font-size="16" font-weight="normal" fill="#333">Plain (claude-sonnet-5-5) 4 runs: 2 of 4 fully correct, $0.573, 5.0 min</text>
+<text x="800" y="222" font-size="16" font-weight="normal" fill="#1a6b2c">bus-transfer: Herd fully correct in 10 of 10 runs;</text>
+<text x="800" y="247" font-size="16" font-weight="normal" fill="#1a6b2c">plain Haiku 2 of 10, plain Sonnet 9 of 10.</text>
+<text x="800" y="272" font-size="16" font-weight="normal" fill="#1a6b2c">supermarket-route: Herd fully correct in 10 of 10</text>
+<text x="800" y="297" font-size="16" font-weight="normal" fill="#1a6b2c">runs; plain Haiku 2 of 7, plain Sonnet 2 of 4.</text>
+<text x="1290" y="222" font-size="16" font-weight="normal" fill="#a3331a">bus-transfer: Herd costs $0.539 per run against</text>
+<text x="1290" y="247" font-size="16" font-weight="normal" fill="#a3331a">$0.391 for plain Haiku.</text>
+<text x="1290" y="272" font-size="16" font-weight="normal" fill="#a3331a">supermarket-route: Herd costs $0.512 per run</text>
+<text x="1290" y="297" font-size="16" font-weight="normal" fill="#a3331a">against $0.100 for plain Haiku.</text>
+<rect x="25" y="438" width="1750" height="135" rx="10" fill="#f4f6f8" stroke="#d0d5da"/>
+<text x="40" y="468" font-size="22" font-weight="bold" fill="#1d1d1f">Small bug fix in existing code</text>
+<text x="40" y="496" font-size="16" font-weight="bold" fill="#1d1d1f">swe-verified</text>
+<text x="40" y="521" font-size="16" font-weight="normal" fill="#333">Herd (haiku) 1 run per instance: 5 of 5 passed, $0.34, 6.4 min</text>
+<text x="40" y="546" font-size="16" font-weight="normal" fill="#333">Plain (haiku) 1 run per instance: 5 of 5 passed, $0.012, 1.1 min</text>
+<text x="800" y="496" font-size="16" font-weight="normal" fill="#1a6b2c">Passes as many as plain (5 of 5).</text>
+<text x="1290" y="496" font-size="16" font-weight="normal" fill="#a3331a">Herd is no better than plain here and costs about</text>
+<text x="1290" y="521" font-size="16" font-weight="normal" fill="#a3331a">20 times more ($0.34 against $0.012). One run</text>
+<text x="1290" y="546" font-size="16" font-weight="normal" fill="#a3331a">each, no interval.</text>
+<rect x="25" y="587" width="1750" height="135" rx="10" fill="#f4f6f8" stroke="#d0d5da"/>
+<text x="40" y="617" font-size="22" font-weight="bold" fill="#1d1d1f">Refactor</text>
+<text x="40" y="645" font-size="16" font-weight="bold" fill="#1d1d1f">refactor-bench</text>
+<text x="40" y="670" font-size="16" font-weight="normal" fill="#333">Herd (haiku) 1 run per task: 5 of 6 passed, $0.22, 4.0 min</text>
+<text x="40" y="695" font-size="16" font-weight="normal" fill="#333">Plain (haiku) 1 run per task: 5 of 6 passed, $0.012, 0.7 min</text>
+<text x="800" y="645" font-size="16" font-weight="normal" fill="#1a6b2c">Passes as many as plain (5 of 6).</text>
+<text x="1290" y="645" font-size="16" font-weight="normal" fill="#a3331a">Herd is no better than plain here and costs about</text>
+<text x="1290" y="670" font-size="16" font-weight="normal" fill="#a3331a">20 times more ($0.22 against $0.012). One run</text>
+<text x="1290" y="695" font-size="16" font-weight="normal" fill="#a3331a">each, no interval.</text>
+<rect x="25" y="736" width="1750" height="110" rx="10" fill="#f4f6f8" stroke="#d0d5da"/>
+<text x="40" y="766" font-size="22" font-weight="bold" fill="#1d1d1f">Harder bug fix</text>
+<text x="40" y="794" font-size="16" font-weight="bold" fill="#1d1d1f">swe-verified, harder instances</text>
+<text x="40" y="819" font-size="16" font-weight="normal" fill="#333">Herd against plain: no data yet</text>
+<text x="800" y="794" font-size="16" font-weight="normal" fill="#1a6b2c">None shown yet.</text>
+<text x="1290" y="794" font-size="16" font-weight="normal" fill="#a3331a">Herd against plain: not measured yet.</text>
+<text x="40" y="888" font-size="20" font-weight="bold" fill="#1d1d1f">Herd is no better than plain on small bug fixes and refactors, and costs about 20 times more.</text>
+<text x="40" y="920" font-size="18" font-weight="normal" fill="#555">The benchmarks are public and rerunnable: see examples/ (start with examples/SUITE.md). Quality scored by each task's hidden verifier.</text>
+</svg>

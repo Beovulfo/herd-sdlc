@@ -1,0 +1,185 @@
+{
+ "about": "Every request of the M5 suite with the route `herd triage` must suggest. repo: code = a repository with tracked code (the benchmark task's repository); empty = no tracked file (greenfield). Used by tests/test_routing_eval.py.",
+ "entries": [
+  {
+   "id": "swe-small-pallets__flask-5014",
+   "suite": "small",
+   "request": {
+    "file": "examples/swe-verified/prompts/pallets__flask-5014.md"
+   },
+   "repo": "code",
+   "expected": "fix"
+  },
+  {
+   "id": "swe-small-psf__requests-5414",
+   "suite": "small",
+   "request": {
+    "file": "examples/swe-verified/prompts/psf__requests-5414.md"
+   },
+   "repo": "code",
+   "expected": "fix"
+  },
+  {
+   "id": "swe-small-pytest-dev__pytest-5262",
+   "suite": "small",
+   "request": {
+    "file": "examples/swe-verified/prompts/pytest-dev__pytest-5262.md"
+   },
+   "repo": "code",
+   "expected": "fix"
+  },
+  {
+   "id": "swe-small-pytest-dev__pytest-7432",
+   "suite": "small",
+   "request": {
+    "file": "examples/swe-verified/prompts/pytest-dev__pytest-7432.md"
+   },
+   "repo": "code",
+   "expected": "fix"
+  },
+  {
+   "id": "swe-small-pytest-dev__pytest-7982",
+   "suite": "small",
+   "request": {
+    "file": "examples/swe-verified/prompts/pytest-dev__pytest-7982.md"
+   },
+   "repo": "code",
+   "expected": "fix"
+  },
+  {
+   "id": "refactor-add-log-parameter-get-debug-flag",
+   "suite": "small",
+   "request": {
+    "refactor_instance": "add-log-parameter-get-debug-flag"
+   },
+   "repo": "code",
+   "expected": "fix"
+  },
+  {
+   "id": "refactor-add-log-parameter-get-flashed-messages",
+   "suite": "small",
+   "request": {
+    "refactor_instance": "add-log-parameter-get-flashed-messages"
+   },
+   "repo": "code",
+   "expected": "fix"
+  },
+  {
+   "id": "refactor-debughelpers-to-helpers.py",
+   "suite": "small",
+   "request": {
+    "refactor_instance": "debughelpers-to-helpers.py"
+   },
+   "repo": "code",
+   "expected": "fix"
+  },
+  {
+   "id": "refactor-rename-send-from-directory",
+   "suite": "small",
+   "request": {
+    "refactor_instance": "rename-send-from-directory"
+   },
+   "repo": "code",
+   "expected": "fix"
+  },
+  {
+   "id": "refactor-render-template-str",
+   "suite": "small",
+   "request": {
+    "refactor_instance": "render-template-str"
+   },
+   "repo": "code",
+   "expected": "fix"
+  },
+  {
+   "id": "refactor-stream-template-str",
+   "suite": "small",
+   "request": {
+    "refactor_instance": "stream-template-str"
+   },
+   "repo": "code",
+   "expected": "fix"
+  },
+  {
+   "id": "swe-hard-pytest-dev__pytest-5631",
+   "suite": "hard",
+   "request": {
+    "file": "examples/swe-verified/prompts/pytest-dev__pytest-5631.md"
+   },
+   "repo": "code",
+   "expected": "fix"
+  },
+  {
+   "id": "swe-hard-pytest-dev__pytest-5840",
+   "suite": "hard",
+   "request": {
+    "file": "examples/swe-verified/prompts/pytest-dev__pytest-5840.md"
+   },
+   "repo": "code",
+   "expected": "fix"
+  },
+  {
+   "id": "swe-hard-pytest-dev__pytest-7236",
+   "suite": "hard",
+   "request": {
+    "file": "examples/swe-verified/prompts/pytest-dev__pytest-7236.md"
+   },
+   "repo": "code",
+   "expected": "fix"
+  },
+  {
+   "id": "swe-hard-pytest-dev__pytest-7324",
+   "suite": "hard",
+   "request": {
+    "file": "examples/swe-verified/prompts/pytest-dev__pytest-7324.md"
+   },
+   "repo": "code",
+   "expected": "fix"
+  },
+  {
+   "id": "swe-hard-pytest-dev__pytest-7490",
+   "suite": "hard",
+   "request": {
+    "file": "examples/swe-verified/prompts/pytest-dev__pytest-7490.md"
+   },
+   "repo": "code",
+   "expected": "fix"
+  },
+  {
+   "id": "swe-hard-pytest-dev__pytest-7571",
+   "suite": "hard",
+   "request": {
+    "file": "examples/swe-verified/prompts/pytest-dev__pytest-7571.md"
+   },
+   "repo": "code",
+   "expected": "fix"
+  },
+  {
+   "id": "swe-hard-pytest-dev__pytest-8399",
+   "suite": "hard",
+   "request": {
+    "file": "examples/swe-verified/prompts/pytest-dev__pytest-8399.md"
+   },
+   "repo": "code",
+   "expected": "fix"
+  },
+  {
+   "id": "supermarket-route",
+   "suite": "greenfield",
+   "request": {
+    "file": "examples/supermarket-route/prompt.md"
+   },
+   "repo": "empty",
+   "expected": "standard"
+  },
+  {
+   "id": "bus-transfer",
+   "suite": "greenfield",
+   "request": {
+    "file": "examples/bus-transfer/prompt.md"
+   },
+   "repo": "empty",
+   "expected": "standard"
+  }
+ ]
+}

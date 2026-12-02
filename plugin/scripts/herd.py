@@ -125,6 +125,9 @@ source = "agent-proposed"
 check = {check}
 '''
 
+# the fix route: the quick template, with the two fields the standard route asks for (issue #288)
+FIX = QUICK.replace('route = "quick"\n', 'route = "fix"\ntest_budget = ""\nknown_limits = ""\n')
+
 VACUOUS = re.compile(r"(true|:|exit( \d+)?|(?:echo|printf)\b.*|test -[fe] \S+)")  # one command of a chain
 CHAIN = ("&&", "||", ";", "|", "&", "\n")
 
@@ -296,6 +299,8 @@ def active_slug(root):
 # (issue #102). Models are read from the session logs Claude Code writes, never from what an agent says.
 
 DEFAULT_MODELS = {"design": "sonnet", "build": "haiku"}
+FIX_MODELS = {"design": "haiku", "build": "haiku"}  # the fix route (issue #288): explicit herd.toml [models] keys win
+FIX_LIMIT = (5, 150)  # code files and added lines; 0.18.1 runs: refactors touch at most 4 files and 115 lines
 DESIGNER, BUILDER = "herd:herd-designer", "herd:herd-builder"  # plugin agents: a project's own copy does not count
 SESSION_FILE = "herd-session.json"  # in the checkout's git dir: the session log the pre-init hook last saw, and its request
 # the exact text measured in the design eval: keep it word for word (the last sentence came after that measurement)
@@ -326,6 +331,13 @@ def read_models(root):
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f"herd.toml: [models] {key} must be a model name or tier, such as \"sonnet\"")
     return DEFAULT_MODELS | {k: v.strip() for k, v in cfg.items()}
+
+
+def explicit_models(root):
+    """The [models] keys herd.toml sets itself (read_models has checked the file first)."""
+    path = Path(root) / "herd.toml"
+    cfg = tomllib.loads(path.read_text()).get("models", {}) if path.exists() else {}
+    return {k: v.strip() for k, v in cfg.items()}
 
 
 def task_models(root, slug):
@@ -501,13 +513,17 @@ def own_design(root, slug):
     return models[-1] if models and all(model_matches(wanted["design"], m) for m in models) else None
 
 
-def _standard(root, slug):
-    """Whether the design rules apply: a standard-route task started on 0.14.0 or later."""
+def _route_of(root, slug):
+    """The task's route, or None when its task.toml cannot be read."""
     try:
-        quick = load_task(root, slug).get("route", "standard") == "quick"
+        return load_task(root, slug).get("route", "standard")
     except STATE_ERRORS:
-        quick = False
-    return not quick and task_models(root, slug) is not None
+        return None
+
+
+def _standard(root, slug):
+    """Whether the design rules apply: a standard or fix route task started on 0.14.0 or later."""
+    return _route_of(root, slug) != "quick" and task_models(root, slug) is not None
 
 
 def design_problems(root, slug):
@@ -550,7 +566,8 @@ def routing(root, slug=None):
     models = (task_models(root, slug) if slug else None) or read_models(root)
     log = _seen_session(root) or (_state(_dir(root, slug) / "start.json", {}).get("session") if slug else None)
     seen = log_models(log)[-1:] if log else []
-    out = [f"Models: design {models['design']}, build {models['build']} (herd.toml [models])"
+    source = "(fix route)" if slug and _route_of(root, slug) == "fix" else "(herd.toml [models])"
+    out = [f"Models: design {models['design']}, build {models['build']} {source}"
            + (f"; this session: {seen[0]}" if seen else "")]
     for step, agent, label in (("design", DESIGNER, "Design"), ("build", BUILDER, "Build")):
         want = models[step]
@@ -565,8 +582,29 @@ def routing(root, slug=None):
 
 # ---- task -----------------------------------------------------------------
 
-def init_task(root, slug, goal, quick_check=None, request=None, seen_in=None):
-    """Create a task. quick_check makes a one-criterion `quick` task (refused at a high risk floor).
+def _task_text(root, goal, request, quick_check, fix_check):
+    """The task.toml of a quick or fix task. A high risk floor is refused: quick reads the goal, fix the goal and request."""
+    if quick_check is None and fix_check is None:
+        return TEMPLATE.format(goal=json.dumps(goal))
+    if quick_check is not None and fix_check is not None:
+        raise ValueError("--quick and --fix are two routes: give one")
+    flag, check = ("quick", quick_check) if fix_check is None else ("fix", fix_check)
+    if not check.strip():
+        raise ValueError(f"--{flag} needs a non-empty check")
+    toml_path = Path(root) / "herd.toml"
+    read = goal if flag == "quick" else goal + "\n" + (request or "")
+    rec = herd_triage.build_record("task", 0, read, {}, toml_path.read_text() if toml_path.exists() else "")
+    if rec["risk"]["floor"] == "high":
+        raise ValueError(f"risk floor is high: use the full criteria flow, not --{flag}")
+    if flag == "quick":
+        return QUICK.format(goal=json.dumps(goal), check=json.dumps(check))
+    return FIX.format(goal=json.dumps(goal), check=json.dumps(check))
+
+
+def init_task(root, slug, goal, quick_check=None, request=None, seen_in=None, fix_check=None):
+    """Create a task. quick_check makes a one-criterion `quick` task (refused at a high risk floor); fix_check makes
+    a `fix` task (issue #288: the check is C1, Haiku for design and build, refused at a high floor from the goal and
+    the request).
 
     request is the human's message, verbatim: human criteria must quote it (see human_unquoted). The /herd:run
     message in the session log wins over it; a differing request is kept as a decision note. seen_in is the checkout
@@ -577,21 +615,14 @@ def init_task(root, slug, goal, quick_check=None, request=None, seen_in=None):
     d = _dir(root, slug)
     if d.exists():
         raise ValueError(f"task {slug} already exists")
-    if quick_check is None:
-        text = TEMPLATE.format(goal=json.dumps(goal))
-    else:
-        if not quick_check.strip():
-            raise ValueError("--quick needs a non-empty check")
-        toml_path = Path(root) / "herd.toml"
-        rec = herd_triage.build_record("task", 0, goal, {}, toml_path.read_text() if toml_path.exists() else "")
-        if rec["risk"]["floor"] == "high":
-            raise ValueError("risk floor is high: use the full criteria flow, not --quick")
-        text = QUICK.format(goal=json.dumps(goal), check=json.dumps(quick_check))
+    text = _task_text(root, goal, request, quick_check, fix_check)
     other = active_slug(root)
     if other and _dir(root, other).exists() and not cancelled(root, other):
         raise ValueError(f"task {other} is still active in this checkout: finish it (`herd done`), cancel it, "
                          f"or start this one in its own worktree with --worktree")
     models = read_models(root)  # refused before anything is written
+    if fix_check is not None:
+        models = FIX_MODELS | explicit_models(root)
     session = _seen_session(seen_in or root)
     logged, claimed = _session_request(seen_in or root), request
     source = "the session log" if logged is not None else "--request" if request is not None else None
@@ -812,7 +843,7 @@ def check_worktree_rule(root, slug, branch=None):
                          f"run `herd init {slug} \"<goal>\" --worktree` instead")
 
 
-def init_worktree(root, slug, goal, quick_check=None, request=None, branch=None):
+def init_worktree(root, slug, goal, quick_check=None, request=None, branch=None, fix_check=None):
     """Start a task on a new branch (`branch`, else herd/<slug>) in its own worktree, cut from the current local branch.
 
     Returns (path, base branch, whether uncommitted changes were left behind in the starting checkout, the request's
@@ -838,7 +869,8 @@ def init_worktree(root, slug, goal, quick_check=None, request=None, branch=None)
         raise ValueError(f"git worktree add failed: {p.stderr.strip()[-300:]}")
     path = tree / Path(root).resolve().relative_to(toplevel(root).resolve())  # same subfolder as the project
     try:
-        source = init_task(path, slug, goal, quick_check=quick_check, request=request, seen_in=root)
+        source = init_task(path, slug, goal, quick_check=quick_check, request=request, seen_in=root,
+                           fix_check=fix_check)
         (_dir(path, slug) / "base").write_text(_pr_base(root, base) + "\n")
         if branch:
             (_dir(path, slug) / "branch").write_text(name + "\n")
@@ -872,8 +904,8 @@ def validate_task(task):  # noqa: C901
     if not crit:
         errs.append("no criteria: add at least one [[criteria]] block")
     route = task.get("route", "standard")
-    if route not in ("quick", "standard"):
-        errs.append("route must be quick or standard")
+    if route not in ("quick", "standard", "fix"):
+        errs.append("route must be quick, standard or fix")
     elif route == "quick":
         if len(crit) != 1:
             errs.append("quick route needs exactly one criterion")
@@ -1437,6 +1469,35 @@ def task_changes(root, start, changed):
                                          if f not in pre or (pre[f] is not None and pre[f] != _file_sha(root, f))]
 
 
+def fix_size(root, start, mine):
+    """Code files and added lines since `herd init`, by git; an untracked code file counts its lines. None when `mine`
+    is None (no commit at init). Never low: a file dirty at init that changes again counts all its lines."""
+    if mine is None:
+        return None
+    code = [f for f in mine if is_code(f, root)]
+    added = {}
+    for line in _git(root, "diff", "--numstat", start["head"], "--", *code).decode().splitlines() if code else []:
+        n, _, path = line.split("\t", 2)
+        added[path] = int(n) if n.isdigit() else 0
+
+    def lines_of(f):
+        try:
+            return (Path(root) / f).read_bytes().count(b"\n")
+        except OSError:
+            return 0
+    return {"files": len(code), "added": sum(added[f] if f in added else lines_of(f) for f in code)}
+
+
+def _fix_limit_line(slug, size):
+    return (f"fix route: {size['files']} code files, {size['added']} added lines (limit {FIX_LIMIT[0]} and "
+            f"{FIX_LIMIT[1]}). Finish on the standard route: herd cancel {slug}; herd init {slug}-std \"<goal>\"; "
+            "herd note --late-red \"<why>\"")
+
+
+def _fix_over(size):
+    return size is not None and (size["files"] > FIX_LIMIT[0] or size["added"] > FIX_LIMIT[1])
+
+
 def risk_of(root, start, changed):
     """Effective risk: the higher of the level stored at init and the level the changed files match."""
     toml_path = Path(root) / "herd.toml"
@@ -1710,7 +1771,7 @@ def run_attacks(root, notes, results):
 
 def _owned_marked(root, slug, task):
     """The owned freeze applies to a standard route task that `herd init` marked (start.json "owned": 1)."""
-    return task.get("route", "standard") == "standard" and _state(_dir(root, slug) / "start.json", {}).get("owned") == 1
+    return task.get("route", "standard") != "quick" and _state(_dir(root, slug) / "start.json", {}).get("owned") == 1
 
 
 def _latest_other_reading(notes):
@@ -1943,7 +2004,7 @@ def verify(root, slug, refreeze=True):  # noqa: C901
     errs = validate_task(task)
     if errs:
         raise ValueError("; ".join(errs))
-    standard = task.get("route", "standard") == "standard"  # the quick route has no attacks
+    standard = task.get("route", "standard") != "quick"  # the quick route has no attacks; fix has every standard rule
     # the first verify (no red.json yet) refuses, before any check runs or anything is written
     missing = (unlogged_attacks(root, slug) if standard and not (_dir(root, slug) / "red.json").exists()
                and rule_on("first-verify-attacks") else [])
@@ -1997,6 +2058,7 @@ def verify(root, slug, refreeze=True):  # noqa: C901
     red_path, frozen_path = d / "red.json", d / "frozen.json"
     checked = [r for r in results if r["status"] != "unchecked"]
     mine = task_changes(root, start, changed)
+    size = fix_size(root, start, mine) if task.get("route") == "fix" else None
     snapshot = {c["id"]: {"text": c["text"], "source": c["source"], "check": c["check"]} for c in task["criteria"]}
     lost = [f.name for f in (d / "start.json", red_path, frozen_path) if f.exists() and _state(f, None) is None]
     if owned_lost:
@@ -2057,7 +2119,8 @@ def verify(root, slug, refreeze=True):  # noqa: C901
     inputs_left = input_warnings(task) + reading_quote_warnings(task, request_text)
     warnings = (check_warnings(task, request_text, load_notes(root, slug)) + coverage_warnings(task) + length_warnings(task)
                 + inputs_left
-                + (late_attacks(root, slug, red) if standard else []))
+                + (late_attacks(root, slug, red) if standard else [])
+                + ([_fix_limit_line(slug, size)] if _fix_over(size) else []))
     fails_path = d / "fails.json"  # consecutive failing verifies per criterion, for the escalation rule
     fails = _state(fails_path, {})
     fails = {r["id"]: fails.get(r["id"], 0) + 1 if r["status"] == "failing" and not first else 0 for r in results}
@@ -2081,7 +2144,8 @@ def verify(root, slug, refreeze=True):  # noqa: C901
           "fingerprint": fingerprint(root, snap), "content": task_content(root, slug, snap), "task_sha": _task_sha(root, slug),
           "verified_inputs": _verify_inputs(root, slug, ran_notes),
           "results": results, "summary": summary, "attacks": attacks, "seconds": checks_s,
-          "owned": owned_on, "owned_files": owned_files(root, slug), "owned_cases": cases_now, "owned_hand": hand_now}
+          "owned": owned_on, "owned_files": owned_files(root, slug), "owned_cases": cases_now, "owned_hand": hand_now,
+          "fix_size": size}
     (_dir(root, slug) / "evidence.json").write_text(json.dumps(ev, indent=2))
     return ev
 
@@ -3031,6 +3095,7 @@ RULE_GROUPS = {
     "guard": "the guard hook denies edits and commands that break Herd's rules during a task",
     "gate": "the Stop gate keeps the agent working until the task is done",
     "commit": "herd done needs the work committed when pull requests are on",
+    "fix-route": "the fix route: a small change, and a first verify with a failing and a passing check",
 }
 RULES = (
     ("no-evidence", "evidence", "no evidence yet: `herd verify` has not run"),
@@ -3071,6 +3136,9 @@ RULES = (
     ("gate-not-done", "gate", "the task is not done: the stop is blocked"),
     ("gate-state-unreadable", "gate", "a state file of the task is unreadable: the stop is blocked"),
     ("done-uncommitted", "commit", "`herd done` with uncommitted work while pull requests are on"),
+    ("fix-diff-limit", "fix-route", "a fix task changed more code files or added more lines than FIX_LIMIT, or its size is unknown"),
+    ("fix-red-failed", "fix-route", "a fix task's first verify had no failing check"),
+    ("fix-red-passed", "fix-route", "a fix task's first verify had no passing check"),
 )
 
 
@@ -3616,6 +3684,25 @@ def problems(root, slug):  # noqa: C901
     if ev.get("route") != "quick":
         out += attack_problems(root, slug, ev)
         out += design_problems(root, slug)
+    if ev.get("route") == "fix":
+        out += _fix_problems(slug, ev)
+    return out
+
+
+def _fix_problems(slug, ev):
+    """The fix route's refusals (group fix-route): the diff limit and the two red checks."""
+    out, size, red = [], ev.get("fix_size"), ev.get("red") or {}
+    if rule_on("fix-diff-limit"):
+        if size is None:
+            out.append(f"fix route: the size of the change cannot be told (no commit at herd init). Finish on the "
+                       f"standard route: herd cancel {slug}; herd init {slug}-std \"<goal>\"; herd note --late-red \"<why>\"")
+        elif _fix_over(size):
+            out.append(_fix_limit_line(slug, size))
+    if red and red.get("failed") == 0 and rule_on("fix-red-failed"):
+        out.append("fix route: no check failed at the first verify, so the fix is not shown to change anything")
+    if red and red.get("total", 0) - red.get("failed", 0) == 0 and rule_on("fix-red-passed"):
+        out.append("fix route: no check passed at the first verify; add one that guards the existing behaviour "
+                   "(the tests of the module you change)")
     return out
 
 
@@ -3856,7 +3943,7 @@ def _slug_arg(root, args, none_ok=False):
 
 
 USAGE = {
-    "init": 'herd init <slug> "<goal>" [--request "<message>"] [--quick "<check>"] [--worktree] [--branch <name>]',
+    "init": 'herd init <slug> "<goal>" [--request "<message>"] [--quick "<check>" | --fix "<check>"] [--worktree] [--branch <name>]',
     "check": "herd check [slug]",
     "note": 'herd note --found|--fixed [--closes N (the open note it resolves)]|--open|--decision|--late-red|--human-change|--owned-changed|--tried [--attack bad-input|collision|one-bad-part|recount|refusal|other-reading --check "<command>" [--timeout S] | --covered-by <criterion id> (recount, refusal, other-reading) [--refuses "<command>"] [--example "<command>" [--cases DIR (inside owned/, each {in} a case)] | --expect "<text>" [--expect-changed "<reason>"]]] "text"',
     "detect": "herd detect",
@@ -3875,7 +3962,7 @@ USAGE = {
     "preinit": "herd preinit   (PreToolUse hook on Bash: before `herd init`, records files the session already edited)",
     "guard": "herd guard   (PreToolUse hook: denies edits to secrets and Herd's state, irreversible commands and "
              "background Herd subagents)",
-    "triage": 'herd triage "<text>" [--json]',
+    "triage": 'herd triage "<text>" [--json]   (a risk line, then the route: fix or standard)',
     "rules": "herd rules [--names]   (the refusals by rule group; --names: the group names only)",
 }
 
@@ -3941,6 +4028,7 @@ def main(argv):  # noqa: C901
     try:
         if cmd == "init":
             quick, args = _opt(args, "--quick")
+            fix, args = _opt(args, "--fix")
             request, args = _opt(args, "--request")
             branch, args = _opt(args, "--branch")
             worktree = "--worktree" in args
@@ -3951,7 +4039,7 @@ def main(argv):  # noqa: C901
                 check_branch_option(root, branch, worktree)
             if worktree:
                 path, base, left, source = init_worktree(root, args[0], args[1], quick_check=quick, request=request,
-                                                         branch=branch)
+                                                         branch=branch, fix_check=fix)
                 print(f"created worktree {path} on branch {branch or 'herd/' + args[0]}, cut from {base}. Work from there: in Claude "
                       "Code, EnterWorktree with that path; otherwise cd into it. Run every herd command from it.")
                 if left:
@@ -3960,7 +4048,7 @@ def main(argv):  # noqa: C901
                     print(f"request: from {source}")
                 return 0
             check_worktree_rule(root, args[0], branch)
-            source = init_task(root, args[0], args[1], quick_check=quick, request=request)
+            source = init_task(root, args[0], args[1], quick_check=quick, request=request, fix_check=fix)
             if source:
                 print(f"request: from {source}")
             if _git(root, "rev-parse", "--git-dir"):  # Herd state never shows in `git status` or `git add -A`
@@ -3970,7 +4058,10 @@ def main(argv):  # noqa: C901
                 print(f"switched to new branch {branch or 'herd/' + args[0]}, cut from {base}")
             if warn:
                 print(f"warning: {warn}", file=sys.stderr)
-            if quick is None:
+            if fix is not None:
+                print(f"created fix task {args[0]} (Haiku for design and build): C1 is the check, which must fail at the "
+                      "first verify; add C2 for the tests of the module you change, then run `herd verify`")
+            elif quick is None:
                 print(f"created .herd/tasks/{args[0]}/task.toml (commented template): add criteria with checks, then run `herd check`")
             else:
                 print(f"created quick task {args[0]} with one criterion: run `herd verify` and expect it to fail first")
@@ -4198,7 +4289,12 @@ def main(argv):  # noqa: C901
             why = ", ".join(risk["floor_rules"]) or "default: no path rule matched"
             if rec.get("status") == "fallback":  # never hide a broken config behind the default
                 why = f"fallback: {rec.get('cause')}; check herd.toml"
-            print(json.dumps(rec, indent=2) if as_json else f"risk: {risk['effective']} ({why})")
+            tracked = [p for p in _git(root, "ls-files").decode().splitlines() if is_code(p, root)]
+            route, route_why = herd_triage.suggest_route(rec, tracked)  # the structure of the repository, not the words
+            if as_json:
+                print(json.dumps(rec | {"route": route}, indent=2))
+            else:
+                print(f"risk: {risk['effective']} ({why})\nroute: {route} ({route_why})")
     except UsageError as e:
         if str(e):
             print(f"herd: {e}", file=sys.stderr)

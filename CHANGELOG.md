@@ -13,6 +13,9 @@ Why, as given in issue #241: to measure what each group of rules is worth, a ben
 - `herd rules` prints each rule group with its meaning, then each refusal in it (id and what it refuses), and a count. `herd rules --names` prints only the group names. Any other argument is refused.
 - A switch for benchmark runs: with `HERD_BENCH_RUN=1` and `HERD_BENCH_RULES_OFF=<group>`, the refusals of that one group do not fire. Without `HERD_BENCH_RUN=1` the switch is ignored, and an unknown group changes nothing.
 - `run_leg.py --rule-off GROUP` starts a benchmark leg with the switch set. The group must be one of `herd rules --names`; an unknown group, or two different groups, is refused before anything is created.
+- The fix route for bug fixes and refactors of existing code (issue #288). `herd triage "<text>"` prints a second line, `route: fix (...)` or `route: standard (...)`, from the repository's structure: fix when it tracks code and no floor rule matched. `--json` gets a `route` key. The draft's rule that every named file must exist is dropped: 5 of 18 fix requests in the recorded runs name files that are not in the repository.
+- `herd init <slug> "<goal>" --fix "<check>"` starts a fix task: the check is C1 and must fail at the first verify, design and build run on Haiku (an explicit `[models]` key in herd.toml still wins), and an empty check or a high risk floor is refused.
+- Group `fix-route` (`herd rules`): `herd done` refuses a fix task with more than 5 code files or 150 added lines since `herd init`, and its first verify with no failing check or no passing check. `herd verify` warns once the limit is crossed. The limit of 5 files comes from the 0.18.1 runs: refactors there touch at most 4 code files, and at most 115 added lines (the lines limit stays 150).
 
 ## 0.18.1
 

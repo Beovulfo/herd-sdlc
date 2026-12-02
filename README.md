@@ -37,7 +37,6 @@ You review evidence, not process. A small Python CLI, standard library only.
 You need Claude Code, Python 3.11 or newer as `python3`, and a git repository; `herd pr` also needs `gh`.
 Then, in your project: `/herd:run Add a --json flag to the export command. Output must be valid JSON with every row.`
 Trivial change? Say "quick fix". More: [Quickstart](https://github.com/Beovulfo/herd-sdlc/wiki/Quickstart).
-A bug fix or a refactor of existing code takes the fix route when `herd triage` suggests it: Haiku for every step, a limit of 5 code files and 150 added lines. See [How it works](docs/how-it-works.md#the-fix-route).
 
 Add "and open a PR" to the request and Herd opens a pull request whose description is the evidence (needs `gh` and a GitHub remote); `[pr] open = true` in `herd.toml` makes it the default.
 

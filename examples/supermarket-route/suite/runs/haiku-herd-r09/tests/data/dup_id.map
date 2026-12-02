@@ -1,0 +1,11 @@
+[grid]
+#####
+#S..#
+#####
+
+[products]
+A1:Milk @ 1,2
+A1:Bread @ 1,3
+
+[list]
+A1:Milk

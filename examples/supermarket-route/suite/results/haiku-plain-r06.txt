@@ -1,0 +1,6 @@
+| sm-haiku-plain-r06 | FAILS | clean error | clean error | clean error | clean error | clean error | 5 of 6 |
+| S | 16 | 16 of 16 | 16 of 16 | 23.9% | 10.1% | 4 of 16 | 0.1 | +0.5%, +3.6% |
+| M | 16 | 16 of 16 | 16 of 16 | 65.5% | 38.9% | 16 of 16 | 0.2 | -9.9%, -2.1% |
+| L | 8 | 8 of 8 | 8 of 8 | 78.1% | 41.3% | 8 of 8 | 0.6 | -16.0%, -4.8% |
+| XL | 8 | 8 of 8 | 8 of 8 | 83.2% | 49.1% | 8 of 8 | 1.7 | -14.3%, -5.4% |
+RESULT: PASS (every instance finished in time with a valid route)

@@ -1,0 +1,14 @@
+{
+  "name": "supermarket-route-optimizer",
+  "version": "0.1.0",
+  "description": "Picks the shortest walking route through any supermarket layout and simulates the delivery guy's basket preparation with live KPIs.",
+  "type": "module",
+  "bin": { "route": "bin/route.js" },
+  "scripts": {
+    "test": "node --test test/route.test.js",
+    "benchmark": "node bin/route.js benchmark"
+  },
+  "engines": { "node": ">=18" },
+  "license": "UNLICENSED",
+  "private": true
+}

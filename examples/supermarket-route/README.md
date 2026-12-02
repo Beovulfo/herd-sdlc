@@ -29,6 +29,24 @@ python3 examples/supermarket-route/verifier/run_leg.py --name haiku-herd-v0.12.1
   --model claude-haiku-5-5 --prompt examples/supermarket-route/prompt.md --herd-tag v0.12.1
 ```
 
+`--herd-toml FILE` starts every run with a `herd.toml` in the project, so a leg can set a Herd option, for example `[models]` with `design = "haiku"` against the default Sonnet design. The file is copied byte for byte to `work/herd.toml` inside the baseline commit, for every task type, so it looks like a project file and not a run edit. It needs `--herd-tag` (a plain leg has no Herd) and a file that parses as TOML; the leg refuses otherwise. Without it no `herd.toml` is created. Put the setting in the leg's name, as in:
+
+```
+python3 examples/supermarket-route/verifier/run_leg.py --name smallfix-design-haiku --runs 6 --model claude-haiku-5-5 \
+  --task swe-verified --instance ID --herd-tag v0.18.1 --herd-toml design-haiku.toml
+```
+
+A repository task keeps its instances in `examples/TASK/instances.json`: a non-empty JSON list of objects with `id` (letters, digits, `.`, `_`, `-`), `repo` (the URL, a record only), `base_commit` (a hex sha of 7 to 64 digits) and `prompt` (a file inside the task folder, not in `verifier/`). `--task TASK --instance ID` starts each run from the snapshot of that instance, in `$HERD_BENCH_CACHE/TASK/ID` (default `~/.cache/herd-bench/TASK/ID`). `run_leg` never fetches. Fill the cache by hand, for example `git clone <repo> ~/.cache/herd-bench/TASK/ID`; a bare clone or a clone with later commits also works. Each run gets only the base commit's tree as one local commit, with no remote and no history. The leg refuses when the snapshot is not a git repository, borrows objects (`objects/info/alternates`), has a submodule, does not hold the base commit, or has file names that cannot all be kept on this file system (such as names that differ only by case on macOS); when the cache, the snapshot or the task's `verifier/` sits where a run could read it; when an id or field is invalid, or the prompt file is empty, not UTF-8 or outside the task. An explicit `--prompt` still wins over the instance's prompt.
+
+A task with a venv in the cache gives each run its own copy of that venv, first on `PATH`, outside HOME. The venv is
+`TASK/_venv/ID` (one per instance, as swe-verified has) or `TASK/_venv` (one shared by every instance, as refactor-bench
+has), and exactly one of the two may exist. Its base interpreter is copied too when it sits under HOME, and every path
+that named the cache is rewritten. The package resolves from the run's `work/` folder (a source folder under `src/`, or
+the top of the tree). The leg refuses a venv that is missing, incomplete, doubled, unreadable or dangling, a base under
+HOME that is HOME itself or has no `os.py`, a file named like the hidden verifier in the copy, and a root whose path has
+a space in it. Each run needs about the venv plus its interpreter in disk space. With `--herd-tag` and a venv older than
+Python 3.11, `python3` runs Herd's scripts on a 3.11 Python and everything else on the venv.
+
 Herd's hooks run the first `python3` on `PATH` and need Python 3.11 or newer. The sandbox hides your home folder, so with `--herd-tag` the leg refuses to start when that Python is older or sits under `~` (as a Python installed by `uv` does). `--python DIR` copies a Python install, the folder that holds `bin/python3`, into each run and puts it first on `PATH`. Each run also sets `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`, so `claude -p` does not stop background agents 10 minutes after the last turn.
 
 Check the sandbox on your machine and Claude Code version before a leg (about one cent):

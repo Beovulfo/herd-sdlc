@@ -1,0 +1,6 @@
+stop_id,stop_name
+STA,Station
+MKT,Market
+UNI,University
+HOS,Hospital
+DEP,Depot

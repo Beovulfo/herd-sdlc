@@ -1,0 +1,6 @@
+stop_id,stop_name,stop_lat,stop_lon
+A,Airport,52.30,4.76
+B,Central,52.37,4.90
+C,Museum,52.36,4.88
+D,Harbour,52.39,4.92
+X,Depot,52.20,4.60

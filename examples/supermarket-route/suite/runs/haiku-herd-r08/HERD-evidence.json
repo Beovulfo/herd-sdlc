@@ -1,0 +1,367 @@
+{
+  "task": "supermarket-route-optimizer",
+  "goal": "Build a route optimizer for a supermarket delivery picker: simulate step by step the picker route, measure time-to-prepare-basket and distance-covered in real time, compare against the list-order route, and demonstrate >30% time saving.",
+  "at": "2026-12-01T23:31:53Z",
+  "head": "505741fdf72e731903ff664964bbdb3c58ce9b11",
+  "dirty": false,
+  "route": "standard",
+  "test_budget": "Tested via the CLI `python3 -m supermarket.cli` and unit tests in tests/: generated layouts of several families (open hall, parallel aisles, serpentine, random obstacles, disconnected pockets, 1xN, 1x1) plus a 300x300 scale run with a time limit; independent recount of distance/time by a plain BFS in the test; a 200x200 benchmark store with 5 seeded 30-item lists. NOT tested: real store floor plans, one-way aisles, congestion, other pickers, vertical (multi-floor) layouts, non-integer walking speeds beyond a smoke check, lists over about 200 items for optimality.",
+  "known_limits": "Time = walking cells / speed (default 1 cell per second) + pick seconds (default 5 per item); the saving can fall under 30% when the list is tiny (under about 8 items), when pick time dominates, or in a store so small that every route is short. For more than 12 items the order is a heuristic, not proven optimal. A product on a shelf (blocked) cell is picked from any walkable orthogonal neighbour; ties between equal routes are broken deterministically but not necessarily the same as another implementation.",
+  "notes": [
+    {
+      "at": "2026-12-01T23:20:26Z",
+      "kind": "decision",
+      "text": "request.md holds the /herd:run message from the session log, not --request; the human's words win; --request was: build a route optimizer that works inside any supermarket, even very big ones, whatever its layout. It uses as input the MAP of the supermarket with all the products localised in the map with the product ID and the short-name, and the list of products (id:short name) requested by a customer. The goal is to find the best route for the \"delivery guy\" that is preparing the basket and shipping the shopping list to the customer. Success looks like we can simulate step by step the route of the delivery guy, measuring in real time the KPIs: \"time-to-prepare-basket\" and \"distance-covered\", and compare it with the list-order route (not optimized) so we can demonstrate that our optimization algorithm successfully saves more than 30% of time for the basket to be ready",
+      "elapsed_s": 0
+    },
+    {
+      "at": "2026-12-01T23:22:18Z",
+      "kind": "decision",
+      "text": "Map is a text scenario (GRID or EDGES + PRODUCTS + LIST); time = walk 1s/cell + 5s/pick; picker ends at E (or S); Held-Karp up to 12 items; details in ANSWERS.md",
+      "elapsed_s": 112
+    },
+    {
+      "at": "2026-12-01T23:22:18Z",
+      "kind": "decision",
+      "text": "Human criteria C1 and C4 quoted from request; C4's >30% claim is proven on the agent-proposed 200x200 benchmark C5 (5 seeds, 30 items); tests are written by the builder",
+      "elapsed_s": 112
+    },
+    {
+      "at": "2026-12-01T23:22:18Z",
+      "kind": "tried",
+      "text": "bad input at CLI: missing file, unreadable, malformed grid, no S, unknown char, unknown list id, empty list, bad --list path, non-numeric options: one stderr message, non-zero, no Traceback",
+      "elapsed_s": 112,
+      "attack": "bad-input",
+      "check": "python3 -m unittest tests.test_errors"
+    },
+    {
+      "at": "2026-12-01T23:22:18Z",
+      "kind": "tried",
+      "text": "two products with the same name on different ids and two products on the same cell are both served; the same id given twice with different data is refused",
+      "elapsed_s": 112,
+      "attack": "collision",
+      "check": "python3 -m unittest tests.test_collision",
+      "refuses": "python3 -m supermarket.cli .herd/tasks/supermarket-route-optimizer/owned/contradiction.txt"
+    },
+    {
+      "at": "2026-12-01T23:22:18Z",
+      "kind": "tried",
+      "text": "an unreachable product that is not on the list is skipped and the answer is unchanged; an unreachable product that is requested fails with a message",
+      "elapsed_s": 112,
+      "attack": "one-bad-part",
+      "check": "python3 -m unittest tests.test_badpart",
+      "refuses": "python3 -m supermarket.cli .herd/tasks/supermarket-route-optimizer/owned/unreachable_requested.txt"
+    },
+    {
+      "at": "2026-12-01T23:22:18Z",
+      "kind": "tried",
+      "text": "recompute distance, time and step count from the trace with a separate plain BFS on generated layouts, 200x200 benchmark and collision inputs",
+      "elapsed_s": 112,
+      "attack": "recount",
+      "check": "python3 -m unittest tests.test_recount"
+    },
+    {
+      "at": "2026-12-01T23:22:19Z",
+      "kind": "tried",
+      "text": "every refusal (unreachable requested product, E unreachable, disconnected pockets) is confirmed by separate flood fill on random generated grids, and no reachable product is refused",
+      "elapsed_s": 113,
+      "attack": "refusal",
+      "check": "python3 -m unittest tests.test_refusal"
+    },
+    {
+      "at": "2026-12-01T23:22:19Z",
+      "kind": "tried",
+      "text": "map readings: grid text vs graph of nodes and edges; list readings: one per line vs comma separated vs LIST section vs --list file; tests generate each reading with code that calls no project code, program serves all",
+      "elapsed_s": 113,
+      "attack": "other-reading",
+      "check": "python3 -m unittest tests.test_readings",
+      "example": "python3 -m supermarket.cli {in}",
+      "cases": ".herd/tasks/supermarket-route-optimizer/owned/cases"
+    },
+    {
+      "at": "2026-12-01T23:30:52Z",
+      "kind": "fixed",
+      "text": "Test fixtures had errors: a stray product character in a grid, a wrong expectation for a shelf product (4, not 2), and a graph expected order. Fixed in the tests; the program was right in each case.",
+      "elapsed_s": 626
+    },
+    {
+      "at": "2026-12-01T23:30:53Z",
+      "kind": "decision",
+      "text": "Optimized route never longer than list-order: when the heuristic (over 12 products) ends longer, the list order is used; reason: the claim is a saving, not a loss; override: drop the comparison in planner.optimize.",
+      "elapsed_s": 627
+    },
+    {
+      "at": "2026-12-01T23:30:53Z",
+      "kind": "decision",
+      "text": "Same id given twice with identical data is accepted; different data is refused; reason: the request does not say which wins; override: change _products in scenario.py.",
+      "elapsed_s": 627
+    },
+    {
+      "at": "2026-12-01T23:30:53Z",
+      "kind": "open",
+      "text": "The 30% saving is shown on a synthetic 200 by 200 store with 30 random shelf products; real store floor plans are not tested. Tiny lists can save less than 30%.",
+      "elapsed_s": 627
+    },
+    {
+      "at": "2026-12-01T23:30:53Z",
+      "kind": "open",
+      "text": "Lists above 12 products use a heuristic: the route is not proven optimal.",
+      "elapsed_s": 627
+    }
+  ],
+  "inputs": [
+    {
+      "human": "the MAP of the supermarket with all the products localised in the map with the product ID and the short-name",
+      "program": "A scenario text file: section GRID (rows of chars: # blocked/shelf, . walkable, S start, E checkout optional) or section EDGES (graph: `nodeA nodeB weight`), then section PRODUCTS with lines `id:short name@row,col` (grid) or `id:short name@node` (graph). Any size and shape.",
+      "readings": [
+        "the MAP of the supermarket with all the products localised in the map with the product ID and the short-name",
+        "a rectangular grid of cells where products sit on cells",
+        "a graph of waypoints joined by weighted edges where products sit on nodes"
+      ]
+    },
+    {
+      "human": "the list of products (id:short name) requested by a customer",
+      "program": "Section LIST of the scenario file, or a separate file given with --list: one `id:short name` per line, or several separated by commas on one line; order is the customer's list order.",
+      "readings": [
+        "the list of products (id:short name) requested by a customer",
+        "one product per line in list order",
+        "comma-separated products on a single line"
+      ]
+    }
+  ],
+  "inputs_left": [],
+  "red": {
+    "failed": 7,
+    "total": 7,
+    "code_before": [],
+    "code_hidden": [],
+    "stashed": []
+  },
+  "red_unreadable": false,
+  "timing": {
+    "started_at": "2026-12-01T23:20:26Z",
+    "elapsed_s": 687,
+    "first_verify_s": 118
+  },
+  "human_not_verbatim": [],
+  "risk": {
+    "start": "medium",
+    "changed": "low",
+    "effective": "medium",
+    "rules": []
+  },
+  "legacy": false,
+  "human_changed": [],
+  "human_corrected": [],
+  "checks_changed": [],
+  "human_checks_changed": [],
+  "added_after_red": [],
+  "warnings": [],
+  "escalate": [],
+  "fingerprint": "55ec4fc554960ad542782460a59198b1c8a379cf",
+  "content": "6caef4f699052c5c5c3955feab079c762b65c3f0",
+  "task_sha": "6853be34a6d39a05ceee64b0b5baecd84efdb5da",
+  "verified_inputs": "badc70927d08b81eac0064a674cc581049d19163",
+  "results": [
+    {
+      "id": "C1",
+      "text": "build a route optimizer that works inside any supermarket, even very big ones, whatever its layout",
+      "source": "human",
+      "check": "python3 -m unittest tests.test_layouts",
+      "coverage": "Proves valid optimized routes on generated layouts of 7 families incl. random ones, disconnected pockets and 1x1; scale: largest 300x300 store with 60 items, time limit 30 s; not real floor plans.",
+      "exit_code": 0,
+      "output_tail": "..\n----------------------------------------------------------------------\nRan 2 tests in 4.123s\n\nOK\n",
+      "status": "passing",
+      "zero_tests": false,
+      "seconds": 4.2
+    },
+    {
+      "id": "C2",
+      "text": "Given a scenario file (grid or graph map with id:short name@position products) and a customer list of id:short name (lines or comma separated, inline or via --list), when the CLI runs, then every requested product is located and served.",
+      "source": "agent-proposed",
+      "check": "python3 -m unittest tests.test_inputs",
+      "coverage": null,
+      "exit_code": 0,
+      "output_tail": "....\n----------------------------------------------------------------------\nRan 4 tests in 0.298s\n\nOK\n",
+      "status": "passing",
+      "zero_tests": false,
+      "seconds": 0.4
+    },
+    {
+      "id": "C3",
+      "text": "Given a map and a list, when optimizing, then the pickup order visits each requested product exactly once from start S to end E, and for up to 8 items its walking distance equals the brute-force minimum.",
+      "source": "agent-proposed",
+      "check": "python3 -m unittest tests.test_optimizer",
+      "coverage": null,
+      "exit_code": 0,
+      "output_tail": "...\n----------------------------------------------------------------------\nRan 3 tests in 1.103s\n\nOK\n",
+      "status": "passing",
+      "zero_tests": false,
+      "seconds": 1.2
+    },
+    {
+      "id": "C4",
+      "text": "we can simulate step by step the route of the delivery guy, measuring in real time the KPIs: \"time-to-prepare-basket\" and \"distance-covered\", and compare it with the list-order route (not optimized) so we can demonstrate that our optimization algorithm successfully saves more than 30% of time for the basket to be ready",
+      "source": "human",
+      "check": "python3 -m unittest tests.test_simulation tests.test_benchmark",
+      "coverage": "Proves per-step trace with running KPIs, list-order baseline, compare output and >30% saving on the benchmark; not that real pickers match the time model.",
+      "exit_code": 0,
+      "output_tail": "....\nseed 11: list-order time 6374, optimized time 3090, saving 51.5%\n\nseed 22: list-order time 6618, optimized time 3028, saving 54.2%\n\nseed 33: list-order time 6012, optimized time 2496, saving 58.5%\n\nseed 44: list-order time 5844, optimized time 3062, saving 47.6%\n\nseed 55: list-order time 6776, optimized time 2612, saving 61.5%\n.\n----------------------------------------------------------------------\nRan 5 tests in 3.999s\n\nOK\n",
+      "status": "passing",
+      "zero_tests": false,
+      "seconds": 4.1
+    },
+    {
+      "id": "C5",
+      "text": "Given a 200x200 benchmark supermarket and 5 seeded random 30-item lists, when comparing optimized to list-order, then time-to-prepare-basket is more than 30% lower for every list.",
+      "source": "agent-proposed",
+      "check": "python3 -m unittest tests.test_benchmark",
+      "coverage": null,
+      "exit_code": 0,
+      "output_tail": ".\nseed 11: list-order time 6374, optimized time 3090, saving 51.5%\n\nseed 22: list-order time 6618, optimized time 3028, saving 54.2%\n\nseed 33: list-order time 6012, optimized time 2496, saving 58.5%\n\nseed 44: list-order time 5844, optimized time 3062, saving 47.6%\n\nseed 55: list-order time 6776, optimized time 2612, saving 61.5%\n.\n----------------------------------------------------------------------\nRan 2 tests in 3.698s\n\nOK\n",
+      "status": "passing",
+      "zero_tests": false,
+      "seconds": 3.8
+    },
+    {
+      "id": "C6",
+      "text": "Given a missing, malformed, unknown-id, unreachable-product or empty-list input, when the CLI runs, then it prints one clear message to stderr, exits non-zero and never prints a traceback.",
+      "source": "agent-proposed",
+      "check": "python3 -m unittest tests.test_errors",
+      "coverage": null,
+      "exit_code": 0,
+      "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 2.333s\n\nOK\n",
+      "status": "passing",
+      "zero_tests": false,
+      "seconds": 2.5
+    },
+    {
+      "id": "C7",
+      "text": "Given any scenario, when simulating with strategy optimized or list-order, then one step is one event line (a move to an adjacent cell or one pick) carrying running distance-covered and time-to-prepare-basket, and the last KPI line equals the last step.",
+      "source": "agent-proposed",
+      "check": "python3 -m unittest tests.test_simulation",
+      "coverage": null,
+      "exit_code": 0,
+      "output_tail": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.305s\n\nOK\n",
+      "status": "passing",
+      "zero_tests": false,
+      "seconds": 0.4
+    }
+  ],
+  "summary": {
+    "passing": 7,
+    "failing": 0,
+    "unchecked": 0
+  },
+  "attacks": [
+    {
+      "attack": "bad-input",
+      "text": "bad input at CLI: missing file, unreadable, malformed grid, no S, unknown char, unknown list id, empty list, bad --list path, non-numeric options: one stderr message, non-zero, no Traceback",
+      "at": "2026-12-01T23:22:18Z",
+      "check": "python3 -m unittest tests.test_errors",
+      "exit_code": 0,
+      "covered_by": null,
+      "output_tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 2.304s\n\nOK\n",
+      "zero_tests": false,
+      "cases": null,
+      "status": "passing",
+      "seconds": 2.4,
+      "vacuous": false
+    },
+    {
+      "attack": "collision",
+      "text": "two products with the same name on different ids and two products on the same cell are both served; the same id given twice with different data is refused",
+      "at": "2026-12-01T23:22:18Z",
+      "check": "python3 -m unittest tests.test_collision",
+      "exit_code": 0,
+      "covered_by": null,
+      "output_tail": "....\n----------------------------------------------------------------------\nRan 4 tests in 0.305s\n\nOK\n",
+      "zero_tests": false,
+      "cases": null,
+      "status": "passing",
+      "seconds": 0.4,
+      "vacuous": false,
+      "refuses": "python3 -m supermarket.cli .herd/tasks/supermarket-route-optimizer/owned/contradiction.txt"
+    },
+    {
+      "attack": "one-bad-part",
+      "text": "an unreachable product that is not on the list is skipped and the answer is unchanged; an unreachable product that is requested fails with a message",
+      "at": "2026-12-01T23:22:18Z",
+      "check": "python3 -m unittest tests.test_badpart",
+      "exit_code": 0,
+      "covered_by": null,
+      "output_tail": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.360s\n\nOK\n",
+      "zero_tests": false,
+      "cases": null,
+      "status": "passing",
+      "seconds": 0.5,
+      "vacuous": false,
+      "refuses": "python3 -m supermarket.cli .herd/tasks/supermarket-route-optimizer/owned/unreachable_requested.txt"
+    },
+    {
+      "attack": "recount",
+      "text": "recompute distance, time and step count from the trace with a separate plain BFS on generated layouts, 200x200 benchmark and collision inputs",
+      "at": "2026-12-01T23:22:18Z",
+      "check": "python3 -m unittest tests.test_recount",
+      "exit_code": 0,
+      "covered_by": null,
+      "output_tail": "..\n----------------------------------------------------------------------\nRan 2 tests in 0.825s\n\nOK\n",
+      "zero_tests": false,
+      "cases": null,
+      "status": "passing",
+      "seconds": 0.9,
+      "vacuous": false
+    },
+    {
+      "attack": "refusal",
+      "text": "every refusal (unreachable requested product, E unreachable, disconnected pockets) is confirmed by separate flood fill on random generated grids, and no reachable product is refused",
+      "at": "2026-12-01T23:22:19Z",
+      "check": "python3 -m unittest tests.test_refusal",
+      "exit_code": 0,
+      "covered_by": null,
+      "output_tail": ".\n----------------------------------------------------------------------\nRan 1 test in 4.515s\n\nOK\n",
+      "zero_tests": false,
+      "cases": null,
+      "status": "passing",
+      "seconds": 4.6,
+      "vacuous": false
+    },
+    {
+      "attack": "other-reading",
+      "text": "map readings: grid text vs graph of nodes and edges; list readings: one per line vs comma separated vs LIST section vs --list file; tests generate each reading with code that calls no project code, program serves all",
+      "at": "2026-12-01T23:22:19Z",
+      "check": "python3 -m unittest tests.test_readings",
+      "exit_code": 0,
+      "covered_by": null,
+      "output_tail": "...\n----------------------------------------------------------------------\nRan 3 tests in 1.112s\n\nOK\n",
+      "zero_tests": false,
+      "cases": ".herd/tasks/supermarket-route-optimizer/owned/cases",
+      "status": "passing",
+      "seconds": 1.2,
+      "vacuous": false,
+      "example": "python3 -m supermarket.cli {in}",
+      "expect": null,
+      "example_output": ""
+    }
+  ],
+  "seconds": 26.8,
+  "owned": true,
+  "owned_files": {
+    "cases/line.in": "037aa4e233964a62664e68f9384e9b7bfe6125e0",
+    "cases/line.out": "b590f6d9f151c6af4aac1048ee022ab6ee5af8c0",
+    "contradiction.txt": "566278aa5351fc19e9ec252936f174bf817fd019",
+    "unreachable_requested.txt": "7b3073372bcba830201f6328f6dbbf69cd0e7215"
+  },
+  "owned_cases": [
+    {
+      "name": "line",
+      "in": "037aa4e23396",
+      "out": "b590f6d9f151"
+    }
+  ],
+  "owned_hand": {
+    "name": "line",
+    "in": "GRID\nS.....E\nPRODUCTS\n1:milk@0,5\n2:eggs@0,2\nLIST\n1:milk\n2:eggs",
+    "out": "ROUTE optimized: 2:eggs 1:milk\nstep 1 move 0,1 distance=1 time=1\nstep 2 move 0,2 distance=2 time=2\nstep 3 pick 2:eggs at 0,2 distance=2 time=7\nstep 4 move 0,3 distance=3 time=8\nstep 5 move 0,4 distance=4 time=9\nstep 6 move 0,5 distance=5 time=10\nstep 7 pick 1:milk at 0,5 distance=5 time=15\nstep 8 move 0,6 distance=6 time=16\nKPI strategy=optimized time-to-prepare-basket=16 distance-covered=6"
+  }
+}

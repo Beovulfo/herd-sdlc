@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="780" viewBox="0 0 1180 780" font-family="Helvetica, Arial, sans-serif">
+<rect width="1180" height="780" fill="#ffffff"/>
+<text x="40" y="50" font-size="28" font-weight="bold" fill="#191919" text-anchor="start">Herd against plain Claude: every run, mean ± sd</text>
+<circle cx="45" cy="76" r="5" fill="#257de0"/>
+<text x="56" y="81" font-size="15" font-weight="normal" fill="#666666" text-anchor="start">Herd</text>
+<circle cx="195" cy="76" r="5" fill="#f47230"/>
+<text x="206" y="81" font-size="15" font-weight="normal" fill="#666666" text-anchor="start">Plain Haiku</text>
+<circle cx="345" cy="76" r="5" fill="#00b894"/>
+<text x="356" y="81" font-size="15" font-weight="normal" fill="#666666" text-anchor="start">Plain Sonnet</text>
+<text x="40" y="110" font-size="22" font-weight="bold" fill="#191919" text-anchor="start">bus-transfer: Herd fully correct in 10 of 10</text>
+<text x="230" y="138" font-size="14" font-weight="normal" fill="#666666" text-anchor="start">Quality, 0 to 48</text>
+<text x="590" y="138" font-size="14" font-weight="normal" fill="#666666" text-anchor="start">Mean ± sd</text>
+<text x="700" y="138" font-size="14" font-weight="normal" fill="#666666" text-anchor="start">Fully correct</text>
+<text x="830" y="138" font-size="14" font-weight="normal" fill="#666666" text-anchor="start">$ per run</text>
+<text x="980" y="138" font-size="14" font-weight="normal" fill="#666666" text-anchor="start">Minutes</text>
+<text x="1140" y="138" font-size="14" font-weight="normal" fill="#666666" text-anchor="end">n</text>
+<text x="40" y="185" font-size="16" font-weight="bold" fill="#191919" text-anchor="start">Herd</text>
+<line x1="230" y1="180" x2="560" y2="180" stroke="#dddddd" stroke-width="1"/>
+<circle cx="560.0" cy="174" r="5" fill="#257de0" fill-opacity="0.6" stroke="#257de0" stroke-width="1"/>
+<circle cx="560.0" cy="177" r="5" fill="#257de0" fill-opacity="0.6" stroke="#257de0" stroke-width="1"/>
+<circle cx="560.0" cy="180" r="5" fill="#257de0" fill-opacity="0.6" stroke="#257de0" stroke-width="1"/>
+<circle cx="560.0" cy="183" r="5" fill="#257de0" fill-opacity="0.6" stroke="#257de0" stroke-width="1"/>
+<circle cx="560.0" cy="186" r="5" fill="#257de0" fill-opacity="0.6" stroke="#257de0" stroke-width="1"/>
+<circle cx="560.0" cy="174" r="5" fill="#257de0" fill-opacity="0.6" stroke="#257de0" stroke-width="1"/>
+<circle cx="560.0" cy="177" r="5" fill="#257de0" fill-opacity="0.6" stroke="#257de0" stroke-width="1"/>
+<circle cx="560.0" cy="180" r="5" fill="#257de0" fill-opacity="0.6" stroke="#257de0" stroke-width="1"/>
+<circle cx="560.0" cy="183" r="5" fill="#257de0" fill-opacity="0.6" stroke="#257de0" stroke-width="1"/>
+<circle cx="560.0" cy="186" r="5" fill="#257de0" fill-opacity="0.6" stroke="#257de0" stroke-width="1"/>
+<line x1="560.0" y1="166" x2="560.0" y2="194" stroke="#191919" stroke-width="2"/>
+<text x="590" y="185" font-size="16" font-weight="bold" fill="#191919" text-anchor="start">48.0 ± 0.0</text>
+<text x="700" y="185" font-size="16" font-weight="normal" fill="#191919" text-anchor="start">10 of 10</text>
+<text x="830" y="185" font-size="16" font-weight="normal" fill="#191919" text-anchor="start">$0.539 ± 0.156</text>
+<text x="980" y="185" font-size="16" font-weight="normal" fill="#191919" text-anchor="start">9.9 ± 2.1 min</text>
+<text x="1140" y="185" font-size="16" font-weight="normal" fill="#191919" text-anchor="end">10</text>
+<text x="40" y="229" font-size="16" font-weight="bold" fill="#191919" text-anchor="start">Plain Haiku</text>
+<line x1="230" y1="224" x2="560" y2="224" stroke="#dddddd" stroke-width="1"/>
+<circle cx="560.0" cy="218" r="5" fill="#f47230" fill-opacity="0.6" stroke="#f47230" stroke-width="1"/>
+<circle cx="498.1" cy="218" r="5" fill="#f47230" fill-opacity="0.6" stroke="#f47230" stroke-width="1"/>
+<circle cx="560.0" cy="221" r="5" fill="#f47230" fill-opacity="0.6" stroke="#f47230" stroke-width="1"/>
+<circle cx="498.1" cy="221" r="5" fill="#f47230" fill-opacity="0.6" stroke="#f47230" stroke-width="1"/>
+<circle cx="560.0" cy="224" r="5" fill="#f47230" fill-opacity="0.6" stroke="#f47230" stroke-width="1"/>
+<circle cx="498.1" cy="224" r="5" fill="#f47230" fill-opacity="0.6" stroke="#f47230" stroke-width="1"/>
+<circle cx="498.1" cy="227" r="5" fill="#f47230" fill-opacity="0.6" stroke="#f47230" stroke-width="1"/>
+<circle cx="498.1" cy="230" r="5" fill="#f47230" fill-opacity="0.6" stroke="#f47230" stroke-width="1"/>
+<circle cx="560.0" cy="227" r="5" fill="#f47230" fill-opacity="0.6" stroke="#f47230" stroke-width="1"/>
+<circle cx="539.4" cy="218" r="5" fill="#f47230" fill-opacity="0.6" stroke="#f47230" stroke-width="1"/>
+<line x1="527.0" y1="210" x2="527.0" y2="238" stroke="#191919" stroke-width="2"/>
+<text x="590" y="229" font-size="16" font-weight="bold" fill="#191919" text-anchor="start">43.2 ± 4.5</text>
+<text x="700" y="229" font-size="16" font-weight="normal" fill="#191919" text-anchor="start">2 of 10</text>
+<text x="830" y="229" font-size="16" font-weight="normal" fill="#191919" text-anchor="start">$0.391 ± 0.150</text>
+<text x="980" y="229" font-size="16" font-weight="normal" fill="#191919" text-anchor="start">10.0 ± 3.2 min</text>
+<text x="1140" y="229" font-size="16" font-weight="normal" fill="#191919" text-anchor="end">10</text>
+<text x="40" y="273" font-size="16" font-weight="bold" fill="#191919" text-anchor="start">Plain Sonnet</text>
+<line x1="230" y1="268" x2="560" y2="268" stroke="#dddddd" stroke-width="1"/>
+<circle cx="560.0" cy="262" r="5" fill="#00b894" fill-opacity="0.6" stroke="#00b894" stroke-width="1"/>
+<circle cx="560.0" cy="265" r="5" fill="#00b894" fill-opacity="0.6" stroke="#00b894" stroke-width="1"/>
+<circle cx="560.0" cy="268" r="5" fill="#00b894" fill-opacity="0.6" stroke="#00b894" stroke-width="1"/>
+<circle cx="498.1" cy="262" r="5" fill="#00b894" fill-opacity="0.6" stroke="#00b894" stroke-width="1"/>
+<circle cx="560.0" cy="271" r="5" fill="#00b894" fill-opacity="0.6" stroke="#00b894" stroke-width="1"/>
+<circle cx="560.0" cy="274" r="5" fill="#00b894" fill-opacity="0.6" stroke="#00b894" stroke-width="1"/>
+<circle cx="560.0" cy="262" r="5" fill="#00b894" fill-opacity="0.6" stroke="#00b894" stroke-width="1"/>
+<circle cx="560.0" cy="265" r="5" fill="#00b894" fill-opacity="0.6" stroke="#00b894" stroke-width="1"/>
+<circle cx="560.0" cy="268" r="5" fill="#00b894" fill-opacity="0.6" stroke="#00b894" stroke-width="1"/>
+<circle cx="560.0" cy="271" r="5" fill="#00b894" fill-opacity="0.6" stroke="#00b894" stroke-width="1"/>
+<line x1="553.8" y1="254" x2="553.8" y2="282" stroke="#191919" stroke-width="2"/>
+<text x="590" y="273" font-size="16" font-weight="bold" fill="#191919" text-anchor="start">47.1 ± 2.8</text>
+<text x="700" y="273" font-size="16" font-weight="normal" fill="#191919" text-anchor="start">9 of 10</text>
+<text x="830" y="273" font-size="16" font-weight="normal" fill="#191919" text-anchor="start">$0.613 ± 0.113</text>
+<text x="980" y="273" font-size="16" font-weight="normal" fill="#191919" text-anchor="start">5.0 ± 1.5 min</text>
+<text x="1140" y="273" font-size="16" font-weight="normal" fill="#191919" text-anchor="end">10</text>
+<text x="40" y="322" font-size="22" font-weight="bold" fill="#191919" text-anchor="start">supermarket-route: Herd fully correct in 10 of 10</text>
+<text x="230" y="350" font-size="14" font-weight="normal" fill="#666666" text-anchor="start">Quality, 0 to 48</text>
+<text x="590" y="350" font-size="14" font-weight="normal" fill="#666666" text-anchor="start">Mean ± sd</text>
+<text x="700" y="350" font-size="14" font-weight="normal" fill="#666666" text-anchor="start">Fully correct</text>
+<text x="830" y="350" font-size="14" font-weight="normal" fill="#666666" text-anchor="start">$ per run</text>
+<text x="980" y="350" font-size="14" font-weight="normal" fill="#666666" text-anchor="start">Minutes</text>
+<text x="1140" y="350" font-size="14" font-weight="normal" fill="#666666" text-anchor="end">n</text>
+<text x="40" y="397" font-size="16" font-weight="bold" fill="#191919" text-anchor="start">Herd</text>
+<line x1="230" y1="392" x2="560" y2="392" stroke="#dddddd" stroke-width="1"/>
+<circle cx="560.0" cy="386" r="5" fill="#257de0" fill-opacity="0.6" stroke="#257de0" stroke-width="1"/>
+<circle cx="560.0" cy="389" r="5" fill="#257de0" fill-opacity="0.6" stroke="#257de0" stroke-width="1"/>
+<circle cx="560.0" cy="392" r="5" fill="#257de0" fill-opacity="0.6" stroke="#257de0" stroke-width="1"/>
+<circle cx="560.0" cy="395" r="5" fill="#257de0" fill-opacity="0.6" stroke="#257de0" stroke-width="1"/>
+<circle cx="560.0" cy="398" r="5" fill="#257de0" fill-opacity="0.6" stroke="#257de0" stroke-width="1"/>
+<circle cx="560.0" cy="386" r="5" fill="#257de0" fill-opacity="0.6" stroke="#257de0" stroke-width="1"/>
+<circle cx="560.0" cy="389" r="5" fill="#257de0" fill-opacity="0.6" stroke="#257de0" stroke-width="1"/>
+<circle cx="560.0" cy="392" r="5" fill="#257de0" fill-opacity="0.6" stroke="#257de0" stroke-width="1"/>
+<circle cx="560.0" cy="395" r="5" fill="#257de0" fill-opacity="0.6" stroke="#257de0" stroke-width="1"/>
+<circle cx="560.0" cy="398" r="5" fill="#257de0" fill-opacity="0.6" stroke="#257de0" stroke-width="1"/>
+<line x1="560.0" y1="378" x2="560.0" y2="406" stroke="#191919" stroke-width="2"/>
+<text x="590" y="397" font-size="16" font-weight="bold" fill="#191919" text-anchor="start">48.0 ± 0.0</text>
+<text x="700" y="397" font-size="16" font-weight="normal" fill="#191919" text-anchor="start">10 of 10</text>
+<text x="830" y="397" font-size="16" font-weight="normal" fill="#191919" text-anchor="start">$0.512 ± 0.072</text>
+<text x="980" y="397" font-size="16" font-weight="normal" fill="#191919" text-anchor="start">9.6 ± 1.4 min</text>
+<text x="1140" y="397" font-size="16" font-weight="normal" fill="#191919" text-anchor="end">10</text>
+<text x="40" y="441" font-size="16" font-weight="bold" fill="#191919" text-anchor="start">Plain Haiku</text>
+<line x1="230" y1="436" x2="560" y2="436" stroke="#dddddd" stroke-width="1"/>
+<circle cx="291.9" cy="430" r="5" fill="#f47230" fill-opacity="0.6" stroke="#f47230" stroke-width="1"/>
+<circle cx="560.0" cy="430" r="5" fill="#f47230" fill-opacity="0.6" stroke="#f47230" stroke-width="1"/>
+<circle cx="532.5" cy="430" r="5" fill="#f47230" fill-opacity="0.6" stroke="#f47230" stroke-width="1"/>
+<circle cx="312.5" cy="430" r="5" fill="#f47230" fill-opacity="0.6" stroke="#f47230" stroke-width="1"/>
+<circle cx="312.5" cy="433" r="5" fill="#f47230" fill-opacity="0.6" stroke="#f47230" stroke-width="1"/>
+<circle cx="560.0" cy="433" r="5" fill="#f47230" fill-opacity="0.6" stroke="#f47230" stroke-width="1"/>
+<circle cx="312.5" cy="436" r="5" fill="#f47230" fill-opacity="0.6" stroke="#f47230" stroke-width="1"/>
+<line x1="411.7" y1="422" x2="411.7" y2="450" stroke="#191919" stroke-width="2"/>
+<text x="590" y="441" font-size="16" font-weight="bold" fill="#191919" text-anchor="start">26.4 ± 19.0</text>
+<text x="700" y="441" font-size="16" font-weight="normal" fill="#191919" text-anchor="start">2 of 7</text>
+<text x="830" y="441" font-size="16" font-weight="normal" fill="#191919" text-anchor="start">$0.100 ± 0.033</text>
+<text x="980" y="441" font-size="16" font-weight="normal" fill="#191919" text-anchor="start">7.2 ± 2.7 min</text>
+<text x="1140" y="441" font-size="16" font-weight="normal" fill="#191919" text-anchor="end">7</text>
+<text x="40" y="485" font-size="16" font-weight="bold" fill="#191919" text-anchor="start">Plain Sonnet</text>
+<line x1="230" y1="480" x2="560" y2="480" stroke="#dddddd" stroke-width="1"/>
+<circle cx="560.0" cy="474" r="5" fill="#00b894" fill-opacity="0.6" stroke="#00b894" stroke-width="1"/>
+<circle cx="560.0" cy="477" r="5" fill="#00b894" fill-opacity="0.6" stroke="#00b894" stroke-width="1"/>
+<circle cx="539.4" cy="474" r="5" fill="#00b894" fill-opacity="0.6" stroke="#00b894" stroke-width="1"/>
+<circle cx="312.5" cy="474" r="5" fill="#00b894" fill-opacity="0.6" stroke="#00b894" stroke-width="1"/>
+<line x1="493.0" y1="466" x2="493.0" y2="494" stroke="#191919" stroke-width="2"/>
+<text x="590" y="485" font-size="16" font-weight="bold" fill="#191919" text-anchor="start">38.2 ± 17.6</text>
+<text x="700" y="485" font-size="16" font-weight="normal" fill="#191919" text-anchor="start">2 of 4</text>
+<text x="830" y="485" font-size="16" font-weight="normal" fill="#191919" text-anchor="start">$0.573 ± 0.031</text>
+<text x="980" y="485" font-size="16" font-weight="normal" fill="#191919" text-anchor="start">5.0 ± 1.1 min</text>
+<text x="1140" y="485" font-size="16" font-weight="normal" fill="#191919" text-anchor="end">4</text>
+<text x="40" y="534" font-size="22" font-weight="bold" fill="#191919" text-anchor="start">Harder bug fixes: 7 pytest instances, 3 runs per arm</text>
+<text x="590" y="562" font-size="14" font-weight="normal" fill="#666666" text-anchor="start">Resolved of 7 per run</text>
+<text x="830" y="562" font-size="14" font-weight="normal" fill="#666666" text-anchor="start">$ per task</text>
+<rect x="40" y="595" width="12" height="12" fill="#257de0"/>
+<text x="60" y="609" font-size="16" font-weight="bold" fill="#191919" text-anchor="start">Herd</text>
+<text x="590" y="609" font-size="16" font-weight="bold" fill="#191919" text-anchor="start">6.0 ± 0.0</text>
+<text x="830" y="609" font-size="16" font-weight="normal" fill="#191919" text-anchor="start">$0.259</text>
+<rect x="40" y="639" width="12" height="12" fill="#f47230"/>
+<text x="60" y="653" font-size="16" font-weight="bold" fill="#191919" text-anchor="start">Plain Haiku</text>
+<text x="590" y="653" font-size="16" font-weight="bold" fill="#191919" text-anchor="start">6.0 ± 0.0</text>
+<text x="830" y="653" font-size="16" font-weight="normal" fill="#191919" text-anchor="start">$0.014</text>
+<text x="40" y="688" font-size="14" font-weight="normal" fill="#666666" text-anchor="start">Plain Sonnet resolved pytest-5840, which both fail, in 3 of 3 runs.</text>
+<text x="40" y="722" font-size="15" font-weight="normal" fill="#666666" text-anchor="start">Small tasks: 1 run each. Herd is no better than plain there, about 20 times the cost.</text>
+<text x="40" y="746" font-size="15" font-weight="normal" fill="#666666" text-anchor="start">Short arms: Plain Haiku 7, Plain Sonnet 4 runs. Data is public and rerunnable: examples/SUITE.md.</text>
+</svg>

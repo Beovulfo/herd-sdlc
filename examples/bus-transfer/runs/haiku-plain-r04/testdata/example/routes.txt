@@ -1,0 +1,4 @@
+route_id,route_short_name,route_long_name,route_type
+r1,12,Uptown,3
+r2,7,Hospital Line,3
+r3,N1,Night Owl,3

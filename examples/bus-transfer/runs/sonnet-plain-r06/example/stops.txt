@@ -1,0 +1,7 @@
+stop_id,stop_name,stop_lat,stop_lon
+CEN,Central Station,52.0000,4.0000
+MKT,Market Square,52.0100,4.0000
+UNI,University,52.0200,4.0000
+HOS,Hospital,52.0200,4.0200
+AIR,Airport,52.0500,4.0500
+DEP,Depot,52.1000,4.1000

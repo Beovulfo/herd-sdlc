@@ -1,0 +1,5 @@
+route_id,service_id,trip_id
+R1,WKD,T1
+R5,WKD,T5a
+R5,WKD,T5b
+R9,WKE,TN9

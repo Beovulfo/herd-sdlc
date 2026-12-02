@@ -1,0 +1,6 @@
+{"stops":[{"id":"A","name":"Alpha"},{"id":"B","name":"Bravo"},{"id":"C","name":"Charlie"}],
+ "routes":[
+  {"id":"R1","stops":["A","B"],"trips":[{"id":"T1","times":["08:05","08:20"]}]},
+  {"id":"R2","stops":["B","C"],"trips":[{"id":"T2","times":["08:22","08:40"]},{"id":"T3","times":["08:25","08:50"]}]},
+  {"id":"R3","stops":["A","C"],"trips":[{"id":"T4","times":["08:00","09:30"]}]}
+ ]}

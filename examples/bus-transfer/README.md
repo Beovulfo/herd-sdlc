@@ -2,6 +2,10 @@
 
 Benchmark 2, next to [`supermarket-route`](../supermarket-route). The same prompt goes to several runs, with and without Herd, and a hidden verifier scores the code each run wrote. It checks Herd on a second, different task: earliest arrival on a timetable, not a route in a store.
 
+![Four journeys planned by a stored Herd run: stops on a map, legs in one colour per trip, changes, and waits on a time axis](images/journey.png)
+
+The image is drawn by [`images/make_images.py`](images/make_images.py) from real journeys of the stored run `haiku-herd-r01`, each checked by the verifier's oracle and journey checks first.
+
 | | |
 | --- | --- |
 | [`prompt.md`](prompt.md) | the prompt every run receives, verbatim |
@@ -37,6 +41,7 @@ Decisions the verifier makes for the prompt's open words, so any reading is judg
 - "Departure time": leave at or after it.
 - A timetable has one time per stop (arrival equals departure), so a run that stores a single time loses nothing.
 - The probe counts no bad input as handled when the project fails the normal scenario.
+- The probe judges a crash from the exit status plus the runtime's own panic or uncaught-error marker on stderr (Go, Rust, Node, Python), never from the agent's wording. A refusal that only mentions "panic" is a clean error. The markers and a non-Python shim are in `verifier/ADAPTER_SPEC.md`.
 - Output that is not UTF-8 fails the case (or the probe scenario) without stopping the run. A selection with no cases (hand cases exist at size S only) is an error, never a pass.
 
 The reference solver is a reachability search over waiting and riding. `bus_verify.py reference` must pass every case; `static` (plain Dijkstra on stops, then follow the path) and `nochange` (ignores the change time) must fail the time-dependent and the change cases. `verifier/test_bus_verify.py` checks all three, and checks the oracle, the reference solver and a plain search against each other on generated and purely random networks.
@@ -71,4 +76,4 @@ python3 examples/bus-transfer/verifier/bus_verify.py file:<adapter.py> <run>/wor
 
 Report per leg: valid cases (mean and standard deviation across runs, from `CASES valid N of M`), runs with all cases valid, bad inputs handled of 6, cost per run, active minutes and the Herd version. The bar for Herd is 6 of 6 runs with all cases valid. Add `--json FILE` to keep one row per case. Check the verifier itself with `python3 -m unittest discover -s examples/bus-transfer/verifier -p 'test_bus_verify.py'`. It checks sizes S to L; set `BUS_FULL=1`, as CI does, to add XL.
 
-No leg has run yet: this folder holds the task and its verifier. The legs and their numbers are added to a `BENCHMARK.md` here when they run.
+The first legs have run: see [`BENCHMARK.md`](BENCHMARK.md) for the setup, the table and the caveats. The stored runs, adapters and results are in `runs/`, `adapters/` and `results/`.

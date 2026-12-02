@@ -1,0 +1,7 @@
+stop A Alpha
+stop B Beta
+stop Z Zed
+route R A B
+trip T R 08:00 08:10
+conn X A 09:00 Q 09:10
+query A Z 07:00

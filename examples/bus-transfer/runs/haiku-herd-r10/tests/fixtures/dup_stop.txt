@@ -1,0 +1,6 @@
+stop A Alpha
+stop A Other
+stop B Beta
+route R A B
+trip T R 08:00 08:10
+query A B 07:00

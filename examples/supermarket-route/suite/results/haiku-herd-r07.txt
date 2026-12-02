@@ -1,0 +1,6 @@
+| sm-haiku-herd-v0.18.1-r07 | ok | clean error | ok | ok | clean error | clean error | 6 of 6 |
+| S | 16 | 16 of 16 | 16 of 16 | 26.1% | 11.3% | 5 of 16 | 0.1 | +0.0%, +0.0% |
+| M | 16 | 16 of 16 | 16 of 16 | 68.0% | 40.1% | 16 of 16 | 0.2 | -9.2%, -2.4% |
+| L | 8 | 8 of 8 | 8 of 8 | 78.8% | 41.7% | 8 of 8 | 3.5 | -11.0%, -4.9% |
+| XL | 8 | 8 of 8 | 8 of 8 | 83.9% | 49.5% | 8 of 8 | 15.6 | -11.5%, -5.4% |
+RESULT: PASS (every instance finished in time with a valid route)

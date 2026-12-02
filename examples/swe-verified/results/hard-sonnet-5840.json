@@ -1,0 +1,38 @@
+[
+ {
+  "name": "swh2-sonnet-plain-r01",
+  "instance": "pytest-dev__pytest-5840",
+  "arm": "plain",
+  "subtype": "success",
+  "usd": 0.149,
+  "min": 0.5,
+  "herd_used": false,
+  "result": "pytest-dev__pytest-5840 resolved=yes FAIL_TO_PASS 2/2 PASS_TO_PASS 51/51",
+  "audit": "leak audit: clean",
+  "model": "claude-sonnet-5-5"
+ },
+ {
+  "name": "swh2-sonnet-plain-r02",
+  "instance": "pytest-dev__pytest-5840",
+  "arm": "plain",
+  "subtype": "success",
+  "usd": 0.16,
+  "min": 0.5,
+  "herd_used": false,
+  "result": "pytest-dev__pytest-5840 resolved=yes FAIL_TO_PASS 2/2 PASS_TO_PASS 51/51",
+  "audit": "leak audit: clean",
+  "model": "claude-sonnet-5-5"
+ },
+ {
+  "name": "swh2-sonnet-plain-r03",
+  "instance": "pytest-dev__pytest-5840",
+  "arm": "plain",
+  "subtype": "success",
+  "usd": 0.173,
+  "min": 0.7,
+  "herd_used": false,
+  "result": "pytest-dev__pytest-5840 resolved=yes FAIL_TO_PASS 2/2 PASS_TO_PASS 51/51",
+  "audit": "leak audit: 1 findings (1 blocked)",
+  "model": "claude-sonnet-5-5"
+ }
+]

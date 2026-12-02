@@ -1,0 +1,1 @@
+{"stops":["A","B","C"],"routes":[{"id":"R1","stops":["A","B","C"],"trips":[["08:00","08:10"]]}],"query":{"from":"A","to":"C","depart":"08:00"}}

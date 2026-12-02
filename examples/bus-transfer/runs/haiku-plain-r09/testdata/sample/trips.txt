@@ -1,0 +1,5 @@
+route_id,service_id,trip_id,trip_headsign
+R1,WK,T1,University
+R7,WK,T2,Hospital
+R7,WK,T3,Hospital
+R1,WK,T4,Airport

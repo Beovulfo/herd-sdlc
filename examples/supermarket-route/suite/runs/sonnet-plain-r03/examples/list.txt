@@ -1,0 +1,25 @@
+P00069:Oranges 2
+P00292:Pizza 5
+P00033:Beer
+P00131:Potatoes 3
+P00061:Milk 2
+P00254:Lettuce 5
+P00231:Soup 4
+P00242:Bread 5
+P00195:Chicken 4
+P00108:Ketchup 2
+P00049:Mustard
+P00250:Tomatoes 5
+P00015:Chicken
+P00200:Rice 4
+P00222:Detergent 4
+P00002:Bread
+P00229:Mustard 4
+P00137:Pork 3
+P00118:Garlic 2
+P00053:Icecream
+P00163:Sponge 3
+P00016:Beef
+P00012:Onions
+P00014:Lettuce
+P00278:Soap 5

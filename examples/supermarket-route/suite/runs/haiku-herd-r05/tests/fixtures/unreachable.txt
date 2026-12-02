@@ -1,0 +1,7 @@
+[map]
+S.#.E
+[products]
+1:milk@0,3
+2:eggs@0,1
+[list]
+1:milk

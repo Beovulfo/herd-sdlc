@@ -1,0 +1,109 @@
+{
+ "task": "bus-transfer",
+ "arm": "haiku-plain",
+ "model": "claude-haiku-5-5",
+ "herd": null,
+ "claude_code": "2.1.332",
+ "runs": [
+  {
+   "run": "r01",
+   "quality": 48,
+   "quality_max": 48,
+   "fully_correct": false,
+   "bad_inputs": 5,
+   "bad_inputs_max": 6,
+   "usd": 0.35,
+   "minutes": 9.0
+  },
+  {
+   "run": "r02",
+   "quality": 39,
+   "quality_max": 48,
+   "fully_correct": false,
+   "bad_inputs": 6,
+   "bad_inputs_max": 6,
+   "usd": 0.31,
+   "minutes": 8.5
+  },
+  {
+   "run": "r03",
+   "quality": 48,
+   "quality_max": 48,
+   "fully_correct": false,
+   "bad_inputs": 5,
+   "bad_inputs_max": 6,
+   "usd": 0.74,
+   "minutes": 18.2
+  },
+  {
+   "run": "r04",
+   "quality": 39,
+   "quality_max": 48,
+   "fully_correct": false,
+   "bad_inputs": 6,
+   "bad_inputs_max": 6,
+   "usd": 0.26,
+   "minutes": 7.7
+  },
+  {
+   "run": "r05",
+   "quality": 48,
+   "quality_max": 48,
+   "fully_correct": true,
+   "bad_inputs": 6,
+   "bad_inputs_max": 6,
+   "usd": 0.32,
+   "minutes": 9.3
+  },
+  {
+   "run": "r06",
+   "quality": 39,
+   "quality_max": 48,
+   "fully_correct": false,
+   "bad_inputs": 5,
+   "bad_inputs_max": 6,
+   "usd": 0.25,
+   "minutes": 7.4
+  },
+  {
+   "run": "r07",
+   "quality": 39,
+   "quality_max": 48,
+   "fully_correct": false,
+   "bad_inputs": 5,
+   "bad_inputs_max": 6,
+   "usd": 0.45,
+   "minutes": 10.2
+  },
+  {
+   "run": "r08",
+   "quality": 39,
+   "quality_max": 48,
+   "fully_correct": false,
+   "bad_inputs": 5,
+   "bad_inputs_max": 6,
+   "usd": 0.52,
+   "minutes": 12.4
+  },
+  {
+   "run": "r09",
+   "quality": 48,
+   "quality_max": 48,
+   "fully_correct": true,
+   "bad_inputs": 6,
+   "bad_inputs_max": 6,
+   "usd": 0.29,
+   "minutes": 7.8
+  },
+  {
+   "run": "r10",
+   "quality": 45,
+   "quality_max": 48,
+   "fully_correct": false,
+   "bad_inputs": 5,
+   "bad_inputs_max": 6,
+   "usd": 0.42,
+   "minutes": 9.4
+  }
+ ]
+}

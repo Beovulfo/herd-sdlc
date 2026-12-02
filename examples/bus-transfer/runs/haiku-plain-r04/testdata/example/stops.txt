@@ -1,0 +1,7 @@
+stop_id,stop_name,stop_lat,stop_lon
+s1,Central,50.00,4.00
+s2,Market,50.01,4.00
+s3,Hospital,50.02,4.00
+s4,Airport,50.03,4.00
+s5,Island,50.50,4.50
+s6,Night Stop,50.00,4.10

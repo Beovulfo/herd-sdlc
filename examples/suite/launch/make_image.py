@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Draw the benchmark suite summary as SVG from the stored arm JSON files.
 
-  python3 examples/suite/launch/make_image.py [--suite SUITE.md] [--out summary.svg]
+  python3 examples/suite/launch/make_image.py [--suite SUITE.md] [--hard hard-0.18.1.json]
+      [--sonnet hard-sonnet-5840.json] [--out summary.svg]
 
 Standard library only. Every number is parsed from the arm files
-(statistics from report.py); SUITE.md only supplies the small-task cost ratio. A malformed or missing
+(statistics from report.py); SUITE.md only supplies the small-task cost ratio. The bug-fix panel is
+read from the harder SWE-bench result files in examples/swe-verified/results. A malformed or missing
 input ends with one line on stderr and exit 1. The PNG is made once from the SVG:
   rsvg-convert -o summary.png summary.svg
 """
@@ -13,6 +15,7 @@ import glob
 import json
 import os
 import re
+import statistics
 import sys
 from xml.sax.saxutils import escape
 
@@ -206,7 +209,82 @@ def arm_numbers(report, arm):
             "minutes": report.pm([r["minutes"] for r in runs], 1) + " min"}
 
 
-def svg(report, tasks, ratio):
+HARD_DEFAULT = os.path.join(EXAMPLES, "swe-verified", "results", "hard-0.18.1.json")
+SONNET_DEFAULT = os.path.join(EXAMPLES, "swe-verified", "results", "hard-sonnet-5840.json")
+ROW_FIELDS = ("name", "instance", "arm", "usd", "result")
+
+
+def is_resolved(row):
+    return "resolved=yes" in row["result"]
+
+
+def run_index(row, path):
+    m = re.search(r"r(\d\d)$", row["name"])
+    if not m:
+        raise Refused(f"{path}: run name does not end in rNN: {row['name']}")
+    return m.group(1)
+
+
+def read_rows(path):
+    """The rows of one results file, checked for shape; a broken file is refused whole."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except OSError as e:
+        raise Refused(f"cannot read {path}: {e.strerror}")
+    except ValueError as e:
+        raise Refused(f"{path} is not valid JSON: {e}")
+    if not isinstance(data, list):
+        raise Refused(f"{path}: expected a list of rows")
+    for i, row in enumerate(data):
+        if not isinstance(row, dict):
+            raise Refused(f"{path}: row {i} is not an object")
+        missing = [k for k in ROW_FIELDS if k not in row]
+        if missing:
+            raise Refused(f"{path}: row {i} lacks {', '.join(missing)}")
+        if any(not isinstance(row[k], str) for k in ("name", "instance", "arm", "result")) \
+                or isinstance(row["usd"], bool) or not isinstance(row["usd"], (int, float)):
+            raise Refused(f"{path}: row {i} has a field of the wrong type")
+    names = [r["name"] for r in data]
+    repeated = sorted({n for n in names if names.count(n) > 1})
+    if repeated:
+        raise Refused(f"{path}: run name repeated: {repeated[0]}")
+    return data
+
+
+def hard_panel(hard_path, sonnet_path):
+    """Herd and plain Haiku from the 7-instance file; plain Sonnet from its own file.
+
+    Resolved of 7 per run is mean ± sd over run indexes; $ per task is the mean usd per row.
+    """
+    rows = read_rows(hard_path)
+    bad = sorted({r["arm"] for r in rows} - {"herd", "plain"})
+    if bad:
+        raise Refused(f"{hard_path}: arm {bad[0]} is not herd or plain")
+    instances = {r["instance"] for r in rows}
+    if len(instances) != 7:
+        raise Refused(f"{hard_path}: expected 7 instances, found {len(instances)}")
+    panel = {}
+    for arm in ("herd", "plain"):
+        mine = [r for r in rows if r["arm"] == arm]
+        runs = sorted({run_index(r, hard_path) for r in mine})
+        if len(runs) < 2:
+            raise Refused(f"{hard_path}: {arm} needs 2 or more runs, found {len(runs)}")
+        if len(mine) != 7 * len(runs):
+            raise Refused(f"{hard_path}: {arm} has {len(mine)} rows, expected 7 per run")
+        per_run = [sum(is_resolved(r) for r in mine if run_index(r, hard_path) == k) for k in runs]
+        panel[arm] = {"resolved": f"{statistics.fmean(per_run):.1f} ± {statistics.stdev(per_run):.1f}",
+                      "usd": f"${statistics.fmean(r['usd'] for r in mine):.3f}"}
+    srows = read_rows(sonnet_path)
+    insts = {r["instance"] for r in srows}
+    if len(insts) != 1:
+        raise Refused(f"{sonnet_path}: expected one instance, found {len(insts)}")
+    panel["sonnet"] = {"resolved": sum(is_resolved(r) for r in srows), "runs": len(srows),
+                       "instance": insts.pop().replace("pytest-dev__", "")}
+    return panel
+
+
+def svg(report, tasks, ratio, panel=None):
     W, X0, X1 = 1180, 230, 560
     body = []
 
@@ -257,6 +335,24 @@ def svg(report, tasks, ratio):
             text(1140, cy + 5, str(n["n"]), anchor="end")
             y += 44
         y += 40
+    if panel:
+        text(40, y, "Harder bug fixes: 7 pytest instances, 3 runs per arm", 22, "bold")
+        y += 28
+        text(590, y, "Resolved of 7 per run", 14, fill=MUTED)
+        text(830, y, "$ per task", 14, fill=MUTED)
+        y += 12
+        for key, arm in (("herd", "haiku-herd"), ("plain", "haiku-plain")):
+            label, colour = ARM_STYLE[arm]
+            cy = y + 30
+            body.append(f'<rect x="40" y="{cy - 9}" width="12" height="12" fill="{colour}"/>')
+            text(60, cy + 5, label, 16, "bold")
+            text(590, cy + 5, panel[key]["resolved"], 16, "bold")
+            text(830, cy + 5, panel[key]["usd"], 16)
+            y += 44
+        sonnet = panel["sonnet"]
+        text(40, y + 26, f"Plain Sonnet resolved {sonnet['instance']}, which both fail, in "
+                         f"{sonnet['resolved']} of {sonnet['runs']} runs.", 14, fill=MUTED)
+        y += 60
     short = [f"{ARM_STYLE[a['arm']][0]} {len(a['runs'])}" for t, g in sorted(tasks.items()) for a in g.values()
              if len(a["runs"]) < max(len(b["runs"]) for b in g.values())]
     cav = [f"Small tasks: 1 run each. Herd is no better than plain there, about {ratio} times the cost."]
@@ -275,12 +371,15 @@ def svg(report, tasks, ratio):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--suite", default=DEFAULT_SUITE)
+    ap.add_argument("--hard", default=HARD_DEFAULT)
+    ap.add_argument("--sonnet", default=SONNET_DEFAULT)
     ap.add_argument("--out", default=DEFAULT_OUT)
     args = ap.parse_args(argv)
     try:
         ratio = parse(args.suite)["ratio"]
+        panel = hard_panel(args.hard, args.sonnet)
         report, tasks = load_arms()
-        image = svg(report, tasks, ratio)
+        image = svg(report, tasks, ratio, panel)
         with open(args.out, "w", encoding="utf-8") as f:
             f.write(image)
     except Refused as e:

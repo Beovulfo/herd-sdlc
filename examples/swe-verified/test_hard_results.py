@@ -87,5 +87,39 @@ class TestHardResults(unittest.TestCase):
         self.assertIn("sandbox-blocked", sec)
 
 
+SONNET = HERE / "results" / "hard-sonnet-5840.json"
+
+
+def sonnet_rows():
+    return json.loads(SONNET.read_text())
+
+
+class TestSonnetResults(unittest.TestCase):
+    def test_rows(self):
+        r = sonnet_rows()
+        self.assertEqual(len(r), 3)
+        self.assertEqual({x["instance"] for x in r}, {"pytest-dev__pytest-5840"})
+        self.assertEqual({x["model"] for x in r}, {"claude-sonnet-5-5"})
+        self.assertEqual({x["arm"] for x in r}, {"plain"})
+        self.assertEqual(len({x["name"] for x in r}), 3)
+        self.assertTrue(all(resolved(x) for x in r))
+        for x in r:
+            self.assertRegex(x["audit"], r"^leak audit: (clean|\d+ findings \(\d+ blocked\))$")
+
+    def test_bad_rows_are_caught(self):
+        r = sonnet_rows()
+        bad = dict(r[0], result=r[0]["result"].replace("resolved=yes", "resolved=no"))
+        self.assertFalse(resolved(bad))
+        self.assertFalse(resolved({"result": ""}))
+
+    def test_suite_says_it(self):
+        sec = section()
+        r = sonnet_rows()
+        self.assertIn("hard-sonnet-5840.json", sec)
+        self.assertIn(f"{sum(resolved(x) for x in r)} of {len(r)} runs", sec)
+        self.assertIn(f"${statistics.mean(x['usd'] for x in r):.2f} per run", sec)
+        self.assertIn("plain Sonnet", sec)
+
+
 if __name__ == "__main__":
     unittest.main()

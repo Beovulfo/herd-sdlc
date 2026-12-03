@@ -180,7 +180,7 @@ class Section(unittest.TestCase):
         self.assertEqual(self.result.returncode, 0, self.result.stderr)
         self.assertIn(self.section, self.suite)
         self.assertTrue(self.section.startswith("## M6: Herd 0.19.0\n"))
-        self.assertIn(self.section + "## What this says", self.suite)
+        self.assertIn(self.section + "\n## What this says", self.suite)
 
     def test_intro(self):
         self.assertIn("115c828", self.section)
@@ -272,16 +272,15 @@ class Section(unittest.TestCase):
         run_w, mix, equal = self.r.changes()
         self.assertEqual(f"{run_w:.1f}", "-54.5")
         self.assertEqual(f"{equal:.1f}", "-10.4")
-        # The spec expects -21.4. The rule as written (unrounded means) gives -21.349, which prints -21.3.
+        # Unrounded inputs give -21.349. The release request quoted -21.4: the rounded 0.18.1 mean gives it.
         self.assertEqual(f"{mix:.1f}", "-21.3")
         self.assertAlmostEqual(mix, -21.349, places=3)
-        # Rounding the set means to 3 decimals first (as the SUITE table prints them) gives the -21.4 the spec quotes.
-        m6_r = {s: round(statistics.fmean([x["usd"] for x in self.r.m6_of(s)]), 3) for s in ("sm", "bus", "small", "hard")}
-        base_r = {s: round(statistics.fmean([x["usd"] for x in self.r.base_of(s)]), 3) for s in ("sm", "bus", "small", "hard")}
-        counts = {s: len(self.r.base_of(s)) for s in ("sm", "bus", "small", "hard")}
-        new_r = sum(counts[s] * m6_r[s] for s in counts) / sum(counts.values())
-        old_r = sum(counts[s] * base_r[s] for s in counts) / sum(counts.values())
-        self.assertEqual(f"{pct(new_r, old_r):.1f}", "-21.4")
+        base = {k: [x["usd"] for x in self.r.base_of(k)] for k in ("sm", "bus", "small", "hard")}
+        n = sum(len(v) for v in base.values())
+        new = sum(len(base[k]) * statistics.fmean([x["usd"] for x in self.r.m6_of(k)]) for k in base) / n
+        old = round(sum(sum(v) for v in base.values()) / n, 4)
+        self.assertEqual((old, f"{pct(new, old):.1f}"), (0.3576, "-21.4"))
+        self.assertIn("Dividing by the 0.18.1 mean rounded to $0.3576 gives -21.4 percent.", self.section)
         lines = self.section.splitlines()
         self.assertIn("| run-weighted | -54.5 percent | at least 20 percent lower | PASS |", lines)
         self.assertIn(f"| same task mix as 0.18.1 | {mix:.1f} percent | at least 20 percent lower | PASS |", lines)

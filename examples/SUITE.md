@@ -129,7 +129,10 @@ Cost bar: $ per run at least 20 percent lower than 0.18.1, in three weightings. 
 | same task mix as 0.18.1 | -21.3 percent | at least 20 percent lower | PASS |
 | equal weight per task set | -10.4 percent | at least 20 percent lower | FAIL |
 
+The release request quoted -21.4 percent for the same task mix. Dividing by the 0.18.1 mean rounded to $0.3576 gives -21.4 percent. The table rounds only the result.
+
 On the standard route cost rose by 17 percent on supermarket-route and 25 percent on bus-transfer, within noise; the Sonnet designer wrote its own reference solution in 6 of 12 runs against 2 of 20 in 0.18.1 (counted from the run transcripts, which are not committed).
+
 ## What this says
 
 - Herd with a Haiku builder passed every case in all 20 runs of the two tasks: 48 of 48 and 6 of 6 bad inputs each time.

@@ -40,7 +40,7 @@ PROBE_TOTAL = re.compile(r"\|\s*(\d+) of (\d+)\s*\|\s*$")
 DATE = "2026-12-03"
 ALPHA = 0.05
 BAR_PERCENT = 20.0
-# Recorded counts from the 0.18.1 designer transcripts (not committed).
+# Counted by hand from the designer transcripts of M6 and 0.18.1, which are not committed.
 DESIGNER_M6, DESIGNER_M6_RUNS, DESIGNER_018, DESIGNER_018_RUNS = 6, 12, 2, 20
 
 
@@ -482,6 +482,15 @@ def cost_table(base, m6, small):
     return lines
 
 
+def rounding_sentence(base, m6, small):
+    """The release request quoted -21.4 for the same task mix; rounding an input before dividing gives that."""
+    ref = {"sm": base["sm"], "bus": base["bus"], "small": small["default"], "hard": base["hard"]}
+    old = round(mean([r["usd"] for s in SETS for r in ref[s]]), 4)
+    new = sum(len(ref[s]) * mean([r["usd"] for r in m6[s]]) for s in SETS) / sum(len(ref[s]) for s in SETS)
+    return (f"The release request quoted -21.4 percent for the same task mix. Dividing by the 0.18.1 mean "
+            f"rounded to ${old:.4f} gives {pct(new, old):.1f} percent. The table rounds only the result.")
+
+
 def standard_route_sentence(base, m6):
     sm_change = pct(mean([r["usd"] for r in m6["sm"]]), mean([r["usd"] for r in base["sm"]]))
     bus_change = pct(mean([r["usd"] for r in m6["bus"]]), mean([r["usd"] for r in base["bus"]]))
@@ -522,6 +531,7 @@ def build_section(data):
               "Run-weighted is the bar as planned in issue 244.", "",
               "| Weighting | Change | Bar | Result |", "| --- | --- | --- | --- |"]
     lines += cost_table(base, m6, small)
+    lines += ["", rounding_sentence(base, m6, small)]
     lines += ["", standard_route_sentence(base, m6)]
     return "\n".join(lines) + "\n"
 

@@ -114,6 +114,40 @@ class TestRefusals(Base):
         self.assertEqual(code, 0, out)
 
 
+class RuleOffTests(Base):
+    """Issue #241: --rule-off GROUP puts the benchmark switch into each run's environment."""
+    GROUPS = subprocess.run([sys.executable, str(HERE.parents[2] / "plugin" / "scripts" / "herd.py"), "rules", "--names"],
+                            capture_output=True, text=True).stdout.split()
+
+    def test_known_group_reaches_the_run_environment(self):
+        self.assertTrue(self.GROUPS)
+        for group in self.GROUPS:
+            ns = rl.parse(self.args("--rule-off", group))
+            env = rl.run_env(self.tmp / "run-1", {**self.env, **rl.rule_off_env(ns)})
+            self.assertEqual((env["HERD_BENCH_RUN"], env["HERD_BENCH_RULES_OFF"]), ("1", group))
+
+    def test_without_the_flag_the_environment_has_no_switch(self):
+        env = rl.run_env(self.tmp / "run-1", {**self.env, **rl.rule_off_env(rl.parse(self.args()))})
+        self.assertNotIn("HERD_BENCH_RUN", env)
+        self.assertNotIn("HERD_BENCH_RULES_OFF", env)
+
+    def test_unknown_group_is_refused_before_anything_is_created(self):
+        code, out = run_main(self.args("--rule-off", "nope", "--dry-run"), self.env, [])
+        self.assertEqual(code, 2)
+        self.assertIn("nope", out)
+        self.assertNotIn("Traceback", out)
+
+    def test_two_different_groups_are_refused(self):
+        a, b = self.GROUPS[:2]
+        code, out = run_main(self.args("--rule-off", a, "--rule-off", b, "--dry-run"), self.env, [])
+        self.assertEqual(code, 2)
+        self.assertNotIn("Traceback", out)
+
+    def test_known_group_dry_run_passes(self):
+        code, out = run_main(self.args("--rule-off", self.GROUPS[0], "--dry-run"), self.env, [])
+        self.assertEqual(code, 0, out)
+
+
 class TestDryRun(Base):
     def test_old_layout_tag_is_archived_from_the_root(self):
         old = "685d69a"  # 0.12.1: the plugin sat at the repository root

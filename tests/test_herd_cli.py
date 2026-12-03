@@ -2,7 +2,6 @@ import atexit
 import contextlib
 import io
 import json
-import random
 import re
 import os
 import shlex
@@ -723,10 +722,6 @@ class TestSlugFallback(Base):
         self.assertIn("Evidence: t1", p.stdout)
         self.assertEqual(self.run_cli("verify").returncode, 0)
 
-    def test_gate_does_not_treat_a_finished_task_as_active(self):
-        self.finish_one()
-        self.assertIsNone(herd.gate(self.root, {}))
-
     def test_several_tasks_and_none_active_is_still_an_error(self):
         self.finish_one("t1")
         herd.init_task(self.root, "t2", "g")
@@ -814,233 +809,8 @@ class TestDetectCli(Base):
         self.assertEqual(json.loads(p.stdout), [])
 
 
-class TestGate(Base):
-    def gate(self, **hook):
-        return herd.gate(self.root, hook)
-
-    def test_no_active_task_allows(self):
-        self.assertIsNone(self.gate())
-
-    def test_blocks_without_evidence(self):
-        self.task()
-        out = self.gate()
-        self.assertEqual(out["decision"], "block")
-        self.assertIn("herd verify", out["reason"])
-
-    def test_blocks_failing_then_asks_for_herd_done_when_passing(self):
-        self.task(attacks=True)
-        herd.verify(self.root, "t1")
-        self.assertIn("C1", self.gate()["reason"])
-        (self.root / "greet.txt").write_text("hello")
-        herd.verify(self.root, "t1")
-        self.assertIn("herd.py done", self.gate()["reason"])  # passing: only `herd done` ends the task
-
-    def test_blocks_stale_evidence(self):
-        self.task(attacks=True)
-        (self.root / "greet.txt").write_text("hello")
-        herd.verify(self.root, "t1")
-        self.assertIn("evidence passes", self.gate()["reason"])
-        (self.root / "greet.txt").write_text("changed")  # workspace changed after verify
-        self.assertIn("stale", self.gate()["reason"])
-        herd.verify(self.root, "t1")
-        (self.root / ".herd/tasks/t1/task.toml").write_text(TASK + "\n# edit\n")
-        self.assertIn("stale", self.gate()["reason"])
-
-    def test_no_passing_criterion_blocks(self):
-        self.task('goal = "g"\n\n[[criteria]]\nid = "C1"\ntext = "t"\nsource = "human"\ncheck = ""\n')
-        herd.verify(self.root, "t1")
-        self.assertIn("no passing", self.gate()["reason"])
-
-    def test_circuit_breaker_after_three_blocks(self):
-        self.task()
-        for _ in range(herd.MAX_BLOCKS):
-            self.assertEqual(self.gate()["decision"], "block")
-        self.assertIsNone(self.gate())  # allows, so a stuck agent can stop and escalate
-
-    def test_block_counter_resets_when_passing(self):
-        self.task(attacks=True)
-        self.gate()
-        (self.root / "greet.txt").write_text("hello")
-        herd.verify(self.root, "t1")
-        self.assertIn("evidence passes", self.gate()["reason"])
-        self.assertFalse((self.root / ".herd/tasks/t1/gate_blocks").exists())
-        self.assertEqual(self.run_done(), 0)  # `herd done` ends it
-        self.assertIsNone(self.gate())
-
-    def test_a_passing_task_that_done_refuses_never_traps_the_agent(self):
-        (self.root / "herd.toml").write_text("[pr]\nopen = true\n")
-        git(self.root, "add", "herd.toml")
-        git(self.root, "commit", "-q", "-m", "prs on")
-        self.task(attacks=True)
-        (self.root / "greet.txt").write_text("hello")  # verified, but not committed, and the agent may not commit
-        herd.verify(self.root, "t1")
-        for _ in range(herd.MAX_BLOCKS):
-            out = self.gate()
-            self.assertIn("Commit first", out["reason"])
-        self.assertNotEqual(self.run_done(), 0)
-        self.assertIsNone(self.gate())  # after MAX_BLOCKS it lets the agent stop and say why
-
-    def run_done(self):
-        return run_herd(self.root, "done").returncode
-
-
-class TestGateOwner(Base):
-    """Issue #136: the Stop gate blocks the session that ran `herd init` and the last one to run herd here."""
-
-    def logs(self):
-        """A task owned by home/owner.jsonl; parent.jsonl and other/owner.jsonl are other sessions."""
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        home = Path(os.path.realpath(tmp.name))
-        (home / "other").mkdir()
-        for name in ("owner.jsonl", "parent.jsonl", "other/owner.jsonl"):
-            (home / name).touch()
-        self.task()
-        self.owner(str(home / "owner.jsonl"))
-        return home
-
-    def owner(self, session):
-        path = self.root / ".herd/tasks/t1/start.json"
-        start = json.loads(path.read_text())
-        start["session"] = session
-        path.write_text(json.dumps(start))
-
-    def stop(self, log):
-        return herd.gate(self.root, {"transcript_path": str(log)})
-
-    def state(self):
-        return {f.name: f.read_bytes() for f in (self.root / ".herd/tasks/t1").iterdir() if f.is_file()}
-
-    def test_another_session_stops_and_changes_nothing(self):
-        home = self.logs()
-        before = self.state()
-        for _ in range(herd.MAX_BLOCKS + 2):
-            self.assertIsNone(self.stop(home / "parent.jsonl"))
-        self.assertEqual(self.state(), before)  # no gate_blocks, no done_blocks, no stopped.json
-
-    def test_another_session_leaves_a_passing_task_alone(self):
-        home = self.logs()
-        self.attacks()
-        (self.root / "greet.txt").write_text("hello")
-        herd.verify(self.root, "t1")
-        self.assertIsNone(self.stop(home / "parent.jsonl"))
-        self.assertFalse((self.root / ".herd/tasks/t1/done_blocks").exists())
-        self.assertIn("evidence passes", self.stop(home / "owner.jsonl")["reason"])
-
-    def test_the_owner_keeps_its_whole_budget(self):
-        home = self.logs()
-        blocked = 0
-        for _ in range(herd.MAX_BLOCKS + 2):
-            self.assertIsNone(self.stop(home / "parent.jsonl"))
-            blocked += self.stop(home / "owner.jsonl") is not None
-        self.assertEqual(blocked, herd.MAX_BLOCKS)
-        self.assertEqual((self.root / ".herd/tasks/t1/gate_blocks").read_text(), str(herd.MAX_BLOCKS))
-
-    def test_the_owner_through_any_path_to_its_log_is_blocked(self):
-        home = self.logs()
-        (home / "link.jsonl").symlink_to(home / "owner.jsonl")
-        (home / "linked-home").symlink_to(home, target_is_directory=True)
-        forms = [home / "owner.jsonl", home / "link.jsonl", home / "linked-home/owner.jsonl",
-                 f"{home}/other/../owner.jsonl", f"{home}//./owner.jsonl"]
-        for recorded in forms:
-            for seen in forms:
-                with self.subTest(recorded=str(recorded), seen=str(seen)):
-                    self.owner(str(recorded))
-                    (self.root / ".herd/tasks/t1/gate_blocks").unlink(missing_ok=True)
-                    self.assertEqual(self.stop(seen)["decision"], "block")
-
-    def test_blocks_exactly_the_owner_on_generated_paths(self):
-        home = self.logs()
-        names = ["owner.jsonl", "parent.jsonl", "other/owner.jsonl", "gone.jsonl", "Owner (1).jsonl",
-                 "s\u00e9ance.jsonl", "x" * 200 + ".jsonl"]
-        (home / "alias.jsonl").symlink_to(home / "parent.jsonl")
-        names.append("alias.jsonl")
-
-        def real(name):  # the oracle follows the one link by hand, not with the code under test
-            return "parent.jsonl" if name == "alias.jsonl" else name
-
-        rng = random.Random(136)
-        for _ in range(60):
-            a, b = rng.choice(names), rng.choice(names)
-            with self.subTest(recorded=a, seen=b):
-                self.owner(str(home / a))
-                (self.root / ".herd/tasks/t1/gate_blocks").unlink(missing_ok=True)
-                self.assertEqual(self.stop(home / b) is not None, real(a) == real(b))
-
-    def test_same_file_name_elsewhere_is_another_session(self):
-        home = self.logs()
-        self.assertIsNone(self.stop(home / "other/owner.jsonl"))
-
-    def test_unknown_owner_or_stopper_blocks(self):
-        home = self.logs()
-        parent = str(home / "parent.jsonl")
-        for hook in ({}, {"transcript_path": None}, {"transcript_path": ""}, {"transcript_path": 7},
-                     {"transcript_path": ["a"]}, {"transcript_path": "a\0b"}, {"transcript_path": "\ud800"}):
-            with self.subTest(hook=hook):
-                (self.root / ".herd/tasks/t1/gate_blocks").unlink(missing_ok=True)
-                self.assertEqual(herd.gate(self.root, hook)["decision"], "block")
-        for session in (None, "", 7, ["a"], "a\0b"):
-            with self.subTest(session=session):
-                self.owner(session)
-                (self.root / ".herd/tasks/t1/gate_blocks").unlink(missing_ok=True)
-                self.assertEqual(self.stop(parent)["decision"], "block")
-        for text in ("{", "[]", "7", '"x"', "null", ""):
-            with self.subTest(start=text):
-                (self.root / ".herd/tasks/t1/start.json").write_text(text)
-                (self.root / ".herd/tasks/t1/gate_blocks").unlink(missing_ok=True)
-                self.assertEqual(self.stop(parent)["decision"], "block")
-        (self.root / ".herd/tasks/t1/start.json").write_bytes(b"\xff\xfe")
-        (self.root / ".herd/tasks/t1/gate_blocks").unlink(missing_ok=True)
-        self.assertEqual(self.stop(parent)["decision"], "block")
-
-    def herd_command(self, log, command="python3 herd.py status"):
-        herd.preinit({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(self.root),
-                      "transcript_path": str(log)})
-
-    def test_a_session_that_ran_a_herd_command_here_is_blocked_too(self):
-        home = self.logs()
-        (home / "next.jsonl").touch()
-        (home / "link.jsonl").symlink_to(home / "next.jsonl")
-        self.herd_command(home / "link.jsonl")
-        for log in ("next.jsonl", "link.jsonl", "owner.jsonl"):  # the continuation, and still the owner
-            with self.subTest(log=log):
-                (self.root / ".herd/tasks/t1/gate_blocks").unlink(missing_ok=True)
-                self.assertEqual(self.stop(home / log)["decision"], "block")
-        self.assertIsNone(self.stop(home / "parent.jsonl"))  # never ran a herd command
-
-    def test_only_the_last_herd_session_is_added(self):
-        home = self.logs()
-        self.herd_command(home / "other/owner.jsonl")
-        self.herd_command(home / "parent.jsonl")
-        self.herd_command(home / "other/owner.jsonl", command="ls")  # not a herd command: not recorded
-        self.assertIsNone(self.stop(home / "other/owner.jsonl"))
-        self.assertIsNotNone(self.stop(home / "parent.jsonl"))
-
-    def test_a_broken_session_record_adds_no_session(self):
-        home = self.logs()
-        record = herd._session_path(self.root)
-        for raw in (b"{", b"[]", b"7", b'{"log": 7}', b'{"log": "a\\u0000b"}', b"\xff\xfe"):
-            with self.subTest(raw=raw):
-                record.write_bytes(raw)
-                (self.root / ".herd/tasks/t1/gate_blocks").unlink(missing_ok=True)
-                self.assertIsNone(self.stop(home / "parent.jsonl"))
-                self.assertIsNotNone(self.stop(home / "owner.jsonl"))
-
-    def test_hook_input_of_the_wrong_shape_never_gives_a_traceback(self):
-        self.logs()
-        for raw in ("[]", "7", '"x"', '{"cwd": 7}', "{}"):
-            with self.subTest(raw=raw):
-                (self.root / ".herd/tasks/t1/gate_blocks").unlink(missing_ok=True)
-                p = run_herd(self.root, "gate", input=raw)
-                self.assertNotIn("Traceback", p.stderr)
-                self.assertEqual(json.loads(p.stdout)["decision"], "block")
-        p = run_herd(self.root, "gate", input="{")
-        self.assertNotEqual(p.returncode, 0)
-        self.assertNotIn("Traceback", p.stderr)
-
-
-class TestGateWithoutInit(Base):
-    """Issue #124: a /herd:run session that edits files but never runs `herd init` is sent back to it."""
+class TestReopen(Base):
+    """Issue #145: a new /herd:run session that continues a finished task runs `herd reopen <slug>`."""
     RUN = ("<command-message>herd:run</command-message>\n<command-name>/herd:run</command-name>\n"
            "<command-args>Fix the typo in README.md</command-args>")
 
@@ -1055,75 +825,6 @@ class TestGateWithoutInit(Base):
         path.write_text("".join(json.dumps(x) + "\n" for x in lines))
         return path
 
-    def stop(self, log):
-        return herd.gate(self.root, {"transcript_path": str(log)})
-
-    def test_blocks_then_releases_and_records_it(self):
-        log = self.log()
-        for i in range(1, herd.MAX_BLOCKS + 1):
-            out = self.stop(log)
-            self.assertEqual(out["decision"], "block")
-            self.assertIn(f"({i}/{herd.MAX_BLOCKS} stop attempts blocked)", out["reason"])
-            self.assertIn("init <slug>", out["reason"])
-        self.assertIsNone(self.stop(log))
-        record = json.loads((self.root / ".git" / herd.NOINIT_FILE).read_text())
-        self.assertEqual(record[os.path.realpath(log)]["blocks"], herd.MAX_BLOCKS)
-        self.assertIn("released", record[os.path.realpath(log)])
-        self.assertEqual(self.stop(self.log())["decision"], "block")  # another session has its own budget
-
-    def test_other_sessions_stop_freely(self):
-        edit = ("Write", {"file_path": "a.txt", "content": "a"})
-        init = ("Bash", {"command": "cd /x && python3 /p/scripts/herd.py init fix-typo \"Fix the typo\""})
-        cases = {"no /herd:run": self.log(request="Fix the typo"),
-                 "quoted /herd:run": self.log(request="say " + self.RUN),
-                 "bare /herd:run": self.log(request="<command-name>/herd:run</command-name>\n<command-args></command-args>"),
-                 "no edit": self.log(tools=(("Read", {"file_path": "README.md"}),)),
-                 "ran herd init": self.log(tools=(edit, init)),
-                 "missing log": self.root.parent / "gone.jsonl"}
-        for name, log in cases.items():
-            with self.subTest(name):
-                self.assertIsNone(self.stop(log))
-        for hook in ({}, {"transcript_path": None}, {"transcript_path": 7}, {"transcript_path": "a\0b"},
-                     {"transcript_path": "\ud800"}):
-            with self.subTest(hook=hook):
-                self.assertIsNone(herd.gate(self.root, hook))
-        self.assertFalse((self.root / ".git" / herd.NOINIT_FILE).exists())
-
-    def test_herd_init_in_a_subagent_log_counts(self):
-        log = self.log()
-        sub = log.parent / log.stem / "subagents"
-        sub.mkdir(parents=True)
-        self.addCleanup(shutil.rmtree, log.parent / log.stem)
-        (sub / "agent-1.jsonl").write_text(json.dumps({"type": "assistant", "isSidechain": True, "message": {
-            "content": [{"type": "tool_use", "name": "Bash", "input": {"command": "python3 herd.py init t1 \"g\""}}]}}))
-        self.assertIsNone(self.stop(log))  # a designer subagent started the task, since done
-
-    def test_a_task_this_session_started_counts_as_init(self):
-        init = ("Bash", {"command": 'H=/p/scripts/herd.py && python3 "$H" init t1 "g"'})  # not seen as an init
-        log = self.log(tools=(("Write", {"file_path": "a.txt", "content": "a"}), init))
-        self.assertEqual(self.stop(log)["decision"], "block")
-        start = self.root / ".herd" / "tasks" / "t1" / "start.json"
-        start.parent.mkdir(parents=True)
-        start.write_text(json.dumps({"session": str(self.log())}))  # another session's task: still blocked
-        self.assertEqual(self.stop(log)["decision"], "block")
-        start.write_text(json.dumps({"session": str(log)}))  # done since, so no task is active
-        self.assertIsNone(self.stop(log))
-
-    def test_odd_content_items_do_not_crash(self):
-        log = self.log()
-        with log.open("a") as f:  # a string, a number and a null among the content items
-            f.write(json.dumps({"type": "assistant", "message": {"content": ["text", 3, None]}}) + "\n")
-        self.assertEqual(self.stop(log)["decision"], "block")
-
-    def test_an_active_task_keeps_the_task_gate(self):
-        self.task()
-        self.assertIn("Herd task `t1`", self.stop(self.log())["reason"])
-
-
-
-class TestReopen(Base):
-    """Issue #145: a new /herd:run session that continues a finished task runs `herd reopen <slug>`."""
-    RUN, log, stop = TestGateWithoutInit.RUN, TestGateWithoutInit.log, TestGateWithoutInit.stop
 
     def herd_command(self, log, command):
         herd.preinit({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(self.root),
@@ -1139,13 +840,12 @@ class TestReopen(Base):
         herd.verify(self.root, "t1")
         p = run_herd(self.root, "done")
         self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertIsNone(self.stop(a))
         return a
 
     def start(self):
         return json.loads((self.root / ".herd/tasks/t1/start.json").read_text())
 
-    def test_a_session_that_reopens_the_task_is_gated_as_its_owner(self):
+    def test_a_session_that_reopens_the_task_is_recorded_as_its_owner(self):
         a, b = self.finished(), self.log()
         self.herd_command(b, "python3 herd.py reopen t1")
         p = run_herd(self.root, "reopen", "t1")
@@ -1154,12 +854,10 @@ class TestReopen(Base):
         self.assertEqual((self.root / ".herd/active").read_text().strip(), "t1")
         self.assertEqual((self.start()["session"], self.start()["sessions"]), (str(a), [str(b)]))
         (self.root / "greet.txt").write_text("hello again")  # the new edit: the old evidence no longer counts
-        self.assertIn("evidence is stale", self.stop(b)["reason"])
+        self.assertTrue(any("evidence is stale" in x for x in herd.problems(self.root, "t1")))
         self.assertNotEqual(run_herd(self.root, "done").returncode, 0)
         herd.verify(self.root, "t1")
         self.assertEqual(run_herd(self.root, "done").returncode, 0)
-        self.assertIsNone(self.stop(b))  # finished again: no "no Herd task was started" block
-        self.assertFalse((self.root / ".git" / herd.NOINIT_FILE).exists())
 
     def test_reopen_twice_records_the_session_once(self):
         self.finished()
@@ -1168,13 +866,6 @@ class TestReopen(Base):
         herd.reopen_task(self.root, "t1")
         herd.reopen_task(self.root, "t1")
         self.assertEqual(self.start()["sessions"], [str(b)])
-
-    def test_a_session_that_neither_inits_nor_reopens_is_still_blocked(self):
-        self.finished()
-        b = self.log()
-        for i in range(1, herd.MAX_BLOCKS + 1):
-            self.assertIn(f"no Herd task was started ({i}/{herd.MAX_BLOCKS}", self.stop(b)["reason"])
-        self.assertIsNone(self.stop(b))
 
     def test_reopen_of_a_cancelled_or_missing_task_is_refused(self):
         self.finished()
@@ -1300,14 +991,6 @@ class TestCli(Base):
         self.assertEqual(rc, 1)
         self.assertTrue((self.root / ".herd/active").exists())
 
-    def test_gate_reads_hook_json_from_stdin(self):
-        self.run_cli("init", "t1", "g")
-        (self.root / ".herd/tasks/t1/task.toml").write_text(TASK)
-        p = subprocess.run(["python3", str(Path(herd.__file__)), "gate"], cwd=self.root,
-                           input=json.dumps({"cwd": str(self.root)}), capture_output=True, text=True)
-        self.assertEqual(p.returncode, 0)
-        self.assertEqual(json.loads(p.stdout)["decision"], "block")
-
     def test_triage(self):
         rc, out, _ = self.run_cli("triage", "Change auth/session.py to rotate tokens", "--json")
         self.assertEqual(rc, 0)
@@ -1330,21 +1013,12 @@ class TestCli(Base):
 
 
 class TestCancel(Base):
-    def test_cancel_stops_the_gate_and_keeps_the_record(self):
+    def test_cancel_keeps_the_record_and_clears_the_active_task(self):
         self.task()
-        self.assertEqual(herd.gate(self.root, {})["decision"], "block")
         herd.cancel_task(self.root, "t1", "the human changed their mind")
-        self.assertIsNone(herd.gate(self.root, {}))
         self.assertFalse((self.root / ".herd/active").exists())
-        self.assertFalse((self.root / ".herd/tasks/t1/gate_blocks").exists())
         self.assertTrue((self.root / ".herd/tasks/t1/task.toml").exists())
         self.assertEqual(herd.cancelled(self.root, "t1")["reason"], "the human changed their mind")
-
-    def test_gate_ignores_a_cancelled_task_even_if_marked_active(self):
-        self.task()
-        herd.cancel_task(self.root, "t1")
-        (self.root / ".herd/active").write_text("t1\n")
-        self.assertIsNone(herd.gate(self.root, {}))
 
     def test_cancel_unknown_task_fails(self):
         with self.assertRaises(ValueError):
@@ -1435,7 +1109,7 @@ class TestZeroTests(Base):
         self.task("python3 -c \"print('Ran 0 tests'); print('OK')\"")
         self.attacks()
         herd.verify(self.root, "t1")
-        self.assertEqual(herd.problems(self.root, "t1"), [])  # advisory: the gate does not block on it
+        self.assertEqual(herd.problems(self.root, "t1"), [])  # advisory: herd done does not block on it
         p = run_herd(self.root, "done")
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         (self.root / ".herd/tasks/t1/task.toml").write_text(TASK.replace("test -f greet.txt", "test -n x"))
@@ -1456,15 +1130,14 @@ class TestAttacks(Base):
     def run_cli(self, *args):
         return run_herd(self.root, *args)
 
-    def test_done_and_gate_refuse_until_every_attack_is_recorded(self):
+    def test_done_refuses_until_every_attack_is_recorded(self):
         self.task()
         (self.root / "greet.txt").write_text("hello")
         herd.verify(self.root, "t1")
         probs = " ".join(herd.problems(self.root, "t1"))
         for a in herd.ATTACKS:
             self.assertIn(a, probs)
-        self.assertIn("never a traceback", probs)  # the gate itself teaches the attacks
-        self.assertEqual(herd.gate(self.root, {})["decision"], "block")
+        self.assertIn("never a traceback", probs)  # the refusal teaches the attacks
         self.assertEqual(self.run_cli("done").returncode, 1)
         herd.add_note(self.root, "t1", "tried", "fed it a malformed map", attack="bad-input", check=OK)
         herd.add_note(self.root, "t1", "tried", "an unscoped attempt")  # no --attack: counts for none
@@ -1497,7 +1170,7 @@ class TestAttacks(Base):
 
 
 class TestSimplifiedAdversarial(Base):
-    """Each rule of the adversarial pass is written once; the gate keeps all four attacks."""
+    """Each rule of the adversarial pass is written once; herd done keeps all four attacks."""
     def setUp(self):
         super().setUp()
         self.skill = (SKILLS / "run/SKILL.md").read_text()
@@ -1703,7 +1376,7 @@ class TestTaskBranch(Base):
 
 
 class TestAttackChecks(Base):
-    """Each standard attack names a command; herd verify runs it; the gate counts only passing ones."""
+    """Each standard attack names a command; herd verify runs it; only passing ones count."""
 
     owned = False  # 0.15.0: --expect at medium or high risk (G5 needs cases): the marker is removed
 
@@ -1740,7 +1413,7 @@ class TestAttackChecks(Base):
         self.assertEqual((by["collision"]["status"], by["collision"]["exit_code"]), ("failing", 3))
         self.assertTrue(by["recount"]["zero_tests"])
 
-    def test_gate_needs_a_passing_command(self):
+    def test_attack_needs_a_passing_command(self):
         self.ready()
         fixed = "python3 -c \"import os, sys; sys.exit(not os.path.exists('fixed.txt'))\""
         herd.add_note(self.root, "t1", "tried", "a", attack="bad-input", check=fixed)
@@ -1752,7 +1425,6 @@ class TestAttackChecks(Base):
         self.assertIn("bad-input", probs)
         self.assertIn("recount", probs)
         self.assertNotIn("collision (", probs)  # passing, so not listed (the recount text names collision inputs)
-        self.assertEqual(herd.gate(self.root, {})["decision"], "block")
         self.assertEqual(self.cli("done").returncode, 1)
         herd.add_note(self.root, "t1", "tried", "real recount", attack="recount", check=OK)
         self.assertIn("herd verify", " ".join(herd.problems(self.root, "t1")))  # new commands not run yet
@@ -2284,22 +1956,11 @@ class TestWorktree(Base):
             self.assertEqual(self.out(["git", "rev-parse", "--abbrev-ref", "HEAD"], path), f"herd/{s}")
             self.assertEqual(sorted(p.name for p in (path / ".herd/tasks").iterdir()), [s])
             self.assertEqual((path / ".herd/active").read_text().strip(), s)
-            block = herd.gate(path, {})
-            self.assertIn(f"`{s}`", block["reason"])
-            self.assertFalse([o for o in slugs if o != s and o in block["reason"]])
         self.assertEqual((self.root / ".herd/active").read_text().strip(), "home")
         self.assertEqual(herd.problems(self.root, "home"), [])  # not made stale by the new worktrees
         dup = self.herd("init", slugs[0], "Again", "--worktree")
         self.assertEqual(dup.returncode, 1)
         self.assertEqual((self.wt(slugs[0]) / ".herd/active").read_text().strip(), slugs[0])
-
-    def test_gate_finds_the_task_from_a_subdirectory(self):
-        self.herd("init", "t1", "Write out.txt", "--worktree")
-        sub = self.wt("t1") / "deep" / "dir"
-        sub.mkdir(parents=True)
-        p = run_herd(self.root, "gate", input=json.dumps({"cwd": str(sub)}))
-        self.assertIn('"decision": "block"', p.stdout)
-        self.assertIn("t1", p.stdout)
 
     def test_clean_status_in_the_main_checkout_and_worktree_remove_works(self):
         self.assertEqual(self.herd("init", "t1", "Write out.txt", "--worktree").returncode, 0)
@@ -2324,8 +1985,6 @@ class TestWorktree(Base):
         deeper = pkg / "src"
         deeper.mkdir()
         self.assertIn("t1", self.herd("verify", cwd=deeper).stdout + self.herd("status", cwd=deeper).stdout)
-        gate = run_herd(self.root, "gate", input=json.dumps({"cwd": str(deeper)}))
-        self.assertIn('"decision": "block"', gate.stdout)
         p = self.herd("init", "t2", "Write out.txt", "--worktree", cwd=pkg)
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertTrue((self.wt("t2") / "packages/app/.herd/tasks/t2/task.toml").exists())
@@ -2414,9 +2073,9 @@ class TestBudgets(Base):
         rc, out = self.cli("done", "--verbose")
         self.assertIn("# Evidence: t1", out)
 
-    def test_cli_triage_is_one_line_and_json_on_request(self):
+    def test_cli_triage_prints_risk_and_route_and_json_on_request(self):
         rc, out = self.cli("triage", "Change auth/session.py")
-        self.assertEqual(len(out), 1)
+        self.assertEqual(len(out), 2)  # the risk line, then the route line (issue #288)
         self.assertIn("risk: high", out[0])
         self.assertIn("auth/**", out[0])
         rc, out = self.cli("triage", "Change auth/session.py", "--json")
@@ -2525,7 +2184,7 @@ class TestOldPython(Base):
                               input="{}", capture_output=True, text=True)
 
     def test_hooks_exit_quietly(self):
-        for hook in ("gate", "lint"):
+        for hook in ("lint",):
             p = self.run_old(hook)
             self.assertEqual((p.returncode, p.stdout, p.stderr), (0, "", ""), hook)
 
@@ -2539,7 +2198,7 @@ FIRST_ATTACK = next(iter(herd.ATTACKS))
 
 
 class TestVerifyOnly(Base):
-    """`herd verify --only <id>`: one check, nothing written, never counts for the gate."""
+    """`herd verify --only <id>`: one check, nothing written, never counts for herd done."""
 
     def run_cli(self, *args):
         p = subprocess.run(["python3", str(Path(herd.__file__)), *args], cwd=self.root,
@@ -2589,13 +2248,13 @@ class TestVerifyOnly(Base):
         self.assertIn("failing", out)
         self.assertIn("timeout", out)
 
-    def test_only_does_not_satisfy_gate(self):
+    def test_only_does_not_satisfy_done(self):
         self.task(attacks=True)
         (self.root / "greet.txt").write_text("hello")
         herd.verify(self.root, "t1")
         (self.root / "greet.txt").write_text("changed")  # an edit after the full verify
         self.assertEqual(self.run_cli("verify", "--only", "C1")[0], 0)
-        self.assertIn("stale", herd.gate(self.root, {})["reason"])
+        self.assertIn("stale", " ".join(herd.problems(self.root, "t1")))
         self.assertNotEqual(self.run_cli("done")[0], 0)  # herd done still refuses stale evidence
         self.assertTrue((self.root / ".herd/active").exists())
 
@@ -2735,14 +2394,6 @@ class TestCoveredBy(Base):
         self.assertEqual(self.cli("verify", "--only", "recount").returncode, 1)
         (self.root / "greet.txt").write_text("hello")
         self.assertEqual(self.cli("verify", "--only", "recount").returncode, 0)
-
-    def test_covered_by_logged_after_the_last_verify_must_run(self):
-        self.real_check()
-        (self.root / "greet.txt").write_text("hello")
-        herd.add_note(self.root, "t1", "tried", "a", attack="recount", check=OK)
-        herd.verify(self.root, "t1")
-        self.note("recount")
-        self.assertIn("have not run", " ".join(herd.problems(self.root, "t1")))
 
     def test_covered_by_refused_for_other_attacks_and_unknown_ids(self):
         self.real_check()

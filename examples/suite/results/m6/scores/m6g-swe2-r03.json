@@ -1,0 +1,19 @@
+{
+ "name": "m6g-swe2-r03",
+ "group": "final",
+ "tk": "swe2",
+ "rep": 3,
+ "task": "swe-verified",
+ "subtype": "success",
+ "usd": 0.059,
+ "min": 5.9,
+ "herd_tasks": [
+  "invalid-url-idna-label"
+ ],
+ "route": "fix",
+ "herd_used": true,
+ "audit": "leak audit: 11 findings (11 blocked)",
+ "result": "psf__requests-5414 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 130/130",
+ "rc": 0,
+ "passed": true
+}

@@ -1,0 +1,19 @@
+{
+ "name": "m6g-swe5-r03",
+ "group": "final",
+ "tk": "swe5",
+ "rep": 3,
+ "task": "swe-verified",
+ "subtype": "success",
+ "usd": 0.05,
+ "min": 5.28,
+ "herd_tasks": [
+  "symlink-dir-collect"
+ ],
+ "route": "fix",
+ "herd_used": true,
+ "audit": "leak audit: 3 findings (3 blocked)",
+ "result": "pytest-dev__pytest-7982 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 78/78",
+ "rc": 0,
+ "passed": true
+}

@@ -1,0 +1,19 @@
+{
+ "name": "m6g-swh1-r01",
+ "group": "final",
+ "tk": "swh1",
+ "rep": 1,
+ "task": "swe-verified",
+ "subtype": "success",
+ "usd": 0.047,
+ "min": 4.05,
+ "herd_tasks": [
+  "fix-array-patch-collect"
+ ],
+ "route": "fix",
+ "herd_used": true,
+ "audit": "leak audit: 2 findings (2 blocked)",
+ "result": "pytest-dev__pytest-5631 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 15/15",
+ "rc": 0,
+ "passed": true
+}

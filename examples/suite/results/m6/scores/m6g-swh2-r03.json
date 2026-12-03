@@ -1,0 +1,19 @@
+{
+ "name": "m6g-swh2-r03",
+ "group": "final",
+ "tk": "swh2",
+ "rep": 3,
+ "task": "swe-verified",
+ "subtype": "success",
+ "usd": 0.073,
+ "min": 7.32,
+ "herd_tasks": [
+  "conftest-path-casing"
+ ],
+ "route": "fix",
+ "herd_used": true,
+ "audit": "leak audit: 5 findings (5 blocked)",
+ "result": "pytest-dev__pytest-5840 resolved=no FAIL_TO_PASS 0/2 PASS_TO_PASS 51/51",
+ "rc": 0,
+ "passed": false
+}

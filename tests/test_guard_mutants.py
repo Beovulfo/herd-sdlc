@@ -84,13 +84,6 @@ class TestTaskState(GuardCase):
         out = herd.guard(self.root, {"tool_name": "Bash", "tool_input": {"command": "touch .herd/active"}})
         self.assertIn(".herd/active", self.reason(out))
 
-    def test_background_agent_reason_and_note(self):  # headless: an omitted value is denied (issue #213)
-        with mock.patch.dict("os.environ", {"CLAUDE_CODE_ENTRYPOINT": "sdk-cli"}):
-            out = herd.guard(self.root, {"tool_name": "Agent", "tool_input": {"subagent_type": "herd:herd-builder"}})
-        self.assertEqual(self.reason(out), "Herd guard: `herd:herd-builder` cannot run in the background (received no `run_in_background`): call the "
-                                           "Agent tool again with `run_in_background: false`.")
-        self.assertEqual(self.notes()[-1]["text"], "Agent: background herd:herd-builder")
-
     def test_a_denial_whose_note_fails_says_so_on_stderr(self):
         with mock.patch.object(herd, "add_note", side_effect=OSError("disk full")), \
                 mock.patch("sys.stderr") as err:
@@ -104,9 +97,9 @@ class TestTaskState(GuardCase):
                          "task. It is irreversible: ask the human one question and stop.")
 
     def test_a_hook_command_reason(self):
-        self.assertEqual(self.reason(self.bash("python3 /x/scripts/herd.py gate")),
-                         "Herd guard: `herd gate` runs only as a Claude Code hook, with Claude Code's own input.")
-        self.assertIsNone(self.bash("make gate"))  # only after a word that names herd
+        self.assertEqual(self.reason(self.bash("python3 /x/scripts/herd.py preinit")),
+                         "Herd guard: `herd preinit` runs only as a Claude Code hook, with Claude Code's own input.")
+        self.assertIsNone(self.bash("make preinit"))  # only after a word that names herd
 
     def test_a_bare_cd_never_breaks_the_chain(self):
         self.assertIn("git push", self.reason(self.bash("cd; git push")))

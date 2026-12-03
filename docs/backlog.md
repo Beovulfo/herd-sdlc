@@ -11,7 +11,7 @@ Idea: Herd provides the workflow and evidence; Trail provides shared memory ("le
 2. The criteria and evidence skills read `.trail/learnings/*.md` for project conventions, such as the real test command.
 3. `trail check` (exits 1 on a conflict) can already be a criterion's `check`.
 
-Do first: a spike with Trail installed to confirm `trail note` and `trail check` usage, and to test Trail's user-level Stop, PostToolUse and UserPromptSubmit hooks together with Herd's Stop gate (ordering undocumented, whether Trail's Stop hook can block is unknown).
+Do first: a spike with Trail installed to confirm `trail note` and `trail check` usage, and to test Trail's user-level Stop, PostToolUse and UserPromptSubmit hooks together with Herd's hooks (ordering undocumented, whether Trail's Stop hook can block is unknown).
 
 Risks: machine-wide hooks and context noise; a Node 22 install and an anonymous usage ping (`DO_NOT_TRACK=1` disables it) cut against "lightweight"; Trail has no documented way to receive events, so deep integration is out.
 

@@ -1,0 +1,19 @@
+{
+ "name": "m6g-swh7-r02",
+ "group": "final",
+ "tk": "swh7",
+ "rep": 2,
+ "task": "swe-verified",
+ "subtype": "success",
+ "usd": 0.071,
+ "min": 6.92,
+ "herd_tasks": [
+  "unittest-setupclass-fixture-name"
+ ],
+ "route": "fix",
+ "herd_used": true,
+ "audit": "leak audit: 3 findings (3 blocked)",
+ "result": "pytest-dev__pytest-8399 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 59/59",
+ "rc": 0,
+ "passed": true
+}

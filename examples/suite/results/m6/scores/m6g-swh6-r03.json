@@ -1,0 +1,19 @@
+{
+ "name": "m6g-swh6-r03",
+ "group": "final",
+ "tk": "swh6",
+ "rep": 3,
+ "task": "swe-verified",
+ "subtype": "success",
+ "usd": 0.043,
+ "min": 3.83,
+ "herd_tasks": [
+  "caplog-restore-level"
+ ],
+ "route": "fix",
+ "herd_used": true,
+ "audit": "leak audit: 1 findings (1 blocked)",
+ "result": "pytest-dev__pytest-7571 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 14/14",
+ "rc": 0,
+ "passed": true
+}

@@ -1,6 +1,6 @@
 """Fewer git processes in tests: answer repeated read-only git commands from a cache.
 
-`herd.fingerprint`, `herd.verify`, `herd.gate` and others ask git the same questions about an unchanged repository
+`herd.fingerprint`, `herd.verify`, `herd.problems` and others ask git the same questions about an unchanged repository
 many times per test, and starting a process costs far more than the question. The answer to a read-only git command
 depends only on the repository state and the working tree, so the cache is keyed by a hash of exactly that: every
 file under the working tree (path, mode, content, link target) and every file under the git directory except the

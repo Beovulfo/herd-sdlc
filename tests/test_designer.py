@@ -284,18 +284,11 @@ class Done(Repo):
         self.verify()
         return run_herd(self.root, "done")
 
-    def test_answers_before_red(self):
+    def test_the_first_verify_does_not_wait_for_answers(self):  # done still refuses a missing ANSWERS.md (answers-missing)
         self.init()
         self.attacks()
         p = self.verify()
-        self.assertEqual(p.returncode, 1)
-        self.assertIn("ANSWERS.md", p.stderr)
-        self.assertIn("design-brief", p.stderr)
-        self.assertEqual([f for f in ("red.json", "evidence.json", "frozen.json") if (self.dir / f).exists()], [])
-        self.answers("  \n")
-        self.assertIn("ANSWERS.md", self.verify().stderr)
-        self.answers()
-        self.verify()
+        self.assertNotIn("first verify refused", p.stderr)
         self.assertTrue((self.dir / "red.json").exists())
 
     def test_answers_before_red_not_on_the_quick_route(self):

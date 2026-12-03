@@ -143,6 +143,18 @@ def build_record(feature, issue, body, labels, herd_toml, prior=None):
         return _fallback(feature, issue, "error", prior if isinstance(prior, dict) else None)
 
 
+def suggest_route(record, tracked_code):
+    """`fix` or `standard` from the repository's structure only (issue #288): a real record, no floor rule matched
+    and code tracked in the repository. The request's words are never read."""
+    if record.get("status") != "ok":
+        return "standard", f"{record.get('cause') or 'fallback'}: check herd.toml"
+    if record["risk"]["floor_rules"]:
+        return "standard", "a floor rule matched: " + ", ".join(record["risk"]["floor_rules"])
+    if not tracked_code:
+        return "standard", "no code in the repository to fix"
+    return "fix", "code in the repository and no floor rule matched"
+
+
 def apply_override(record, level, actor, comment_id, now):
     """Human override (a maintainer's /herd risk). Raises ValueError on a bad level."""
     if level not in LEVELS:

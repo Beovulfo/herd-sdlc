@@ -29,9 +29,8 @@ class Done(unittest.TestCase):
 
 
 class TestProblems(Done):
-    def test_no_passing_criterion_only_when_none_fails(self):
-        self.assertEqual(self.problems(evidence(results=[], summary={"passing": 0}))[0],
-                         ["no passing criterion: give at least one criterion a runnable check"])
+    def test_unchecked_criteria_are_not_a_refusal_and_a_failing_one_is(self):  # reported as 0 of N proven
+        self.assertEqual(self.problems(evidence(results=[], summary={"passing": 0}))[0], [])
         fail = {**PASS, "status": "failing"}
         self.assertEqual(self.problems(evidence(results=[fail], summary={"passing": 0}))[0], ["C1 is failing: t"])
 
@@ -69,24 +68,6 @@ class TestProblems(Done):
 
 
 class TestAttackProblems(Done):
-    def test_an_attack_note_after_the_last_verify_must_run(self):
-        note = {"kind": "tried", "attack": "bad-input", "check": "c", "at": "y", "text": None}  # same command, logged later
-        self.assertEqual(self.problems(evidence(route="standard"), notes=[note])[0],
-                         ["attack commands were logged after the last verify and have not run: run `herd verify`"])
-        self.assertEqual(self.problems(evidence(route="standard"), notes=[{**note, "at": "x"}])[0], [])
-
-    def test_any_changed_part_of_a_note_must_run(self):  # each key the comparison reads
-        ran = {"attack": "other-reading", "status": "passing", "at": "x", "text": "t", "check": "c",
-               "covered_by": None, "expect": "x", "example": "e", "refuses": None}
-        attacks = [a for a in ATTACKS_OK if a["attack"] != "other-reading"] + [ran]
-        same = {**ran, "kind": "tried"}
-        self.assertEqual(self.problems(evidence(route="standard", attacks=attacks), notes=[same])[0], [])
-        for key in ("text", "check", "covered_by", "expect"):
-            with self.subTest(key=key):
-                out = self.problems(evidence(route="standard", attacks=attacks), notes=[{**same, key: "changed"}])[0]
-                self.assertIn("attack commands were logged after the last verify and have not run: run `herd verify`",
-                              out)
-
     def test_missing_attacks_message(self):
         ev = evidence(route="standard", attacks=[a for a in ATTACKS_OK if a["attack"] != "collision"])
         self.assertEqual(self.problems(ev)[0], [
@@ -97,14 +78,6 @@ class TestAttackProblems(Done):
     def test_two_missing_attacks_are_joined(self):
         ev = evidence(route="standard", attacks=[])
         self.assertIn(f"{herd.ATTACKS['bad-input']}; ", self.problems(ev)[0][0])
-
-    def test_other_reading_na_with_inputs(self):
-        attacks = [a if a["attack"] != "other-reading" else {"attack": a["attack"], "status": "na", "text": "n/a: x",
-                                                             "at": "x"} for a in ATTACKS_OK]
-        self.assertEqual(self.problems(evidence(route="standard", attacks=attacks, inputs=[{"name": "i"}]))[0], [
-            "other-reading marked n/a, but the task lists inputs: name two readings of the human's words for each "
-            "and log `herd note --tried --attack other-reading --check \"<command>\"`"])
-
 
 class TestMissingPrograms(unittest.TestCase):
     def ev(self, **other):

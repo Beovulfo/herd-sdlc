@@ -2,6 +2,45 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.19.0
+
+Released 2026-12-03.
+
+`herd rules` lists every refusal Herd makes, grouped, and a benchmark-only switch turns one group off.
+
+Why, as given in issue #241: to measure what each group of rules is worth, a benchmark leg needs its refusals off one group at a time, and the rules need a list someone can read.
+
+Why, benchmark M6 (issue #244), with the full section in [examples/SUITE.md](examples/SUITE.md): Herd at commit 115c828 on `herd/m6`, claude-haiku-5-5, default settings, 66 runs counted, against the recorded 0.18.1 rows. Correct runs, 0.19.0 against 0.18.1: supermarket-route 5 of 6 against 10 of 10, bus-transfer 6 of 6 against 10 of 10, 11 small tasks 29 of 33 against 9 of 11 (default) and 10 of 11 (Haiku design), 7 hard tasks 17 of 21 against 18 of 21. The quality bar passes on all four sets (one-sided Fisher exact test, every p at least 0.05). $ per run changes by -54.5 percent run-weighted (the bar of issue 244: at least 20 percent lower), by -21.3 percent on the same task mix as 0.18.1 (-21.349 before rounding; the release request quoted -21.4, which dividing by the 0.18.1 mean rounded to $0.3576 gives), and by -10.4 percent with equal weight per task set, which misses the bar. Right-to-wrong runs: m6g-sm-r02 (41 of 48, standard route), m6g-ref4-r03 and m6g-swh4-r03 (fix route). m6g-swh4-r01 started on the fix route, was converted to the standard route, and passed. On the standard route cost rose by 17 percent on supermarket-route and 25 percent on bus-transfer, within noise; the Sonnet designer wrote its own reference solution in 6 of 12 runs against 2 of 20 in 0.18.1 (counted from the run transcripts, which are not committed).
+
+### Added
+
+- `herd rules` prints each rule group with its meaning, then each refusal in it (id and what it refuses), and a count. `herd rules --names` prints only the group names. Any other argument is refused.
+- A switch for benchmark runs: with `HERD_BENCH_RUN=1` and `HERD_BENCH_RULES_OFF=<group>`, the refusals of that one group do not fire. Without `HERD_BENCH_RUN=1` the switch is ignored, and an unknown group changes nothing.
+- `run_leg.py --rule-off GROUP` starts a benchmark leg with the switch set. The group must be one of `herd rules --names`; an unknown group, or two different groups, is refused before anything is created.
+- The fix route for bug fixes and refactors of existing code (issue #288). `herd triage "<text>"` prints a second line, `route: fix (...)` or `route: standard (...)`, from the repository's structure: fix when it tracks code and no floor rule matched. `--json` gets a `route` key. The draft's rule that every named file must exist is dropped: 5 of 18 fix requests in the recorded runs name files that are not in the repository.
+- `herd init <slug> "<goal>" --fix "<check>"` starts a fix task: the check is C1 and must fail at the first verify, design and build run on Haiku (an explicit `[models]` key in herd.toml still wins), and an empty check or a high risk floor is refused.
+- `herd init` takes the route by itself (issue #301): the same check as `herd triage`, so a suggested fix starts a fix task with the agent writing C1 in `task.toml`. `--standard` is the only override, and records a decision note when it overrides a suggested fix. Why: Toni asked on 2026-12-03 for a script that makes sure a suggested fix really runs on Haiku; before, the agent had to choose `--fix`, and it could ignore the suggestion.
+- `herd reopen --standard <slug>` (issue #301) turns a fix task into a standard task in place: criteria, red, frozen and evidence files stay, the diff limit is lifted, and the route line of task.toml says standard. Both fix-limit messages name it as the way out. Before the red run the standard models apply; after it the design model already used stays, so no second design follows the code.
+- A fix task keeps its route in `start.json`, so editing `task.toml` cannot leave the fix route. The run skill now has the main session run `herd init`, then follow `herd status`, so a fix task is designed on Haiku; herd-designer no longer runs init.
+- Issue #301 adds lines: `herd.py` goes from 3929 to 4015.
+- Group `fix-route` (`herd rules`): `herd done` refuses a fix task with more than 5 code files or 150 added lines since `herd init`, and its first verify with no failing check or no passing check. `herd verify` warns once the limit is crossed. The limit of 5 files comes from the 0.18.1 runs: refactors there touch at most 4 code files, and at most 115 added lines (the lines limit stays 150).
+
+### Known limits
+
+- `plugin/scripts/herd.py` is 4015 lines. The M6 goal of under 2500 lines was not met.
+- The fix route is suggested from the repository's structure, so a feature request in a repository with code gets the fix route until `--standard` is given or the diff limit is crossed.
+
+### Removed
+
+- The Stop gate (issue #297): the Stop hook in `plugin/hooks/hooks.json`, rule group `gate` with its four refusals, the `herd gate` command and the block counters (`gate_blocks`, `done_blocks`). It kept a session from ending until the checks passed. `herd done` is unchanged: it still refuses missing, stale or failing evidence and every other rule. `herd cancel` still writes `stopped.json`, with reason `cancelled`.
+- Why: the ablation of the Stop gate. Gate off 18 of 18 runs passed, 0 flips, $0.235 vs $0.242 per run. The gate fired 72 times in 74 recorded runs and was never followed by a code edit. The numbers are as given in issue #297; the report is `examples/ABLATION.md` (issue #242), which shows the first cost as $0.236, a mean of task cells. `plugin/scripts/herd.py` goes from 4310 to 4072 lines.
+- `HERD_BENCH_RULES_OFF=gate` is now an unknown group: it changes nothing, and `run_leg.py --rule-off gate` is refused. Old `gate_blocks` and `done_blocks` files in a task folder are ignored. A `stopped.json` an older Stop gate wrote stays in the report as history, and `herd status` offers its next step only for a cancelled task.
+- Nine format refusals that never fired in 74 runs (issue #298, part B of #243), with the code, skill text and tests that existed only for them. Each id is gone from `herd rules`: `no-passing-criterion` (a task with no passing criterion can be done; the report shows how many criteria are proven), `required-empty` (an empty `test_budget` or `known_limits` at medium and high risk), `coverage-empty` (an empty `coverage` on a human criterion), `inputs-left` (missing, misplaced or incomplete `inputs`, and an unquoted first reading, at medium and high risk), `attack-unrun` (an attack note logged after the last verify and not run), `other-reading-na` (n/a for other-reading while the task lists inputs), `first-verify-answers` (the first verify with no ANSWERS.md), `owned-unconfirmed` (a high-risk owned change with no human message stating its reason), `background-agent` (the guard denied a Herd subagent spawned with `run_in_background: true`, or omitted in headless sessions; the guard no longer matches the Agent tool). Each has 0 fires in 74 runs (the counts are from issue #298, not recomputed).
+- Group `design-inputs` is gone: its only refusals were `required-empty`, `coverage-empty` and `inputs-left`. `herd rules` now lists 28 refusals in 9 groups. `herd check` still warns about missing or empty fields and inputs, and still refuses an unquoted first reading at medium and high risk; `herd done` no longer refuses on them.
+- Kept safety refusals, although they also never fired: `guard-command`, `guard-herd-state`, `guard-session-log`, `guard-herd-plugin`, `red-files-lost` and `human-not-verbatim`. They never fired because the benchmark never tempts an agent to break them (Collie review, 2026-12-03), so the count says nothing about whether they are needed.
+- Kept `answers-missing`, `design-wrong-model` and `design-stopped`: their transcript was not recorded, so the replay cannot count them (issue #298).
+- `herd.py` is 3929 lines, down from 4072.
+
 ## 0.18.1
 
 `herd init <slug> "<goal>" --branch <name>` puts a task on a branch you choose instead of `herd/<slug>`.

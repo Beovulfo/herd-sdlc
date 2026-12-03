@@ -17,6 +17,12 @@ Why, as given in issue #241: to measure what each group of rules is worth, a ben
 - `herd init <slug> "<goal>" --fix "<check>"` starts a fix task: the check is C1 and must fail at the first verify, design and build run on Haiku (an explicit `[models]` key in herd.toml still wins), and an empty check or a high risk floor is refused.
 - Group `fix-route` (`herd rules`): `herd done` refuses a fix task with more than 5 code files or 150 added lines since `herd init`, and its first verify with no failing check or no passing check. `herd verify` warns once the limit is crossed. The limit of 5 files comes from the 0.18.1 runs: refactors there touch at most 4 code files, and at most 115 added lines (the lines limit stays 150).
 
+### Removed
+
+- The Stop gate (issue #297): the Stop hook in `plugin/hooks/hooks.json`, rule group `gate` with its four refusals, the `herd gate` command and the block counters (`gate_blocks`, `done_blocks`). It kept a session from ending until the checks passed. `herd done` is unchanged: it still refuses missing, stale or failing evidence and every other rule. `herd cancel` still writes `stopped.json`, with reason `cancelled`.
+- Why: the ablation of the Stop gate. Gate off 18 of 18 runs passed, 0 flips, $0.235 vs $0.242 per run. The gate fired 72 times in 74 recorded runs and was never followed by a code edit. The numbers are as given in issue #297; the report is `examples/ABLATION.md` (issue #242), which shows the first cost as $0.236, a mean of task cells. `plugin/scripts/herd.py` goes from 4310 to 4072 lines.
+- `HERD_BENCH_RULES_OFF=gate` is now an unknown group: it changes nothing, and `run_leg.py --rule-off gate` is refused. Old `gate_blocks` and `done_blocks` files in a task folder are ignored. A `stopped.json` an older Stop gate wrote stays in the report as history, and `herd status` offers its next step only for a cancelled task.
+
 ## 0.18.1
 
 `herd init <slug> "<goal>" --branch <name>` puts a task on a branch you choose instead of `herd/<slug>`.

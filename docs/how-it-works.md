@@ -6,7 +6,7 @@ The detail behind the [README](../README.md): the problem, each step of a run, m
 
 Most agent workflows ask people to write long requirement lists, then trust the agent when it says "done". Herd flips that: you give a goal and, if you like, success criteria; the agent returns the code and **evidence** (command output, commit SHA, timestamps). You review evidence, not process.
 
-- **Done means proven.** A Stop hook blocks the agent from finishing until every check passes, with evidence newer than the last edit. It blocks the session that ran `herd init` and the last session to run a herd command in that checkout, such as one that continues the task. Any other, such as a parent that spawned the session into the same worktree and ran no herd command, stops freely. A session started with `/herd:run` that edits files but never runs `herd init` is blocked too and told to start a task, at most three times.
+- **Done means proven.** `herd done` refuses to finish until every check passes, with evidence newer than the last edit and the run rules met. Herd cannot keep a session from ending before `herd done`; `herd status` says what is still open.
 - **Your words stay yours.** Criteria you write are quoted verbatim and never weakened.
 - **Caveats surface early.** The agent must try to break its own work and log what it finds.
 - **Light.** A small Python CLI on the standard library, no dependencies, plain-text task files.
@@ -33,7 +33,6 @@ flowchart LR
     X --> F[herd verify<br/>criteria and attack commands]
     F -->|failing| D
     F -->|passing| G[herd done<br/>evidence report]
-    S[Stop hook] -.->|blocks finishing until the conditions hold| G
     G -->|opt-in| P[herd pr<br/>PR with the evidence]
 ```
 
@@ -49,7 +48,7 @@ A limit logged with `herd note --open` gets a number. Once it is resolved, `herd
 
 Untrusted input is refused, not tolerated: contradictory entries, or a broken entry that could change a requested answer, end in an error, not a warning with exit 0. The agent then builds, tries to break the result and verifies. No second model reviews the change: bugs outside the attacks and criteria are not caught.
 
-The run skill and the agent descriptions ask for `run_in_background: false`, which runs the designer and builder subagents in the foreground where the Agent tool offers the parameter. The guard denies `herd:herd-designer` or `herd:herd-builder` with `run_in_background: true`, with or without a task. It allows an omitted value, except in headless sessions (`CLAUDE_CODE_ENTRYPOINT=sdk-cli`), which offer the parameter and must send it. Interactive sessions by default offer no such parameter and run the spawn in the background, even when the model sends `false` (spike S7, [`docs/spikes/s7-interactive-spawn.md`](spikes/s7-interactive-spawn.md)). A background subagent is listed as `running` in the Stop input's `background_tasks`, so the Stop gate allows the stop, writes nothing and waits for the completion notification. When the parameter is not offered, the run skill says to spawn, end the turn and wait. An orchestrating agent (a subagent that is handed a Herd task) sends the same call: its hook input carries `run_in_background: false` too, plus `agent_id` and `agent_type` (spike S6, [`docs/spikes/s6-subagent-agent-call.md`](spikes/s6-subagent-agent-call.md)), and the guard allows it. A denial names the value it received. A denied call that is retried in the foreground is reported as `recovered`. A nested `/herd:run` that ends in a `herd done` refusal for a missing design is not proven to work; the route proven to work is to start a headless `claude -p "/herd:run ..."` session in the project and take its result.
+The run skill and the agent descriptions ask for `run_in_background: false`, which runs the designer and builder subagents in the foreground where the Agent tool offers the parameter. The guard denies `herd:herd-designer` or `herd:herd-builder` with `run_in_background: true`, with or without a task. It allows an omitted value, except in headless sessions (`CLAUDE_CODE_ENTRYPOINT=sdk-cli`), which offer the parameter and must send it. Interactive sessions by default offer no such parameter and run the spawn in the background, even when the model sends `false` (spike S7, [`docs/spikes/s7-interactive-spawn.md`](spikes/s7-interactive-spawn.md)). No hook holds the session while a background subagent runs: the wait for the completion notification comes from the run skill, which ends the turn. When the parameter is not offered, the run skill says to spawn, end the turn and wait. An orchestrating agent (a subagent that is handed a Herd task) sends the same call: its hook input carries `run_in_background: false` too, plus `agent_id` and `agent_type` (spike S6, [`docs/spikes/s6-subagent-agent-call.md`](spikes/s6-subagent-agent-call.md)), and the guard allows it. A denial names the value it received. A denied call that is retried in the foreground is reported as `recovered`. A nested `/herd:run` that ends in a `herd done` refusal for a missing design is not proven to work; the route proven to work is to start a headless `claude -p "/herd:run ..."` session in the project and take its result.
 
 `herd done` writes the evidence report. With `herd pr` (opt-in) that report is the pull request description; Herd never merges. Once the PR exists, every `herd verify` rewrites that description from the latest evidence (body only; a failed `gh` call is one warning line). Lines after Herd's footer line, such as `Closes #N`, are kept, also by `herd pr` and `herd done`. `herd pr --draft` opens a draft and `--milestone NAME` sets the milestone, on a new or an open PR; a flag left out changes nothing, and any other flag is refused before anything is pushed. During a task the guard denies `git push` and names `herd pr` instead.
 
@@ -86,7 +85,7 @@ Three refusals sit in the rule group `fix-route`. `herd done` refuses when the c
 
 ## Rule groups
 
-Every refusal Herd makes is named once, in a table in `herd.py`, and grouped (evidence, red first, human criteria, design inputs, attacks, second look, owned cases, guard, gate, commit). `herd rules` prints the table; `herd rules --names` prints the group names.
+Every refusal Herd makes is named once, in a table in `herd.py`, and grouped (evidence, red first, human criteria, design inputs, attacks, second look, owned cases, guard, commit). `herd rules` prints the table; `herd rules --names` prints the group names.
 
 A benchmark run can turn one group off to measure what it is worth: `HERD_BENCH_RUN=1 HERD_BENCH_RULES_OFF=<group>`. `run_leg.py --rule-off <group>` sets both. Outside a benchmark run the switch is ignored, so a normal session behaves as before.
 
@@ -95,15 +94,14 @@ A benchmark run can turn one group off to measure what it is worth: `HERD_BENCH_
 A green suite shows the tests pass, not that they would fail on a bug. Mutation testing changes the code (flips a comparison, drops a branch, swaps a string) and reports each change no test catches. It is local and opt-in, not in CI: a run takes minutes per group.
 
 ```sh
-python3 tests/mutate.py gate                  # or guard, done, verify, triage
-python3 tests/mutate.py gate DIR NAME ...     # only these mutants, in DIR (names as printed)
+python3 tests/mutate.py guard                 # or done, verify, triage
+python3 tests/mutate.py guard DIR NAME ...    # only these mutants, in DIR (names as printed)
 ```
 
 It runs [mutmut](https://github.com/boxed/mutmut) 3.9.0 through `uvx` (`uvx --with pytest mutmut==3.9.0`), so nothing is added to the project. The script copies the repository to a temporary folder, limits mutation to the group's functions and test modules, runs `mutmut run`, and prints a summary and one line per surviving mutant with its line in the source tree. The source tree is never changed.
 
 | Group | Functions mutated | Test modules |
 | --- | --- | --- |
-| `gate` | `herd.py`: `gate`, `_gate_no_task`, `_other_session`, `_owned_by`, `_count`, `_skipped_init` | `test_herd_cli`, `test_harness_rules`, `test_herd_quality`, `test_gate_mutants` |
 | `guard` | `herd.py`: `guard`, `_deny`, `guard_root`, `guard_config`, `_shell_text`, `_segments`, `_target_hit`, `_has`, `_rule_hit`, `_written`, `_protected` | `test_herd_guard`, `test_guard_agent`, `test_designer`, `test_guard_mutants` |
 | `done` | `herd.py`: `problems`, `attack_problems`, `missing_programs` (what `herd done` refuses on) | `test_herd_cli`, `test_attack_commands`, `test_example_expect`, `test_content_fresh`, `test_other_reading`, `test_harness_rules`, `test_herd_quality`, `test_done_mutants` |
 | `verify` | `herd.py`: `verify`, `verify_only`, `_verify_inputs`, `unchanged_evidence` | `test_herd_cli`, `test_verify_cache`, `test_attack_commands` |
@@ -113,7 +111,7 @@ Why a script and not only mutmut's own settings: mutmut has no setting that limi
 
 `test_herd_guard`'s `test_guard_is_fast` is left out: mutmut's own overhead breaks its time limit.
 
-Measured on 2026-11-28 (10-core Mac): triage 50 s, gate 7 min, guard 11 min, done 29 min; verify (1174 mutants) did not finish in 90 min, so its results are a sample.
+Measured on 2026-11-28 (10-core Mac): triage 50 s, guard 11 min, done 29 min; verify (1174 mutants) did not finish in 90 min, so its results are a sample.
 
 Limits: mutmut runs, for each mutant, only the tests that called the mutated function in its own process. A test that reaches the function only through a `herd.py` subprocess still sees the mutant but is not picked for it, so a mutant counted "no tests" may be caught by a subprocess test.
 

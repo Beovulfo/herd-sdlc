@@ -62,11 +62,9 @@ class TestVerbatimBlock(Base):
             "human criterion C1 is not a verbatim quote of the request: copy the human's words into its `text` and "
             "put your own scenario in an agent-proposed criterion; if the human reworded it or wrote it elsewhere "
             "(a file they named), record their words with `herd note --human-change \"C1: <their words>\"`"])
-        self.assertIn("human criterion C1", herd.next_step(probs))
         p = self.cli("done")
         self.assertEqual(p.returncode, 1)
         self.assertIn("not a verbatim quote", p.stderr)
-        self.assertEqual(herd.gate(self.root, {})["decision"], "block")
 
     def test_a_quote_with_markdown_and_spacing_is_not_refused(self):
         text = TASK.replace('text = "It must return 1 for any call"', 'text = "it MUST return  1 for any call."')
@@ -142,8 +140,6 @@ class TestRequiredFields(Base):
             'coverage of human criterion C1 is empty: add `coverage = "<what its check proves and what it does not>"` '
             "to it"])
         self.assertTrue(all("\n" not in p for p in need))
-        self.assertEqual(herd.next_step(need), "add `test_budget` to task.toml, then run `herd verify`")
-        self.assertEqual(herd.next_step(need[2:]), "add `coverage` to human criterion C1, then run `herd verify`")
         self.assertEqual(self.cli("done").returncode, 1)
 
     def test_present_fields_and_low_risk_are_not_refused(self):
@@ -194,8 +190,6 @@ class TestInputsRefused(Base):
                                             '`human = "<the input as the human described it>"`, `program = "<the '
                                             'input as the program receives it>"`, one line each'), probs[0])
         self.assertNotIn("\n", probs[0])
-        self.assertEqual(herd.next_step(probs), "add top-level `[[inputs]]` tables with `human` and `program` to "
-                                                "task.toml, then run `herd verify`")
         self.assertEqual(self.cli("done").returncode, 1)
 
     def test_inputs_inside_a_criterion_are_reported_with_where_they_belong(self):

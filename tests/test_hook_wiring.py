@@ -41,7 +41,6 @@ class TestHookWiring(Base):
         """One realistic event per hooks.json entry, keyed by (event, the herd.py subcommand)."""
         edit = {"file_path": str(self.root / "greet.py"), "old_string": "a", "new_string": "b"}
         return {
-            ("Stop", "gate"): self.event("Stop", stop_hook_active=False),
             ("PostToolUse", "lint"): self.event("PostToolUse", "Edit", tool_input=edit, tool_response={}),
             ("PreToolUse", "preinit"): self.event("PreToolUse", "Bash",
                                                   tool_input={"command": "python3 scripts/herd.py status"}),
@@ -102,12 +101,6 @@ class TestHookWiring(Base):
 
     def hook(self, event, name):
         return next(h for e, _, h in entries() if self.key(e, h) == (event, name))
-
-    def test_the_stop_hook_blocks_a_task_without_evidence(self):
-        self.task()
-        out = self.output(self.run_hook(self.hook("Stop", "gate"), self.cases()["Stop", "gate"]))
-        self.assertEqual(out["decision"], "block")
-        self.assertIn("t1", out["reason"])
 
     def test_the_guard_denies_an_edit_to_herd_state(self):
         self.task()

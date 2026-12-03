@@ -24,7 +24,7 @@
   <br><sub>Session recorded on Herd 0.14.1, sped up. Red output is expected, including a self-corrected error. No pull request: the demo repo has no GitHub remote.</sub></p>
 
 Herd is a [Claude Code](https://claude.com/claude-code) plugin. You give a goal; the agent plans, builds, tries to break its work and verifies.
-It stops only when **runnable checks prove the criteria pass**, and returns code plus **evidence**: output, commit SHA, timestamps.
+It is done only when **runnable checks prove the criteria pass** (`herd done` checks it), and returns code plus **evidence**: output, commit SHA, timestamps.
 You review evidence, not process. A small Python CLI, standard library only.
 
 ## Quickstart
@@ -52,7 +52,6 @@ flowchart LR
     X --> V{herd verify}
     V -->|failing| B
     V -->|passing| E[Evidence<br/>herd done]
-    S[Stop gate] -.->|blocks finishing until checks pass| E
 ```
 
 A check is a shell command: exit 0 means pass. Your criteria are quoted verbatim and never weakened.

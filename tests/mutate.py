@@ -1,6 +1,6 @@
 """Mutation testing of Herd's rule-enforcing code, local and opt-in (issue #157). Not a test module, not in CI.
 
-    python3 tests/mutate.py GROUP [WORKDIR [MUTANT ...]]      GROUP: gate, guard, done, verify or triage
+    python3 tests/mutate.py GROUP [WORKDIR [MUTANT ...]]      GROUP: guard, done, verify or triage
 
 mutmut (run through `uvx`, never a dependency) has no setting that limits it to some functions, and mutating all of
 herd.py makes a 45 MB file that takes minutes to compile in every test process. So this copies the repository to
@@ -20,8 +20,6 @@ ROOT = Path(__file__).resolve().parent.parent
 MUTMUT = ["uvx", "--with", "pytest", "mutmut==3.9.0"]
 SLOW = ["tests/test_herd_guard.py::TestGuardAttacks::test_guard_is_fast"]  # a time limit that mutmut's overhead breaks
 GROUPS = {  # group: (herd.py functions to mutate, the test modules mutmut picks from for each mutant)
-    "gate": (["gate", "_gate_no_task", "_other_session", "_owned_by", "_count", "_skipped_init"],
-             ["test_herd_cli", "test_harness_rules", "test_herd_quality", "test_gate_mutants"]),
     "guard": (["guard", "_deny", "guard_root", "guard_config", "_shell_text", "_segments", "_target_hit", "_has",
                "_rule_hit", "_written", "_protected"],
               ["test_herd_guard", "test_guard_agent", "test_designer", "test_guard_mutants"]),

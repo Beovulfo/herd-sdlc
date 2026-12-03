@@ -382,27 +382,6 @@ class TestOwnedChanged(Case):
         (self.dir / "evidence.json").write_text(json.dumps(ev))
         return [p for p in herd.problems(self.root, "t1") if self.REASON in p]
 
-    def human(self, text, at="2099-01-01T00:00:00.000Z", **extra):
-        return {"type": "user", "timestamp": at, "message": {"role": "user", "content": text}, **extra}
-
-    def test_owned_changed_high_risk_done_needs_a_human_message(self):
-        self.assertTrue(self.problems_after_change("high"))
-
-    def test_owned_changed_high_risk_only_a_later_human_message_counts(self):
-        says = f"yes: {self.REASON}"
-        tool = {"type": "user", "timestamp": "2099-01-01T00:00:00Z", "message": {"role": "user", "content": [
-            {"type": "tool_result", "tool_use_id": "x", "content": says}]}}
-        self.assertTrue(self.problems_after_change(
-            "high", self.human(says, at="2000-01-01T00:00:00Z"), self.human(says, isSidechain=True),
-            self.human(says, isMeta=True), tool, {"type": "assistant", "timestamp": "2099-01-01T00:00:00Z",
-                                                  "message": {"role": "assistant", "content": says}}))
-
-    def test_owned_changed_high_risk_text_nobody_typed_does_not_count(self):
-        says = f"yes: {self.REASON}"
-        self.assertTrue(self.problems_after_change(
-            "high", self.human(says, isCompactSummary=True), self.human(says, origin={"kind": "task-notification"}),
-            self.human(f"<task-notification>{says}"), self.human(f"<local-command-stdout>{says}")))
-
     def test_owned_changed_red_never_refreezes(self):
         self.frozen()
         before = self.owned_json()
@@ -418,13 +397,6 @@ class TestOwnedChanged(Case):
         body = herd.pr_body(self.root, "t1")
         self.assertLess(body.index("Changed after red"), body.index(self.REASON))
         self.assertIn("Hand case hand", body)
-
-    def test_owned_changed_high_risk_confirmed(self):
-        self.assertEqual(self.problems_after_change("high", self.human(f"confirmed, {self.REASON}.")), [])
-
-    def test_owned_changed_high_risk_text_block_message(self):
-        blocks = [{"type": "text", "text": f"ok {self.REASON}"}]
-        self.assertEqual(self.problems_after_change("high", self.human(blocks)), [])
 
     def test_owned_changed_medium_risk_is_only_shown(self):
         self.assertEqual(self.problems_after_change("medium"), [])

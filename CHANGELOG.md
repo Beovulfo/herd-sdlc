@@ -4,7 +4,7 @@ All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`
 
 ## 0.18.2
 
-`herd rules` lists every refusal Herd makes, grouped, and a benchmark-only switch turns one group off. Nothing changes outside a benchmark run.
+`herd rules` lists every refusal Herd makes, grouped, and a benchmark-only switch turns one group off.
 
 Why, as given in issue #241: to measure what each group of rules is worth, a benchmark leg needs its refusals off one group at a time, and the rules need a list someone can read.
 
@@ -22,6 +22,11 @@ Why, as given in issue #241: to measure what each group of rules is worth, a ben
 - The Stop gate (issue #297): the Stop hook in `plugin/hooks/hooks.json`, rule group `gate` with its four refusals, the `herd gate` command and the block counters (`gate_blocks`, `done_blocks`). It kept a session from ending until the checks passed. `herd done` is unchanged: it still refuses missing, stale or failing evidence and every other rule. `herd cancel` still writes `stopped.json`, with reason `cancelled`.
 - Why: the ablation of the Stop gate. Gate off 18 of 18 runs passed, 0 flips, $0.235 vs $0.242 per run. The gate fired 72 times in 74 recorded runs and was never followed by a code edit. The numbers are as given in issue #297; the report is `examples/ABLATION.md` (issue #242), which shows the first cost as $0.236, a mean of task cells. `plugin/scripts/herd.py` goes from 4310 to 4072 lines.
 - `HERD_BENCH_RULES_OFF=gate` is now an unknown group: it changes nothing, and `run_leg.py --rule-off gate` is refused. Old `gate_blocks` and `done_blocks` files in a task folder are ignored. A `stopped.json` an older Stop gate wrote stays in the report as history, and `herd status` offers its next step only for a cancelled task.
+- Nine format refusals that never fired in 74 runs (issue #298, part B of #243), with the code, skill text and tests that existed only for them. Each id is gone from `herd rules`: `no-passing-criterion` (a task with no passing criterion can be done; the report shows how many criteria are proven), `required-empty` (an empty `test_budget` or `known_limits` at medium and high risk), `coverage-empty` (an empty `coverage` on a human criterion), `inputs-left` (missing, misplaced or incomplete `inputs`, and an unquoted first reading, at medium and high risk), `attack-unrun` (an attack note logged after the last verify and not run), `other-reading-na` (n/a for other-reading while the task lists inputs), `first-verify-answers` (the first verify with no ANSWERS.md), `owned-unconfirmed` (a high-risk owned change with no human message stating its reason), `background-agent` (the guard denied a Herd subagent spawned with `run_in_background: true`, or omitted in headless sessions; the guard no longer matches the Agent tool). Each has 0 fires in 74 runs (the counts are from issue #298, not recomputed).
+- Group `design-inputs` is gone: its only refusals were `required-empty`, `coverage-empty` and `inputs-left`. `herd rules` now lists 28 refusals in 9 groups. `herd check` still warns about missing or empty fields and inputs, and still refuses an unquoted first reading at medium and high risk; `herd done` no longer refuses on them.
+- Kept safety refusals, although they also never fired: `guard-command`, `guard-herd-state`, `guard-session-log`, `guard-herd-plugin`, `red-files-lost` and `human-not-verbatim`. They never fired because the benchmark never tempts an agent to break them (Collie review, 2026-12-03), so the count says nothing about whether they are needed.
+- Kept `answers-missing`, `design-wrong-model` and `design-stopped`: their transcript was not recorded, so the replay cannot count them (issue #298).
+- `herd.py` is 3929 lines, down from 4072.
 
 ## 0.18.1
 

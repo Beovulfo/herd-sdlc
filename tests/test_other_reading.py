@@ -64,12 +64,6 @@ class TestOtherReading(Base):
         herd.verify(self.root, "t1")
         self.assertNotIn(NAME, " ".join(herd.problems(self.root, "t1")))
 
-    def test_na_is_refused_when_the_task_has_an_input(self):
-        self.built(TASK.replace("inputs = []\n", "") + ENTRY)
-        self.log(check=None, text="n/a: nothing to read twice")
-        herd.verify(self.root, "t1")
-        self.assertIn(f"{NAME} marked n/a, but the task lists inputs", " ".join(herd.problems(self.root, "t1")))
-
     def test_na_is_accepted_with_no_inputs(self):
         self.built()
         self.log(check=None, text="n/a: the task has no inputs")
@@ -129,9 +123,9 @@ class TestReadings(Base):
     def test_a_string_is_not_a_list_of_readings(self):
         self.assertTrue(self.left('"day first, month first"'))
 
-    def test_one_reading_refuses_done_at_medium_risk(self):
-        self.left('["any call"]')
-        self.assertIn("inputs #1: `readings`", self.refused())
+    def test_one_reading_is_a_warning_that_done_does_not_refuse(self):
+        self.assertTrue(self.left('["any call"]'))
+        self.assertNotIn("inputs #1", self.refused())
 
     def test_two_readings_do_not_refuse_done(self):
         self.left('["any call", "month first"]')
@@ -202,11 +196,12 @@ class TestReadingQuotes(Base):
             self.assertEqual((p.returncode, len(self.refusals(p))), (1, 1), r)
             self.again()
 
-    def test_done_refuses_too(self):
+    def test_done_does_not_refuse_a_typed_reading_check_does(self):  # herd check refuses it; done only warns
         self.start(entries("typed by hand"))
         self.red_then_build()
-        herd.verify(self.root, "t1")
-        self.assertIn(QUOTE.format(1), " ".join(herd.problems(self.root, "t1")))
+        ev = herd.verify(self.root, "t1")
+        self.assertNotIn(QUOTE.format(1), " ".join(herd.problems(self.root, "t1")))
+        self.assertIn(QUOTE.format(1), " ".join(ev["warnings"]))
 
     def test_changed_files_that_raise_the_risk_refuse(self):
         (self.root / "herd.toml").write_text('[floor]\nmedium = ["api/**"]\n')

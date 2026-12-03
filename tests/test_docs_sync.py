@@ -115,5 +115,56 @@ class TestWiki(unittest.TestCase):
         self.assertIn(f"`timeout_s` is {herd.LINT_TIMEOUT}", text)
 
 
+
+SUBAGENTS = ("herd:herd-designer", "herd:herd-builder")
+
+
+class SubagentSpawnDocs(unittest.TestCase):
+    """How the run skill spawns the designer and builder subagents, and the spikes that record it (issues #181, #199, #213)."""
+
+    def blocks(self, name):
+        return [json.loads(b) for b in re.findall(r"```json\n(.*?)\n```", read(name), re.S)]
+
+    def test_spike_s6_holds_a_subagent_agent_call_and_the_claude_code_version(self):
+        name = "docs/spikes/s6-subagent-agent-call.md"
+        hook = self.blocks(name)[0]
+        self.assertEqual(hook["hook_event_name"], "PreToolUse")
+        self.assertEqual(hook["tool_name"], "Agent")
+        self.assertTrue(hook["agent_id"] and hook["agent_type"])  # present only when a subagent calls
+        self.assertIn("run_in_background", hook["tool_input"])
+        self.assertRegex(read(name), r"Claude Code \d+\.\d+\.\d+")
+
+    def test_spike_s7_quotes_the_logged_inputs_without_private_paths(self):
+        name = "docs/spikes/s7-interactive-spawn.md"
+        text = read(name)
+        for word in ("2.1.332", "CLAUDE_CODE_FORK_SUBAGENT", "sdk-cli", "foreground", "background"):
+            self.assertIn(word, text)
+        self.assertNotRegex(text, r"/Users/|-Users-|/var/folders|-var-folders")
+        blocks = self.blocks(name)
+        pre = [b["tool_input"] for b in blocks if b.get("hook_event_name") == "PreToolUse"]
+        self.assertTrue(any("run_in_background" not in i and i["subagent_type"] in SUBAGENTS for i in pre))
+        self.assertTrue(any(i.get("run_in_background") is False for i in pre))
+        status = {b["tool_response"]["status"] for b in blocks if b.get("hook_event_name") == "PostToolUse"}
+        self.assertLessEqual({"async_launched", "completed"}, status)
+
+    def test_run_skill_and_how_it_works_name_the_headless_route(self):
+        for path in ("plugin/skills/run/SKILL.md", "docs/how-it-works.md"):
+            text = read(path)
+            self.assertIn('claude -p "/herd:run', text, path)
+            self.assertRegex(text, r"orchestrating agent", path)
+
+    def test_spawn_lines_and_descriptions_say_what_to_do_without_the_parameter(self):
+        lines = read("plugin/skills/run/SKILL.md").splitlines()
+        texts = [next(x for x in lines if x.startswith(s)) for s in ("- `Design: spawn", "- `Build: spawn")]
+        for name in ("herd-designer", "herd-builder"):
+            texts.append(re.search(r"^description: (.*)$", read(f"plugin/agents/{name}.md"), re.M).group(1))
+        for text in texts:
+            self.assertIn("`run_in_background: false`", text)
+            self.assertIn("completion notification", text)
+
+    def test_how_it_works_names_the_spawn_rule(self):
+        self.assertIn("s7-interactive-spawn.md", read("docs/how-it-works.md"))
+
+
 if __name__ == "__main__":
     unittest.main()

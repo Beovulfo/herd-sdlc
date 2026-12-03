@@ -128,19 +128,15 @@ class TestRequiredFields(Base):
         herd.verify(self.root, "t1")
         return herd.problems(self.root, "t1")
 
-    def test_missing_fields_are_refused_at_medium_risk_with_what_to_write(self):
+    def test_empty_fields_are_not_refused_at_medium_or_high_risk(self):  # 0.10.0 refused them; now they are shown only
         text = (TASK.replace('test_budget = "Two import probes; no unit tests"\n', "")
                 .replace('known_limits = "Repeated calls are not timed."', 'known_limits = "  "')
                 .replace('coverage = "Varies nothing: calls f() once; proves the return value, not repeated calls"\n', ""))
-        probs = self.ready(text)
-        need = [p for p in probs if " is empty" in p]
-        self.assertEqual(need, [
-            'test_budget is empty: add to task.toml `test_budget = "<what is tested and what is not, at which level>"`',
-            'known_limits is empty: add to task.toml `known_limits = "<when the claim may fail or has not been shown>"`',
-            'coverage of human criterion C1 is empty: add `coverage = "<what its check proves and what it does not>"` '
-            "to it"])
-        self.assertTrue(all("\n" not in p for p in need))
-        self.assertEqual(self.cli("done").returncode, 1)
+        for risk in ("medium", "high"):
+            with self.subTest(risk=risk):
+                self.tearDown()
+                self.setUp()
+                self.assertEqual([p for p in self.ready(text, risk=risk) if " is empty" in p], [])
 
     def test_present_fields_and_low_risk_are_not_refused(self):
         self.assertEqual(self.ready(TASK), [])
@@ -148,10 +144,6 @@ class TestRequiredFields(Base):
         self.tearDown()
         self.setUp()
         self.assertEqual(self.ready(bare, risk="low"), [])  # at low risk they stay warnings
-
-    def test_high_risk_is_refused_too(self):
-        bare = TASK.replace('test_budget = "Two import probes; no unit tests"\n', "")
-        self.assertIn("test_budget is empty", " ".join(self.ready(bare, risk="high")))
 
     def test_agent_proposed_criteria_need_no_coverage(self):
         self.assertFalse([p for p in self.ready(TASK) if "coverage" in p])  # C2 has none
@@ -183,34 +175,34 @@ class TestInputsRefused(Base):
         ev = herd.verify(self.root, "t1")
         return ev, [p for p in herd.problems(self.root, "t1") if "inputs" in p]
 
-    def test_missing_inputs_are_refused_with_the_table_to_write(self):
+    def test_missing_inputs_are_a_warning_with_the_table_to_write(self):  # herd done does not refuse on it
         ev, probs = self.ready(NO_INPUTS)
-        self.assertEqual(len(probs), 1)
-        self.assertTrue(probs[0].startswith("no `inputs`: add to task.toml, at the top level, `[[inputs]]`, "
-                                            '`human = "<the input as the human described it>"`, `program = "<the '
-                                            'input as the program receives it>"`, one line each'), probs[0])
-        self.assertNotIn("\n", probs[0])
-        self.assertEqual(self.cli("done").returncode, 1)
+        self.assertEqual(probs, [])
+        warn = [w for w in ev["warnings"] if w.startswith("no `inputs`")]
+        self.assertEqual(len(warn), 1)
+        self.assertTrue(warn[0].startswith("no `inputs`: add to task.toml, at the top level, `[[inputs]]`, "
+                                           '`human = "<the input as the human described it>"`, `program = "<the '
+                                           'input as the program receives it>"`, one line each'), warn[0])
+        self.assertNotIn("\n", warn[0])
 
-    def test_inputs_inside_a_criterion_are_reported_with_where_they_belong(self):
-        _, probs = self.ready(self.MISPLACED)
-        self.assertEqual(len(probs), 2, probs)
-        self.assertTrue(probs[0].startswith("C1 has an `inputs` key inside its [[criteria]] table: inputs belong at "
-                                            "the top level of task.toml as `[[inputs]]`"), probs[0])
-        self.assertIn("not inside [[criteria]]", probs[0])
-        self.assertTrue(probs[1].startswith("no `inputs`"))
+    def test_inputs_inside_a_criterion_are_warned_with_where_they_belong(self):
+        ev, probs = self.ready(self.MISPLACED)
+        self.assertEqual(probs, [])
+        warn = [w for w in ev["warnings"] if w.startswith(("C1 has an `inputs`", "no `inputs`"))]
+        self.assertEqual(len(warn), 2, warn)
+        self.assertTrue(warn[0].startswith("C1 has an `inputs` key inside its [[criteria]] table: inputs belong at "
+                                           "the top level of task.toml as `[[inputs]]`"), warn[0])
+        self.assertIn("not inside [[criteria]]", warn[0])
+
+    def test_an_incomplete_or_wrong_shape_input_is_a_warning(self):
+        ev, probs = self.ready(NO_INPUTS + '\n[[inputs]]\nhuman = "a call"\nprogram = " "\nreadings = ["any call", "x"]\n')
+        self.assertEqual(probs, [])
+        self.assertEqual([w.split(":", 1)[0] for w in ev["warnings"] if w.startswith("inputs #")], ["inputs #1"])
         self.tearDown()
         self.setUp()
-        _, probs = self.ready(self.MISPLACED.replace("[[criteria]]", "inputs = []\n\n[[criteria]]", 1))
-        self.assertEqual([p.split(":", 1)[0] for p in probs], ["C1 has an `inputs` key inside its [[criteria]] table"])
-
-    def test_an_incomplete_or_wrong_shape_input_is_refused(self):
-        _, probs = self.ready(NO_INPUTS + '\n[[inputs]]\nhuman = "a call"\nprogram = " "\nreadings = ["any call", "x"]\n')
-        self.assertEqual([p.split(":", 1)[0] for p in probs], ["inputs #1"])
-        self.tearDown()
-        self.setUp()
-        _, probs = self.ready(NO_INPUTS.replace("[[criteria]]", 'inputs = "a call"\n\n[[criteria]]', 1))
-        self.assertTrue(probs[0].startswith("`inputs` must be a list of tables: write `[[inputs]]`"), probs)
+        ev, probs = self.ready(NO_INPUTS.replace("[[criteria]]", 'inputs = "a call"\n\n[[criteria]]', 1))
+        self.assertEqual(probs, [])
+        self.assertTrue([w for w in ev["warnings"] if w.startswith("`inputs` must be a list of tables: write `[[inputs]]`")])
 
     def test_complete_inputs_pass_and_are_shown_unchanged(self):
         ev, probs = self.ready(NO_INPUTS + '\n[[inputs]]\nhuman = "a call"\nprogram = "a call, as typed"\n'

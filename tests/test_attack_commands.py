@@ -212,16 +212,6 @@ class TestRequired(Attacks):
         herd.add_note(self.root, "t1", "tried", "x", attack="one-bad-part", check=OK)
         self.assertIn("one-bad-part has no --refuses", self.run_all()[2])
 
-    def test_a_note_with_a_flag_logged_after_verify_must_run(self):
-        self.built()
-        self.log()
-        self.run_all()
-        n = herd.load_notes(self.root, "t1")
-        last = next(x for x in n if x.get("attack") == "one-bad-part")
-        herd.add_note(self.root, "t1", "tried", last["text"], attack="one-bad-part", check=OK,
-                      refuses="python3 prog.py milk", extra={"at": last["at"]})
-        self.assertIn("have not run", " ".join(herd.problems(self.root, "t1")))
-
     def test_quick_and_low_risk_do_not_need_refuses(self):
         latest = [{"attack": a, "status": "passing"} for a in ("collision", "one-bad-part")]
         for ev in ({"route": "standard", "risk": {"effective": "low"}}, {"route": "quick", "risk": {"effective": "medium"}}):

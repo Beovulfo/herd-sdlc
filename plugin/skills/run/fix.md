@@ -1,6 +1,6 @@
 # Fix route
 
-For a bug fix or a refactor of existing code: `herd init` printed `route: fix`. Every step runs on Haiku. Herd chose the route; do not change it.
+For a bug fix or a refactor of existing code: `herd init` printed `route: fix`. Every step runs on Haiku.
 
 1. `herd init` already made the task. Write C1 in `.herd/tasks/<slug>/task.toml`: the failing check, a runnable command that must fail at the first verify (the bug, or the structure a refactor adds, such as an import that fails before the move).
 2. Add C2 (agent-proposed): the tests of the module you change. They must pass at the first verify. Then go on with the standard route's steps: the second look, the six attacks, red.

@@ -579,33 +579,26 @@ def routing(root, slug=None):
 # ---- task -----------------------------------------------------------------
 
 def suggested_route(root, rec):
-    """(route, why) that `herd triage` and `herd init` suggest: the repository's tracked code and the record's floor,
-    never the words of the request (issue #301)."""
+    """(route, why) for `herd triage` and `herd init`: the repository's tracked code and the record's floor, never
+    the words of the request (issue #301)."""
     tracked = [p for p in _git(root, "ls-files").decode().splitlines() if is_code(p, root)]
     return herd_triage.suggest_route(rec, tracked)
 
 
-def route_line(root, slug):
-    """The route line `herd init` printed for the task (start.json keeps it), or None."""
-    return _state(_dir(root, slug) / "start.json", {}).get("route_line")
-
-
 def _route_pick(root, goal, request, route, quick_check, fix_check):
-    """(suggestion, whether the route makes a fix task, route line) of an init. The suggestion is triage's (route, why),
-    None unless the route is chosen by the CLI (route set, no --quick or --fix). Issue #301."""
+    """(route line or None, why --standard overrode a suggested fix or None, whether init picked a fix task)."""
     if fix_check is not None:
-        return None, False, "route: fix (--fix)"
+        return "route: fix (--fix)", None, False
     if route is None or quick_check is not None:
-        return None, False, None
-    toml_path = Path(root) / "herd.toml"
-    toml = toml_path.read_text() if toml_path.exists() else ""
-    suggest = suggested_route(root, herd_triage.build_record("task", 0, goal + "\n" + (request or ""), {}, toml))
+        return None, None, False
+    toml = Path(root) / "herd.toml"
+    got, why = suggested_route(root, herd_triage.build_record(
+        "task", 0, goal + "\n" + (request or ""), {}, toml.read_text() if toml.exists() else ""))
+    if got == "standard":
+        return f"route: standard ({why})", None, False
     if route == "standard":
-        return suggest, False, (f"route: standard ({suggest[1]})" if suggest[0] == "standard" else
-                                f"route: standard (--standard; triage suggested fix: {suggest[1]})")
-    if suggest[0] == "fix":
-        return suggest, True, f"route: fix (from triage: {suggest[1]})"
-    return suggest, False, f"route: standard ({suggest[1]})"
+        return f"route: standard (--standard; triage suggested fix: {why})", why, False
+    return f"route: fix (from triage: {why})", None, True
 
 
 def _task_text(root, goal, request, quick_check, fix_check):
@@ -651,10 +644,10 @@ def init_task(root, slug, goal, quick_check=None, request=None, seen_in=None, fi
     logged, claimed = _session_request(seen_in or root), request
     source = "the session log" if logged is not None else "--request" if request is not None else None
     request = logged if logged is not None else request
-    suggest, auto_fix, line = _route_pick(root, goal, request, route, quick_check, fix_check)
-    text = FIX.format(goal=json.dumps(goal), check='""') if auto_fix else _task_text(root, goal, request, quick_check,
-                                                                                      fix_check)
-    fix = fix_check is not None or auto_fix
+    line, overrode, auto = _route_pick(root, goal, request, route, quick_check, fix_check)
+    text = (FIX.format(goal=json.dumps(goal), check='""') if auto  # C1's check is the agent's to write
+            else _task_text(root, goal, request, quick_check, fix_check))
+    fix = auto or fix_check is not None
     other = active_slug(root)
     if other and _dir(root, other).exists() and not cancelled(root, other):
         raise ValueError(f"task {other} is still active in this checkout: finish it (`herd done`), cancel it, "
@@ -685,8 +678,8 @@ def init_task(root, slug, goal, quick_check=None, request=None, seen_in=None, fi
     if logged is not None and claimed is not None and claimed.split() not in ([], logged.split()):
         add_note(root, slug, "decision", "request.md holds the /herd:run message from the session log, not "
                  "--request; the human's words win; --request was: " + " ".join(claimed.split()))
-    if route == "standard" and suggest is not None and suggest[0] == "fix":
-        add_note(root, slug, "decision", f"--standard overrides the route triage suggested (fix: {suggest[1]}): the "
+    if overrode:
+        add_note(root, slug, "decision", f"--standard overrides the route triage suggested (fix: {overrode}): the "
                  "task is standard, with the standard models")
     return source
 
@@ -705,38 +698,20 @@ def cancel_task(root, slug, reason=""):
         (Path(root) / ".herd" / "active").unlink()
 
 
-def _standard_toml(text, stamp):
-    """task.toml with its top-level route line set to standard: the fix route's line replaced, or one added."""
-    line, done, top, out = f'route = "standard"  # converted from the fix route {stamp}\n', False, True, []
-    for ln in text.splitlines(keepends=True):
-        top = top and not ln.lstrip().startswith("[")
-        if top and not done and re.match(r"\s*route\s*=", ln):
-            out.append(line)
-            done = True
-        else:
-            out.append(ln)
-    if not done:
-        out.insert(0, line)
-    new = "".join(out)
-    if tomllib.loads(new).get("route") != "standard":
-        raise ValueError("task.toml: the route line could not be set to standard")
-    return new
-
-
-def _to_standard(root, slug, d, start):
-    """The conversion of `herd reopen --standard`, applied to start (its models and route). Returns the new task.toml
-    text. Before the red run the standard models apply; after it the design model already used stays."""
+def _to_standard(root, slug, start):
+    """`herd reopen --standard`: change start (route and models) and return the new task.toml text. Before the red run
+    the standard models apply; after it the design model already used stays."""
     if load_task(root, slug).get("route") != "fix":
         raise ValueError(f"task {slug} is not a fix task")
-    known = start.get("standard_models")
-    std = known if isinstance(known, dict) and all(isinstance(known.get(k), str) for k in DEFAULT_MODELS) else None
-    std = std or read_models(root)
-    toml = _standard_toml((d / "task.toml").read_text(), now())
-    current = start.get("models") if isinstance(start.get("models"), dict) else {}
-    design = current.get("design") if (d / "red.json").exists() and isinstance(current.get("design"), str) else None
-    start |= {"models": {"design": design or std["design"], "build": std["build"]}, "converted": True}
+    d = _dir(root, slug)
+    models = dict(start.get("standard_models") or read_models(root))
+    if (d / "red.json").exists():
+        models["design"] = (start.get("models") or {}).get("design", models["design"])
     start.pop("route", None)
-    return toml
+    start.update(models=models, converted=True)
+    line = f'route = "standard"  # converted from the fix route {now()}'
+    text, found = re.subn(r"(?m)^route[ \t]*=.*$", line, (d / "task.toml").read_text(), count=1)
+    return text if found else f"{line}\n{text}"
 
 
 def reopen_task(root, slug, standard=False):
@@ -745,9 +720,8 @@ def reopen_task(root, slug, standard=False):
     evidence is still tied to the work by its content id, so a new edit makes it stale and `herd done` must pass
     again. Returns the session log recorded, or None.
 
-    standard (issue #301, `herd reopen --standard`): a fix task becomes a standard task in place. Criteria, red,
-    frozen and evidence files stay. Before the red run the standard models apply; after it the design model already
-    used stays, and the build takes the standard build model. Every refusal happens before anything is written."""
+    standard (issue #301): a fix task becomes a standard task in place; criteria, red, frozen and evidence files
+    stay. Every refusal happens before anything is written."""
     d = _dir(root, slug)
     if not SLUG.fullmatch(slug) or not (d / "task.toml").exists():
         raise ValueError(f"no task {slug}")
@@ -759,21 +733,19 @@ def reopen_task(root, slug, standard=False):
     start = _state(d / "start.json", None)
     if start is None:
         raise ValueError(f"start.json of task {slug} is missing or unreadable: start a new task with `herd init`")
-    toml = _to_standard(root, slug, d, start) if standard else None  # refused before anything is written
+    toml = _to_standard(root, slug, start) if standard else None  # refused before anything is written
     session = _seen_session(root)
-    sessions_changed = bool(session) and not _owned_by(start, session)
-    if sessions_changed:
+    new = bool(session) and not _owned_by(start, session)
+    if new:
         kept = start.get("sessions") if isinstance(start.get("sessions"), list) else []
         start["sessions"] = [s for s in kept if isinstance(s, str)] + [session]
-    if standard or sessions_changed:
+    if new or standard:
         (d / "start.json").write_text(json.dumps(start) + "\n")
-    if toml is not None:
-        (d / "task.toml").write_text(toml)
     (Path(root) / ".herd" / "active").write_text(slug + "\n")
     if standard:
-        models = start["models"]
-        add_note(root, slug, "decision", f"herd reopen --standard turned the fix route into a standard task: the diff "
-                 f"limit no longer applies; design {models['design']}, build {models['build']}")
+        (d / "task.toml").write_text(toml)
+        add_note(root, slug, "decision", "herd reopen --standard turned the fix task into a standard task: no diff limit; "
+                 f"design {start['models']['design']}, build {start['models']['build']}")
     return session
 
 
@@ -3696,15 +3668,20 @@ USAGE = {
 }
 
 
-def _fix_says(slug, auto):
-    """What `herd init` prints after a fix task: the next step, and the way out when the fix outgrows the limit."""
-    way_out = f"Bigger than a fix: `herd reopen --standard {slug}`"
-    if auto:
-        return (f"created fix task {slug} (Haiku for design and build): write C1's check in .herd/tasks/{slug}/task.toml, "
-                "it must fail at the first verify; add C2 for the tests of the module you change; run `herd status` and "
-                f"follow its Design and Build lines. {way_out}")
-    return (f"created fix task {slug} (Haiku for design and build): C1 is the check, which must fail at the first "
-            f"verify; add C2 for the tests of the module you change, then run `herd verify`. {way_out}")
+def _init_says(root, slug, quick, fix):
+    """What `herd init` prints last: the route line, then the next step."""
+    start = _state(_dir(root, slug) / "start.json", {})
+    if line := start.get("route_line"):
+        print(line)
+    if start.get("route") == "fix":
+        c1 = (f"write C1's check in .herd/tasks/{slug}/task.toml, which" if fix is None else "C1 is the check, which")
+        print(f"created fix task {slug} (Haiku for design and build): {c1} must fail at the first verify; add C2 for "
+              "the tests of the module you change; run `herd status` and follow its Design and Build lines. Bigger "
+              f"than a fix: `herd reopen --standard {slug}`")
+    elif quick is None:
+        print(f"created .herd/tasks/{slug}/task.toml (commented template): add criteria with checks, then run `herd check`")
+    else:
+        print(f"created quick task {slug} with one criterion: run `herd verify` and expect it to fail first")
 
 
 class UsageError(Exception):
@@ -3789,17 +3766,12 @@ def main(argv):  # noqa: C901
                     print(f"warning: uncommitted changes in {base} were not carried into the worktree", file=sys.stderr)
                 if source:
                     print(f"request: from {source}")
-                if line := route_line(path, args[0]):
-                    print(line)
-                if fix is not None or _state(_dir(path, args[0]) / "start.json", {}).get("route") == "fix":
-                    print(_fix_says(args[0], auto=fix is None))
+                _init_says(path, args[0], quick, fix)
                 return 0
             check_worktree_rule(root, args[0], branch)
             source = init_task(root, args[0], args[1], quick_check=quick, request=request, fix_check=fix, route=route)
             if source:
                 print(f"request: from {source}")
-            if line := route_line(root, args[0]):
-                print(line)
             if _git(root, "rev-parse", "--git-dir"):  # Herd state never shows in `git status` or `git add -A`
                 _ignore_locally(root, [".herd/"])
             base, warn = task_branch(root, args[0], branch)
@@ -3807,12 +3779,7 @@ def main(argv):  # noqa: C901
                 print(f"switched to new branch {branch or 'herd/' + args[0]}, cut from {base}")
             if warn:
                 print(f"warning: {warn}", file=sys.stderr)
-            if fix is not None or _state(_dir(root, args[0]) / "start.json", {}).get("route") == "fix":
-                print(_fix_says(args[0], auto=fix is None))
-            elif quick is None:
-                print(f"created .herd/tasks/{args[0]}/task.toml (commented template): add criteria with checks, then run `herd check`")
-            else:
-                print(f"created quick task {args[0]} with one criterion: run `herd verify` and expect it to fail first")
+            _init_says(root, args[0], quick, fix)
         elif cmd == "check":
             return _check_command(root, _slug_arg(root, args))
         elif cmd == "note":

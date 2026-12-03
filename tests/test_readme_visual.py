@@ -123,7 +123,7 @@ class TestDiagram(unittest.TestCase):  # C2
     def test_flow_has_every_step(self):
         self.assertRegex(self.diagram, r"^\s*(flowchart|graph) ")
         low = self.diagram.lower()
-        for word in ("goal", "criteria", "red", "build", "attack", "verify", "evidence", "stop"):
+        for word in ("goal", "criteria", "red", "build", "attack", "verify", "evidence"):
             self.assertIn(word, low)
 
     def test_theme_neutral_and_well_formed(self):
@@ -133,10 +133,9 @@ class TestDiagram(unittest.TestCase):  # C2
         self.assertGreaterEqual(self.diagram.count("-->"), 6)
 
     def test_diagram_is_visual_first(self):
-        """Within the first 45 lines (visitor decides in 30 seconds), and the Stop gate has its own edge."""
+        """Within the first 45 lines (visitor decides in 30 seconds)."""
         lines = read("README.md").splitlines()
         self.assertLess(lines.index("```mermaid"), 45)
-        self.assertRegex(self.diagram, r"(?i)stop[^\n]*(-->|-\.->|---)|(-->|-\.->)[^\n]*stop")
 
     def test_diagram_sits_above_the_benchmark(self):
         readme = read("README.md")

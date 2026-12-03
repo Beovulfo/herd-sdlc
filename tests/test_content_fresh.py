@@ -61,7 +61,6 @@ class TestCommit(Fresh):
         self.assertEqual(herd.problems(self.root, "t1"), [])
         self.commit()
         self.assertEqual(herd.problems(self.root, "t1"), [])
-        self.assertEqual(self.herd("gate").returncode, 0)
         p = self.herd("done")
         self.assertEqual(p.returncode, 0, p.stderr)
 
@@ -192,7 +191,7 @@ class TestFallback(Fresh):
             path.write_text(path.read_text() + "\n# edited\n")
             self.assertTrue(any("stale" in p for p in herd.problems(root, "t1")))
 
-    def test_verify_only_after_an_edit_leaves_the_gate_stale(self):
+    def test_verify_only_after_an_edit_leaves_the_task_stale(self):
         self.verify()
         (self.root / "greet.txt").write_text("changed")
         before = (herd._dir(self.root, "t1") / "evidence.json").read_text()
@@ -242,12 +241,12 @@ class TestGitCalls(unittest.TestCase):
         p = self.herd(*args)
         return p, [c.split()[0] for c in self.log.read_text().splitlines()]
 
-    def test_gate_after_a_commit_adds_only_the_diff(self):
-        p, before = self.calls("gate")
+    def test_status_after_a_commit_adds_only_the_diff(self):
+        p, before = self.calls("status")
         self.assertEqual(p.returncode, 0, p.stderr)
         T.git(self.root, "add", "greet.txt")
         T.git(self.root, "commit", "-q", "-m", "greet")
-        p, after = self.calls("gate")
+        p, after = self.calls("status")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(after.count("status"), before.count("status"), (before, after))
         self.assertEqual(after.count("diff"), 1, after)

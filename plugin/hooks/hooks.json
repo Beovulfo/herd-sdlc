@@ -1,17 +1,6 @@
 {
-  "description": "Herd hooks: the Stop gate blocks finishing without fresh passing evidence; before `herd init`, a Bash hook records the files the session already edited, for red first; the optional lint hook feeds lint errors back after edits; while a task is active, the guard denies edits to secrets and Herd's state files and irreversible git and GitHub commands; the guard also denies a Herd subagent spawn with `run_in_background: true` (and an omitted value in headless sessions), with or without a task; while a Herd subagent runs in the background the Stop gate lets the session wait; when the herd-designer subagent stops, the design hook records its model from the session logs.",
+  "description": "Herd hooks: before `herd init`, a Bash hook records the files the session already edited, for red first; the optional lint hook feeds lint errors back after edits; while a task is active, the guard denies edits to secrets and Herd's state files and irreversible git and GitHub commands; the guard also denies a Herd subagent spawn with `run_in_background: true` (and an omitted value in headless sessions), with or without a task; when the herd-designer subagent stops, the design hook records its model from the session logs.",
   "hooks": {
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/herd.py\" gate",
-            "timeout": 30
-          }
-        ]
-      }
-    ],
     "PostToolUse": [
       {
         "matcher": "Edit|Write",

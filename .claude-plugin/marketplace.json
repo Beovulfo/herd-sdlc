@@ -7,7 +7,7 @@
     {
       "name": "herd",
       "source": "./plugin",
-      "description": "Autopilot SDLC harness: success criteria with runnable checks, evidence, and a Stop gate.",
+      "description": "Autopilot SDLC harness: success criteria with runnable checks, evidence, and a `herd done` that refuses unproven work.",
       "category": "development",
       "homepage": "https://github.com/Beovulfo/herd-sdlc"
     }

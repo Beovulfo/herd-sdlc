@@ -104,9 +104,9 @@ class TestTaskState(GuardCase):
                          "task. It is irreversible: ask the human one question and stop.")
 
     def test_a_hook_command_reason(self):
-        self.assertEqual(self.reason(self.bash("python3 /x/scripts/herd.py gate")),
-                         "Herd guard: `herd gate` runs only as a Claude Code hook, with Claude Code's own input.")
-        self.assertIsNone(self.bash("make gate"))  # only after a word that names herd
+        self.assertEqual(self.reason(self.bash("python3 /x/scripts/herd.py preinit")),
+                         "Herd guard: `herd preinit` runs only as a Claude Code hook, with Claude Code's own input.")
+        self.assertIsNone(self.bash("make preinit"))  # only after a word that names herd
 
     def test_a_bare_cd_never_breaks_the_chain(self):
         self.assertIn("git push", self.reason(self.bash("cd; git push")))

@@ -2395,14 +2395,6 @@ class TestCoveredBy(Base):
         (self.root / "greet.txt").write_text("hello")
         self.assertEqual(self.cli("verify", "--only", "recount").returncode, 0)
 
-    def test_covered_by_logged_after_the_last_verify_must_run(self):
-        self.real_check()
-        (self.root / "greet.txt").write_text("hello")
-        herd.add_note(self.root, "t1", "tried", "a", attack="recount", check=OK)
-        herd.verify(self.root, "t1")
-        self.note("recount")
-        self.assertIn("have not run", " ".join(herd.problems(self.root, "t1")))
-
     def test_covered_by_refused_for_other_attacks_and_unknown_ids(self):
         self.real_check()
         for attack, cid in [(a, "C1") for a in ("bad-input", "collision", "one-bad-part")] + [

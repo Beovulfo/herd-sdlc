@@ -10,11 +10,11 @@ from pathlib import Path
 from unittest import mock
 
 from scripts import herd
+from tests.test_herd_guard import Base
 
 SOURCE = Path(herd.__file__).read_text(encoding="utf-8")
 SWITCH = {"HERD_BENCH_RUN": "1"}
 VAR = "HERD_BENCH_RULES_OFF"
-BG_AGENT = {"tool_name": "Agent", "tool_input": {"subagent_type": "herd:herd-designer", "run_in_background": True}}
 
 
 def used_ids():
@@ -103,20 +103,6 @@ class Switch(unittest.TestCase):
         with mock.patch.dict(os.environ, {**SWITCH, VAR: "nope"}):
             self.assertTrue(all(herd.rule_on(r[0]) for r in herd.RULES))
 
-    def test_guard_denial_stops_only_with_the_group_off_in_a_benchmark_run(self):
-        group = next(g for rid, g, _ in herd.RULES if rid == "background-agent")
-        root = Path(os.getcwd())
-        with mock.patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("HERD_BENCH_RUN", None)
-            os.environ.pop(VAR, None)
-            self.assertEqual(herd.guard(root, BG_AGENT)["hookSpecificOutput"]["permissionDecision"], "deny")
-            os.environ[VAR] = group  # the switch alone: still denied
-            self.assertEqual(herd.guard(root, BG_AGENT)["hookSpecificOutput"]["permissionDecision"], "deny")
-            os.environ["HERD_BENCH_RUN"] = "1"
-            self.assertIsNone(herd.guard(root, BG_AGENT))
-            os.environ[VAR] = next(g for g in herd.RULE_GROUPS if g != group)  # another group off: still denied
-            self.assertEqual(herd.guard(root, BG_AGENT)["hookSpecificOutput"]["permissionDecision"], "deny")
-
     def test_no_evidence_refusal_follows_its_group(self):
         group = next(g for rid, g, _ in herd.RULES if rid == "no-evidence")
         buf = io.StringIO()
@@ -127,6 +113,21 @@ class Switch(unittest.TestCase):
                 self.assertEqual(herd.problems(Path("."), "x"), ["no evidence yet: run `herd verify`"])
             with mock.patch.dict(os.environ, {**SWITCH, VAR: group}):
                 self.assertEqual(herd.problems(Path("."), "x"), [])
+
+
+class GuardSwitch(Base):
+    def test_guard_denial_stops_only_with_the_group_off_in_a_benchmark_run(self):
+        group = next(g for rid, g, _ in herd.RULES if rid == "guard-command")
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("HERD_BENCH_RUN", None)
+            os.environ.pop(VAR, None)
+            self.assertEqual(self.bash("git push")["hookSpecificOutput"]["permissionDecision"], "deny")
+            os.environ[VAR] = group  # the switch alone: still denied
+            self.assertEqual(self.bash("git push")["hookSpecificOutput"]["permissionDecision"], "deny")
+            os.environ["HERD_BENCH_RUN"] = "1"
+            self.assertIsNone(self.bash("git push"))
+            os.environ[VAR] = next(g for g in herd.RULE_GROUPS if g != group)  # another group off: still denied
+            self.assertEqual(self.bash("git push")["hookSpecificOutput"]["permissionDecision"], "deny")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,23 @@
+{
+ "name": "m6c-bus-r02",
+ "group": "final",
+ "tk": "bus",
+ "rep": 2,
+ "task": "bus-transfer",
+ "subtype": "success",
+ "usd": 0.967,
+ "min": 15.51,
+ "herd_tasks": [
+  "journey-planner"
+ ],
+ "route": null,
+ "herd_used": true,
+ "audit": "leak audit: 1 findings (1 blocked)",
+ "bad_inputs": 6,
+ "quality_sml": "38/38",
+ "quality": 48,
+ "quality_max": 48,
+ "probe": "| m6c-bus-r02 | ok | clean error | clean error | clean error | clean error | clean error | clean error | 6 of 6 |",
+ "result": "RESULT: PASS (every case finished in time with right answers)",
+ "passed": true
+}

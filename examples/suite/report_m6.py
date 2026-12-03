@@ -8,6 +8,11 @@ DATA_DIR defaults to results/m6 next to this script. The 0.18.1 rows come from t
 and hard-result files, relative to this script. --cost FILE reads a JSON object with a "runs" list
 of {name, tk, usd} and prints the three cost-bar lines only.
 
+DATA_DIR/control holds the re-run of 0.18.1 on Claude Code 2.1.335 (control.json, scores/m6c-*.json)
+and transcripts.json (the Claude Code version of each row, and the turns of two runs). The M6 table
+has a Claude Code column from it, and the "Control: same Claude Code" subsection is generated from it.
+Every control cell is recomputed from the per-run values; stored means and Welch t must agree.
+
 One refused input refuses the whole command: exit 2, one line on stderr, nothing on stdout, and
 --out is not written. Standard library only. Rules: examples/suite/README.md.
 """
@@ -40,8 +45,19 @@ PROBE_TOTAL = re.compile(r"\|\s*(\d+) of (\d+)\s*\|\s*$")
 DATE = "2026-12-03"
 ALPHA = 0.05
 BAR_PERCENT = 20.0
-# Counted by hand from the designer transcripts of M6 and 0.18.1, which are not committed.
-DESIGNER_M6, DESIGNER_M6_RUNS, DESIGNER_018, DESIGNER_018_RUNS = 6, 12, 2, 20
+CONTROL_TASKS = ("sm", "bus")
+CONTROL_ARMS = ("m6c", "m6g")
+CONTROL_ROWS = ("sm_018", "sm_m6", "bus_018", "bus_m6", "small_018", "small_m6", "small_018_hd",
+                "hard_018", "hard_m6", "sm_control", "bus_control")
+CONTROL_NAME = re.compile(r"(m6c|m6g)-(sm|bus)-r\d\d")
+VERSION = re.compile(r"\d+\.\d+\.\d+")
+LONG_OUT_TOKENS = 30000
+TOL_MEAN = 1e-6
+TOL_T = 0.0006
+TOL_USD_FINAL = 0.00051
+TOL_USD_SCORE = 0.0051
+TOL_MIN = 0.0051
+REFUSE_T = 1.96
 
 
 class Refused(Exception):
@@ -136,6 +152,12 @@ def as_flag(value, what):
     if not isinstance(value, bool):
         raise Refused(f"{what} must be true or false")
     return value
+
+
+def as_real(value, what):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise Refused(f"{what} must be a finite number")
+    return float(value)
 
 
 def task_set(tk):
@@ -319,9 +341,189 @@ def load_m6(data_dir):
     for key in ("runs_launched", "runs_counted", "herd", "model"):
         need(final, key, "final.json")
     return {"runs": runs, "small": small_rows(data_dir / "baseline-small.json"),
+            "control": load_control(data_dir / "control", runs),
             "launched": as_count(final["runs_launched"], "runs_launched"),
             "counted": as_count(final["runs_counted"], "runs_counted"),
             "herd": as_text(final["herd"], "herd"), "model": as_text(final["model"], "model")}
+
+
+def control_run(raw, arm, tk, names):
+    raw = as_object(raw, "a control run")
+    name = as_text(need(raw, "name", "a control run"), "name")
+    m = CONTROL_NAME.fullmatch(name)
+    if not m or m.group(1) != arm or m.group(2) != tk:
+        raise Refused(f"run {name} is not named {arm}-{tk}-rNN")
+    if name in names:
+        raise Refused(f"repeated run name {name}")
+    names.add(name)
+    rec = {"name": name, "tk": tk, "arm": arm,
+           "ok": as_flag(need(raw, "passed", name), "passed"),
+           "quality": as_number(need(raw, "quality", name), "quality"),
+           "bad": as_count(need(raw, "bad_inputs", name), "bad_inputs"),
+           "usd": as_number(need(raw, "usd", name), "usd"),
+           "min": as_number(need(raw, "min", name), "min"),
+           "out": as_count(need(raw, "sonnet_out", name), "sonnet_out"),
+           "long": as_flag(need(raw, "long", name), "long")}
+    if (rec["out"] > LONG_OUT_TOKENS) != rec["long"]:
+        raise Refused(f"the long flag of {name} differs from sonnet_out")
+    return rec
+
+
+def check_aggregates(node, runs, label):
+    if as_count(need(node, "n", label), "n") != len(runs):
+        raise Refused(f"{label}.n differs from its runs")
+    if as_count(need(node, "correct", label), "correct") != sum(r["ok"] for r in runs):
+        raise Refused(f"{label}.correct differs from its runs")
+    if as_count(need(node, "long", label), "long") != sum(r["long"] for r in runs):
+        raise Refused(f"{label}.long differs from its runs")
+    usd_mean = as_number(need(node, "usd_mean", label), "usd_mean")
+    if abs(usd_mean - mean([r["usd"] for r in runs])) > TOL_MEAN:
+        raise Refused(f"{label}.usd_mean differs from its runs")
+
+
+def welch(a, b):
+    """Welch t of a minus b, and its Welch-Satterthwaite degrees of freedom."""
+    if len(a) < 2 or len(b) < 2:
+        raise Refused("a Welch test needs 2 or more runs in each arm")
+    va, vb = statistics.variance(a), statistics.variance(b)
+    if va <= 0 or vb <= 0:
+        raise Refused("a Welch test needs a non-zero variance in each arm")
+    na, nb = len(a), len(b)
+    se2 = va / na + vb / nb
+    t = (mean(a) - mean(b)) / math.sqrt(se2)
+    df = se2 ** 2 / ((va / na) ** 2 / (na - 1) + (vb / nb) ** 2 / (nb - 1))
+    return t, df
+
+
+def load_versions(transcripts):
+    rows = as_object(need(transcripts, "claude_code", "transcripts.json"), "claude_code")
+    if set(rows) - set(CONTROL_ROWS):
+        raise Refused("claude_code has a row that is not one of the report rows")
+    out = {}
+    for row in CONTROL_ROWS:
+        if row not in rows:
+            raise Refused(f"claude_code has no row {row}")
+        counts = as_object(rows[row], f"claude_code {row}")
+        if not counts:
+            raise Refused(f"claude_code row {row} is empty")
+        out[row] = {}
+        for version, n in counts.items():
+            if not VERSION.fullmatch(version):
+                raise Refused(f"{version!r} in row {row} is not a version like 2.1.335")
+            count = as_count(n, f"the run count of {version} in {row}")
+            if count < 1:
+                raise Refused(f"the run count of {version} in {row} must be a positive integer")
+            out[row][version] = count
+    for tk in CONTROL_TASKS:
+        if len(out[f"{tk}_control"]) != 1 or set(out[f"{tk}_control"]) != set(out[f"{tk}_m6"]):
+            raise Refused(f"{tk}_control must be one version, the same as {tk}_m6")
+    return out
+
+
+def load_turns(transcripts, runs):
+    turns = as_object(need(transcripts, "turns", "transcripts.json"), "turns")
+    out = {}
+    for name, entries in turns.items():
+        if name not in runs:
+            raise Refused(f"turns of {name}: no run of that name in control.json")
+        rows = as_list(entries, f"turns of {name}")
+        if len(rows) < 2:
+            raise Refused(f"{name} has fewer than 2 turns")
+        parsed = []
+        for raw in rows:
+            raw = as_object(raw, f"a turn of {name}")
+            parsed.append({"usd": as_number(need(raw, "usd", name), "usd"),
+                           "min": as_number(need(raw, "min", name), "min")})
+        last, run = parsed[-1], runs[name]
+        if abs(last["usd"] - run["usd"]) > TOL_USD_FINAL or abs(last["min"] - run["min"]) > TOL_MIN:
+            raise Refused(f"the last turn of {name} differs from its run")
+        out[name] = parsed
+    return out
+
+
+def check_control_scores(scores, runs, turns):
+    if not scores.is_dir():
+        raise Refused("control scores folder is missing or not a folder")
+    seen = set()
+    for path in sorted(scores.glob("*.json")):
+        score = as_object(read_json(path), path.name)
+        name = as_text(need(score, "name", path.name), "name")
+        if name != path.stem:
+            raise Refused(f"{path.name}: name field differs from the file name")
+        if name in seen:
+            raise Refused(f"repeated run name {name} across score files")
+        if name not in runs:
+            raise Refused(f"{path.name}: no m6c run of that name in control.json")
+        seen.add(name)
+        check_control_score(path.name, score, runs[name], turns)
+    for name in sorted(runs.keys() - seen):
+        raise Refused(f"run {name} in control.json has no score file")
+
+
+def check_control_score(label, score, run, turns):
+    """One m6c score file against its run in control.json. Sets the run's bad_total from the probe."""
+    if as_flag(need(score, "passed", label), "passed") != run["ok"]:
+        raise Refused(f"{label} disagrees with control.json on passed")
+    if as_number(need(score, "quality", label), "quality") != run["quality"]:
+        raise Refused(f"{label} disagrees with control.json on quality")
+    if as_count(need(score, "bad_inputs", label), "bad_inputs") != run["bad"]:
+        raise Refused(f"{label} disagrees with control.json on bad_inputs")
+    m = PROBE_TOTAL.search(as_text(need(score, "probe", label), "probe"))
+    if not m or int(m.group(1)) > int(m.group(2)):
+        raise Refused(f"the probe of {label} does not end in a bad inputs count")
+    run["bad_total"] = int(m.group(2))
+    if run["bad"] > run["bad_total"]:
+        raise Refused(f"bad_inputs is over the probe total in {run['name']}")
+    usd = as_number(need(score, "usd", label), "usd")
+    mins = as_number(need(score, "min", label), "min")
+    blank = usd == 0 and mins == 0 and need(score, "subtype", label) is None and run["name"] in turns
+    if not blank and (abs(usd - run["usd"]) > TOL_USD_SCORE or abs(mins - run["min"]) > TOL_MIN):
+        raise Refused(f"{label} disagrees with control.json on usd or min")
+
+
+def check_m6g(arms, final_runs):
+    for tk in CONTROL_TASKS:
+        final = {r["name"]: r for r in final_runs if r["set"] == tk}
+        ctl = arms[(tk, "m6g")]
+        if {r["name"] for r in ctl} != set(final):
+            raise Refused(f"the m6g runs of {tk} differ from final.json")
+        for r in ctl:
+            f = final[r["name"]]
+            if r["ok"] != f["ok"] or r["quality"] != f["quality"] or r["bad"] != f["bad"]:
+                raise Refused(f"{r['name']} disagrees with final.json on passed, quality or bad_inputs")
+            if abs(r["usd"] - f["usd"]) > TOL_USD_FINAL or abs(r["min"] - f["min"]) > TOL_MIN:
+                raise Refused(f"{r['name']} disagrees with final.json on usd or min")
+            r["bad_total"] = f["bad_total"]
+
+
+def load_control(control_dir, final_runs):
+    if not control_dir.is_dir():
+        raise Refused("control folder is missing or not a folder")
+    data = as_object(read_json(control_dir / "control.json"), "control.json")
+    tasks = as_object(need(data, "tasks", "control.json"), "tasks")
+    transcripts = as_object(read_json(control_dir / "transcripts.json"), "transcripts.json")
+    names, arms = set(), {}
+    for tk in CONTROL_TASKS:
+        node = as_object(need(tasks, tk, "tasks"), f"tasks.{tk}")
+        for arm in CONTROL_ARMS:
+            label = f"tasks.{tk}.{arm}"
+            anode = as_object(need(node, arm, f"tasks.{tk}"), label)
+            raws = as_list(need(anode, "runs", label), "runs")
+            arms[(tk, arm)] = [control_run(r, arm, tk, names) for r in raws]
+            check_aggregates(anode, arms[(tk, arm)], label)
+        welch_node = as_object(need(node, "welch_usd_c_vs_g", f"tasks.{tk}"), f"tasks.{tk}.welch_usd_c_vs_g")
+        stored_t = as_real(need(welch_node, "t", f"tasks.{tk}.welch_usd_c_vs_g"), "t")
+        t, _ = welch([r["usd"] for r in arms[(tk, "m6c")]], [r["usd"] for r in arms[(tk, "m6g")]])
+        if abs(t - stored_t) > TOL_T:
+            raise Refused(f"the stored Welch t of {tk} differs from its runs")
+        if abs(t) >= REFUSE_T:
+            raise Refused(f"the $ Welch |t| of {tk} is {abs(t):.2f}, 1.96 or more: the attribution is unsupported")
+    runs = {r["name"]: r for tk in CONTROL_TASKS for arm in CONTROL_ARMS for r in arms[(tk, arm)]}
+    check_m6g(arms, final_runs)
+    m6c = {name: r for name, r in runs.items() if r["arm"] == "m6c"}
+    turns = load_turns(transcripts, runs)
+    check_control_scores(control_dir / "scores", m6c, turns)
+    return {"arms": arms, "turns": turns, "versions": load_versions(transcripts)}
 
 
 def check_sets(runs):
@@ -365,9 +567,16 @@ def cost_lines(changes):
             f"equal weight per task set: {equal:.1f} percent\n")
 
 
-def summary_cells(label, herd, recs, qmax):
+def version_cell(counts):
+    items = sorted(counts.items(), key=lambda kv: [int(x) for x in kv[0].split(".")])
+    if len(items) == 1:
+        return items[0][0]
+    return ", ".join(f"{version} ({n})" for version, n in items)
+
+
+def summary_cells(label, herd, version, recs, qmax):
     n = len(recs)
-    cells = [label, herd, str(n), f"{sum(r['ok'] for r in recs)} of {n}"]
+    cells = [label, herd, version, str(n), f"{sum(r['ok'] for r in recs)} of {n}"]
     if "quality" in recs[0]:
         q = [r["quality"] for r in recs]
         cells.append(f"{mean(q):.2f} ({int(min(q))})")
@@ -401,18 +610,20 @@ def intro(data):
             "[`suite/results/m6`](suite/results/m6). Script: [`suite/report_m6.py`](suite/report_m6.py).")
 
 
-def comparison_table(base, m6, qmax):
-    lines = [f"| Task set | Herd | Runs | Correct | Quality mean of {qmax} (min) | Bad inputs handled | "
-             "$ per run | Minutes per run | Runs live at start (mean, min to max) |",
-             "| --- |" + " --- |" * 8]
+def comparison_table(base, m6, qmax, ver):
+    lines = [f"| Task set | Herd | Claude Code | Runs | Correct | Quality mean of {qmax} (min) | "
+             "Bad inputs handled | $ per run | Minutes per run | Runs live at start (mean, min to max) |",
+             "| --- |" + " --- |" * 9]
+    cell = {k: version_cell(v) for k, v in ver.items()}
     for s in ("sm", "bus"):
-        lines.append(summary_cells(SET_NAME[s], "0.18.1", base[s], qmax))
-        lines.append(summary_cells(SET_NAME[s], "0.19.0 (M6)", m6[s], qmax))
-    lines.append(summary_cells(SET_NAME["small"], "0.18.1", base["small"], qmax))
-    lines.append(summary_cells(SET_NAME["small"], "0.19.0 (M6)", m6["small"], qmax))
-    lines.append(summary_cells(SET_NAME["small"], "0.18.1 (Haiku design)", base["small_hd"], qmax))
-    lines.append(summary_cells(SET_NAME["hard"], "0.18.1", base["hard"], qmax))
-    lines.append(summary_cells(SET_NAME["hard"], "0.19.0 (M6)", m6["hard"], qmax))
+        lines.append(summary_cells(SET_NAME[s], "0.18.1", cell[f"{s}_018"], base[s], qmax))
+        lines.append(summary_cells(SET_NAME[s], "0.19.0 (M6)", cell[f"{s}_m6"], m6[s], qmax))
+    lines.append(summary_cells(SET_NAME["small"], "0.18.1", cell["small_018"], base["small"], qmax))
+    lines.append(summary_cells(SET_NAME["small"], "0.19.0 (M6)", cell["small_m6"], m6["small"], qmax))
+    lines.append(summary_cells(SET_NAME["small"], "0.18.1 (Haiku design)", cell["small_018_hd"],
+                               base["small_hd"], qmax))
+    lines.append(summary_cells(SET_NAME["hard"], "0.18.1", cell["hard_018"], base["hard"], qmax))
+    lines.append(summary_cells(SET_NAME["hard"], "0.19.0 (M6)", cell["hard_m6"], m6["hard"], qmax))
     return lines
 
 
@@ -491,13 +702,87 @@ def rounding_sentence(base, m6, small):
             f"rounded to ${old:.4f} gives {pct(new, old):.1f} percent. The table rounds only the result.")
 
 
-def standard_route_sentence(base, m6):
+def control_stats(ctl, base):
+    out = {}
+    for tk in CONTROL_TASKS:
+        c, g = ctl["arms"][(tk, "m6c")], ctl["arms"][(tk, "m6g")]
+        t_usd, df_usd = welch([r["usd"] for r in c], [r["usd"] for r in g])
+        t_min, df_min = welch([all_minutes(r, ctl["turns"]) for r in c], [all_minutes(r, ctl["turns"]) for r in g])
+        t_rec, _ = welch([r["usd"] for r in c], [r["usd"] for r in base[tk]])
+        out[tk] = {"c_usd": mean([r["usd"] for r in c]), "g_usd": mean([r["usd"] for r in g]),
+                   "t_usd": t_usd, "df_usd": df_usd, "t_min": t_min, "df_min": df_min, "t_rec": t_rec}
+    return out
+
+
+def all_minutes(rec, turns):
+    if rec["name"] in turns:
+        return sum(t["min"] for t in turns[rec["name"]])
+    return rec["min"]
+
+
+def control_sentence(base, m6, stats, version):
     sm_change = pct(mean([r["usd"] for r in m6["sm"]]), mean([r["usd"] for r in base["sm"]]))
     bus_change = pct(mean([r["usd"] for r in m6["bus"]]), mean([r["usd"] for r in base["bus"]]))
+    sm, bus = stats["sm"], stats["bus"]
     return (f"On the standard route cost rose by {sm_change:.0f} percent on supermarket-route and "
-            f"{bus_change:.0f} percent on bus-transfer, within noise; the Sonnet designer wrote its own "
-            f"reference solution in {DESIGNER_M6} of {DESIGNER_M6_RUNS} runs against {DESIGNER_018} of "
-            f"{DESIGNER_018_RUNS} in 0.18.1 (counted from the run transcripts, which are not committed).")
+            f"{bus_change:.0f} percent on bus-transfer against the recorded 0.18.1 rows. The control below "
+            f"runs both Herd versions on Claude Code {version}, and the rise comes with the Claude Code "
+            f"version, not with Herd 0.19.0: the 0.18.1 re-run cost ${sm['c_usd']:.3f} and "
+            f"${bus['c_usd']:.3f} per run against ${sm['g_usd']:.3f} and ${bus['g_usd']:.3f} for 0.19.0 "
+            f"(Welch t {sm['t_usd']:.2f} and {bus['t_usd']:.2f}, not significant).")
+
+
+def control_row(label, herd, version, recs, turns):
+    n = len(recs)
+    q = [r["quality"] for r in recs]
+    usd = [r["usd"] for r in recs]
+    mins = [r["min"] for r in recs]
+    alls = [all_minutes(r, turns) for r in recs]
+    cells = [label, herd, version, str(n), f"{sum(r['ok'] for r in recs)} of {n}",
+             f"{mean(q):.2f} ({int(min(q))})", f"{sum(r['bad'] for r in recs)} of {sum(r['bad_total'] for r in recs)}",
+             f"{mean(usd):.3f} ± {statistics.stdev(usd):.3f}",
+             f"{mean(mins):.1f} ± {statistics.stdev(mins):.1f}",
+             f"{mean(alls):.1f} ± {statistics.stdev(alls):.1f}",
+             f"{sum(r['long'] for r in recs)} of {n}"]
+    return "| " + " | ".join(cells) + " |"
+
+
+def control_section(data, base, qmax, stats):
+    ctl = data["control"]
+    ver, turns = {k: version_cell(v) for k, v in ctl["versions"].items()}, ctl["turns"]
+    lines = ["### Control: same Claude Code", "",
+             f"Herd v0.18.1 re-run on Claude Code {ver['sm_m6']}, next to 0.19.0 (M6) on the same version. "
+             f"Model {data['model']}, six runs per cell, same tasks and checks as M6. Data: "
+             "[`suite/results/m6/control`](suite/results/m6/control).", "",
+             f"| Task set | Herd | Claude Code | Runs | Correct | Quality mean of {qmax} (min) | Bad inputs handled | "
+             "$ per run | Minutes per run (as recorded) | Minutes per run (all turns) | Long designers |",
+             "| --- |" + " --- |" * 10]
+    for tk in CONTROL_TASKS:
+        lines.append(control_row(SET_NAME[tk], "0.18.1 (re-run)", ver[f"{tk}_control"],
+                                 ctl["arms"][(tk, "m6c")], turns))
+        lines.append(control_row(SET_NAME[tk], "0.19.0 (M6)", ver[f"{tk}_m6"],
+                                 ctl["arms"][(tk, "m6g")], turns))
+    lines += ["", "| Task set | Welch t (df), $ per run | Welch t (df), minutes (all turns) |",
+              "| --- | --- | --- |"]
+    for tk in CONTROL_TASKS:
+        s = stats[tk]
+        lines.append(f"| {SET_NAME[tk]} | {s['t_usd']:.2f} ({s['df_usd']:.1f}) | "
+                     f"{s['t_min']:.2f} ({s['df_min']:.1f}) |")
+    long_turns = "; ".join(f"{name} had {len(turns[name])} turns of "
+                           + ", ".join(f"{t['min']:.1f}" for t in turns[name]) + " min" for name in sorted(turns))
+    sm, bus = stats["sm"], stats["bus"]
+    lines += ["",
+              "Long designer: more than 30,000 Sonnet output tokens in the run. Minutes as recorded are the last "
+              f"turn's duration. Runs with more than one turn: {long_turns}. All turns is the sum of the turn "
+              "durations, not wall clock. The score file of m6c-bus-r05 shows usd 0 and min 0 because its "
+              "transcript did not end in a result line; its cost is the result line's, as in control.json.",
+              "",
+              "Limits: six runs per cell, so a smaller difference between the versions cannot be ruled out. "
+              "The re-run against the recorded 0.18.1 rows is within noise too (Welch t "
+              f"{sm['t_rec']:.2f} on supermarket-route and {bus['t_rec']:.2f} on bus-transfer, $ per run, "
+              "re-run minus recorded). Versions are copied from run transcripts that are not committed. The "
+              "supermarket-route arm file says 2.1.332, but its ten transcripts report 2.1.333."]
+    return lines
 
 
 def build_section(data):
@@ -506,9 +791,19 @@ def build_section(data):
     small = data["small"]
     base = load_base(small)
     m6 = {s: [r for r in runs if r["set"] == s] for s in SETS}
+    ctl = data["control"]
+    counts = {"sm_018": len(base["sm"]), "sm_m6": len(m6["sm"]), "bus_018": len(base["bus"]),
+              "bus_m6": len(m6["bus"]), "small_018": len(base["small"]), "small_m6": len(m6["small"]),
+              "small_018_hd": len(base["small_hd"]), "hard_018": len(base["hard"]),
+              "hard_m6": len(m6["hard"]), "sm_control": len(ctl["arms"][("sm", "m6c")]),
+              "bus_control": len(ctl["arms"][("bus", "m6c")])}
+    for row in CONTROL_ROWS:
+        if sum(ctl["versions"][row].values()) != counts[row]:
+            raise Refused(f"claude_code row {row} has {sum(ctl['versions'][row].values())} runs, "
+                          f"not {counts[row]}")
     qmax = int(m6["sm"][0]["qmax"]) if m6["sm"] else 48
     lines = ["## M6: Herd 0.19.0", "", intro(data), ""]
-    lines += comparison_table(base, m6, qmax)
+    lines += comparison_table(base, m6, qmax, ctl["versions"])
     lines += ["", "### Routes taken", "",
               "The route at `herd init` (start) and the route in task.toml at the end of the run (end).",
               ""] + routes_table(m6)
@@ -532,7 +827,9 @@ def build_section(data):
               "| Weighting | Change | Bar | Result |", "| --- | --- | --- | --- |"]
     lines += cost_table(base, m6, small)
     lines += ["", rounding_sentence(base, m6, small)]
-    lines += ["", standard_route_sentence(base, m6)]
+    stats = control_stats(ctl, base)
+    lines += ["", control_sentence(base, m6, stats, version_cell(ctl["versions"]["sm_m6"]))]
+    lines += [""] + control_section(data, base, qmax, stats)
     return "\n".join(lines) + "\n"
 
 

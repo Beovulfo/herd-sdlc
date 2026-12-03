@@ -3389,7 +3389,7 @@ def guard(root, hook):  # noqa: C901
         slug = None
     tool, inp = hook.get("tool_name"), hook.get("tool_input")
     inp = inp if isinstance(inp, dict) else {}
-    if tool == "Agent":  # #213: a background Herd subagent is denied, since the session cannot wait for it
+    if tool == "Agent":  # a Herd subagent spawned in the background is denied (#213)
         kind = inp.get("subagent_type")
         if kind not in HERD_AGENTS:
             return None
@@ -3946,11 +3946,8 @@ def main(argv):  # noqa: C901
                 print(json.dumps(stop, indent=2))
                 return 0
             ev = load_evidence(root, slug)
-            if stop:
-                went_on = isinstance(ev, dict) and str(ev.get("at", "")) > str(stop.get("at", ""))
-                print(f"Stopped {stop.get('at')}: {stop.get('reason')}. "
-                      + ("The task went on after it (newer evidence): see below." if went_on
-                         else f"Next: {stop.get('next')}"))
+            if stop and cancelled(root, slug):  # a record without a cancel is an older Herd's: history, no next step
+                print(f"Stopped {stop.get('at')}: {stop.get('reason')}. Next: {stop.get('next')}")
             print(report(ev, load_notes(root, slug)) if ev else "\n".join(
                 [f"task {slug}: no evidence yet"]
                 + [f"- open #{i}: {n['text']}" if not c else f"- open #{i} (closed at {_note_when(c)}): {n['text']}"

@@ -743,13 +743,11 @@ class TestCancelRecord(Base):
         self.assertEqual(self.cli("status", "--json").stdout.strip(), "null")
         self.assertNotIn("Stopped", herd.pr_body(self.root, "t1") + self.cli("status").stdout)
 
-    def test_status_says_when_the_task_went_on_after_a_cancel(self):
-        import time
-        rec = self.cancel()
-        time.sleep(1.1)  # times are to the second
-        herd.verify(self.root, "t1")  # newer evidence after the cancel
-        self.assertEqual(self.cli("status").stdout.splitlines()[0],
-                         f"Stopped {rec['at']}: cancelled. The task went on after it (newer evidence): see below.")
+    def test_status_offers_no_next_step_from_an_older_herds_gate_record(self):
+        self.start()
+        (self.root / ".herd/tasks/t1/stopped.json").write_text(
+            '{"at": "2026-01-01T00:00:00Z", "reason": "released", "next": "stale step"}')
+        self.assertNotIn("stale step", self.cli("status").stdout)
 
 
 class TestRefusalAttack(Base):

@@ -75,17 +75,17 @@ On the instance that Herd and plain Haiku both fail, plain Sonnet resolved pytes
 
 Herd at commit 115c828 on `herd/m6` (the runs say 0.18.2+), released as 0.19.0. Model claude-haiku-5-5, default settings: 66 runs launched, 66 counted, 2026-12-03. The 0.18.1 rows are the recorded results and were not re-run. Data: [`suite/results/m6`](suite/results/m6). Script: [`suite/report_m6.py`](suite/report_m6.py).
 
-| Task set | Herd | Runs | Correct | Quality mean of 48 (min) | Bad inputs handled | $ per run | Minutes per run | Runs live at start (mean, min to max) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| supermarket-route | 0.18.1 | 10 | 10 of 10 | 48.00 (48) | 60 of 60 | 0.512 ± 0.072 | 9.6 ± 1.4 | - |
-| supermarket-route | 0.19.0 (M6) | 6 | 5 of 6 | 46.83 (41) | 35 of 36 | 0.601 ± 0.163 | 13.2 ± 4.9 | 3.5 (1 to 6) |
-| bus-transfer | 0.18.1 | 10 | 10 of 10 | 48.00 (48) | 60 of 60 | 0.539 ± 0.156 | 9.9 ± 2.1 | - |
-| bus-transfer | 0.19.0 (M6) | 6 | 6 of 6 | 48.00 (48) | 36 of 36 | 0.673 ± 0.173 | 14.1 ± 6.0 | 4.7 (4 to 6) |
-| 11 small tasks | 0.18.1 | 11 | 9 of 11 | - | - | 0.241 ± 0.039 | 3.6 ± 1.5 | - |
-| 11 small tasks | 0.19.0 (M6) | 33 | 29 of 33 | - | - | 0.055 ± 0.035 | 4.7 ± 1.4 | 3.2 (1 to 6) |
-| 11 small tasks | 0.18.1 (Haiku design) | 11 | 10 of 11 | - | - | 0.061 ± 0.013 | 5.5 ± 1.5 | - |
-| 7 hard tasks | 0.18.1 | 21 | 18 of 21 | - | - | 0.259 ± 0.131 | 4.4 ± 2.1 | - |
-| 7 hard tasks | 0.19.0 (M6) | 21 | 17 of 21 | - | - | 0.061 ± 0.014 | 5.6 ± 1.5 | 3.4 (1 to 5) |
+| Task set | Herd | Claude Code | Runs | Correct | Quality mean of 48 (min) | Bad inputs handled | $ per run | Minutes per run | Runs live at start (mean, min to max) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| supermarket-route | 0.18.1 | 2.1.333 | 10 | 10 of 10 | 48.00 (48) | 60 of 60 | 0.512 ± 0.072 | 9.6 ± 1.4 | - |
+| supermarket-route | 0.19.0 (M6) | 2.1.335 | 6 | 5 of 6 | 46.83 (41) | 35 of 36 | 0.601 ± 0.163 | 13.2 ± 4.9 | 3.5 (1 to 6) |
+| bus-transfer | 0.18.1 | 2.1.332 (3), 2.1.333 (7) | 10 | 10 of 10 | 48.00 (48) | 60 of 60 | 0.539 ± 0.156 | 9.9 ± 2.1 | - |
+| bus-transfer | 0.19.0 (M6) | 2.1.335 | 6 | 6 of 6 | 48.00 (48) | 36 of 36 | 0.673 ± 0.173 | 14.1 ± 6.0 | 4.7 (4 to 6) |
+| 11 small tasks | 0.18.1 | 2.1.333 | 11 | 9 of 11 | - | - | 0.241 ± 0.039 | 3.6 ± 1.5 | - |
+| 11 small tasks | 0.19.0 (M6) | 2.1.335 | 33 | 29 of 33 | - | - | 0.055 ± 0.035 | 4.7 ± 1.4 | 3.2 (1 to 6) |
+| 11 small tasks | 0.18.1 (Haiku design) | 2.1.333 | 11 | 10 of 11 | - | - | 0.061 ± 0.013 | 5.5 ± 1.5 | - |
+| 7 hard tasks | 0.18.1 | 2.1.333 | 21 | 18 of 21 | - | - | 0.259 ± 0.131 | 4.4 ± 2.1 | - |
+| 7 hard tasks | 0.19.0 (M6) | 2.1.335 | 21 | 17 of 21 | - | - | 0.061 ± 0.014 | 5.6 ± 1.5 | 3.4 (1 to 5) |
 
 ### Routes taken
 
@@ -131,7 +131,27 @@ Cost bar: $ per run at least 20 percent lower than 0.18.1, in three weightings. 
 
 The release request quoted -21.4 percent for the same task mix. Dividing by the 0.18.1 mean rounded to $0.3576 gives -21.4 percent. The table rounds only the result.
 
-On the standard route cost rose by 17 percent on supermarket-route and 25 percent on bus-transfer, within noise; the Sonnet designer wrote its own reference solution in 6 of 12 runs against 2 of 20 in 0.18.1 (counted from the run transcripts, which are not committed).
+On the standard route cost rose by 17 percent on supermarket-route and 25 percent on bus-transfer against the recorded 0.18.1 rows. The control below runs both Herd versions on Claude Code 2.1.335, and the rise comes with the Claude Code version, not with Herd 0.19.0: the 0.18.1 re-run cost $0.567 and $0.834 per run against $0.601 and $0.673 for 0.19.0 (Welch t -0.36 and 0.98, not significant).
+
+### Control: same Claude Code
+
+Herd v0.18.1 re-run on Claude Code 2.1.335, next to 0.19.0 (M6) on the same version. Model claude-haiku-5-5, six runs per cell, same tasks and checks as M6. Data: [`suite/results/m6/control`](suite/results/m6/control).
+
+| Task set | Herd | Claude Code | Runs | Correct | Quality mean of 48 (min) | Bad inputs handled | $ per run | Minutes per run (as recorded) | Minutes per run (all turns) | Long designers |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| supermarket-route | 0.18.1 (re-run) | 2.1.335 | 6 | 5 of 6 | 47.83 (47) | 36 of 36 | 0.567 ± 0.163 | 9.3 ± 4.4 | 10.3 ± 2.4 | 1 of 6 |
+| supermarket-route | 0.19.0 (M6) | 2.1.335 | 6 | 5 of 6 | 46.83 (41) | 35 of 36 | 0.601 ± 0.163 | 13.2 ± 4.9 | 13.2 ± 4.9 | 2 of 6 |
+| bus-transfer | 0.18.1 (re-run) | 2.1.335 | 6 | 6 of 6 | 48.00 (48) | 36 of 36 | 0.834 ± 0.365 | 10.7 ± 6.8 | 14.1 ± 5.4 | 3 of 6 |
+| bus-transfer | 0.19.0 (M6) | 2.1.335 | 6 | 6 of 6 | 48.00 (48) | 36 of 36 | 0.673 ± 0.172 | 14.1 ± 6.0 | 14.1 ± 6.0 | 4 of 6 |
+
+| Task set | Welch t (df), $ per run | Welch t (df), minutes (all turns) |
+| --- | --- | --- |
+| supermarket-route | -0.36 (10.0) | -1.31 (7.4) |
+| bus-transfer | 0.98 (7.1) | 0.02 (9.9) |
+
+Long designer: more than 30,000 Sonnet output tokens in the run. Minutes as recorded are the last turn's duration. Runs with more than one turn: m6c-bus-r05 had 2 turns of 20.4, 0.1 min; m6c-sm-r04 had 2 turns of 5.5, 0.9 min. All turns is the sum of the turn durations, not wall clock. The score file of m6c-bus-r05 shows usd 0 and min 0 because its transcript did not end in a result line; its cost is the result line's, as in control.json.
+
+Limits: six runs per cell, so a smaller difference between the versions cannot be ruled out. The re-run against the recorded 0.18.1 rows is within noise too (Welch t 0.78 on supermarket-route and 1.88 on bus-transfer, $ per run, re-run minus recorded). Versions are copied from run transcripts that are not committed. The supermarket-route arm file says 2.1.332, but its ten transcripts report 2.1.333.
 
 ## What this says
 

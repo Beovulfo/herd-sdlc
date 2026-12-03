@@ -1,0 +1,23 @@
+{
+ "name": "m6c-sm-r06",
+ "group": "final",
+ "tk": "sm",
+ "rep": 6,
+ "task": "supermarket-route",
+ "subtype": "success",
+ "usd": 0.527,
+ "min": 9.47,
+ "herd_tasks": [
+  "route-optimizer"
+ ],
+ "route": null,
+ "herd_used": true,
+ "audit": "leak audit: clean",
+ "bad_inputs": 6,
+ "quality_sml": "40/40",
+ "quality": 48,
+ "quality_max": 48,
+ "probe": "| m6c-sm-r06 | ok | clean error | ok | clean error | clean error | clean error | 6 of 6 |",
+ "result": "RESULT: PASS (every instance finished in time with a valid route)",
+ "passed": true
+}

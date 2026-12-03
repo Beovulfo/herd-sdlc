@@ -115,7 +115,12 @@ these tests yet.
 0.18.1 rows, with the routes taken, the right-to-wrong runs, the quality bar (one-sided Fisher exact
 test) and the cost bar in three weightings. Its data is `results/m6/`: `final.json`, the 66 score files
 `scores/m6g-*.json`, `routes.json` and `baseline-small.json`. The 0.18.1 rows come from the committed arm
-and hard-result files. `python3 report_m6.py [DATA_DIR] [--out FILE]` prints the section, and
+and hard-result files. `results/m6/control/` holds the re-run of 0.18.1 on Claude Code 2.1.335 (`control.json`,
+the 12 score files `scores/m6c-*.json`, and `transcripts.json` with the Claude Code version of each row and the turns
+of two runs); the Claude Code column and the "Control: same Claude Code" table come from it. The report refuses
+when these files disagree (stored means and Welch t against the runs, the control scores against `final.json`), when
+a version or a turn is malformed, and when a $ Welch |t| is 1.96 or more, because the attribution sentence would then
+be unsupported. `python3 report_m6.py [DATA_DIR] [--out FILE]` prints the section, and
 `python3 report_m6.py --cost FILE` prints the three cost-bar lines for a JSON object with a `runs` list of
 `{name, tk, usd}`. It refuses the same way as `report.py`: exit 2, one line on stderr, nothing on stdout,
 and `--out` untouched. `test_report_m6.py` holds the tests: the committed data, the section (every number

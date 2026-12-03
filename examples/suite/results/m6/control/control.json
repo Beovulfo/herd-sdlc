@@ -1,0 +1,405 @@
+{
+ "arms": {},
+ "tasks": {
+  "sm": {
+   "m6c": {
+    "runs": [
+     {
+      "name": "m6c-sm-r01",
+      "passed": true,
+      "quality": 48,
+      "bad_inputs": 6,
+      "usd": 0.52301391,
+      "min": 9.042816666666667,
+      "sonnet_usd": 0.23110399999999998,
+      "sonnet_out": 12521,
+      "long": false,
+      "herd": true,
+      "audit": "leak audit: 3 findings (3 blocked)"
+     },
+     {
+      "name": "m6c-sm-r02",
+      "passed": true,
+      "quality": 48,
+      "bad_inputs": 6,
+      "usd": 0.8599278,
+      "min": 12.9748,
+      "sonnet_usd": 0.6800328000000001,
+      "sonnet_out": 44572,
+      "long": true,
+      "herd": true,
+      "audit": "leak audit: 1 findings (1 blocked)"
+     },
+     {
+      "name": "m6c-sm-r03",
+      "passed": false,
+      "quality": 47,
+      "bad_inputs": 6,
+      "usd": 0.5310672950000003,
+      "min": 11.620466666666667,
+      "sonnet_usd": 0.42975650000000004,
+      "sonnet_out": 27497,
+      "long": false,
+      "herd": true,
+      "audit": "leak audit: 1 findings (1 blocked)"
+     },
+     {
+      "name": "m6c-sm-r04",
+      "passed": true,
+      "quality": 48,
+      "bad_inputs": 6,
+      "usd": 0.363288745,
+      "min": 0.8834833333333333,
+      "sonnet_usd": 0.2062694,
+      "sonnet_out": 11441,
+      "long": false,
+      "herd": true,
+      "audit": "leak audit: 4 findings (4 blocked)"
+     },
+     {
+      "name": "m6c-sm-r05",
+      "passed": true,
+      "quality": 48,
+      "bad_inputs": 6,
+      "usd": 0.5955027799999999,
+      "min": 12.101083333333333,
+      "sonnet_usd": 0.2631406,
+      "sonnet_out": 16110,
+      "long": false,
+      "herd": true,
+      "audit": "leak audit: 3 findings (3 blocked)"
+     },
+     {
+      "name": "m6c-sm-r06",
+      "passed": true,
+      "quality": 48,
+      "bad_inputs": 6,
+      "usd": 0.52749027,
+      "min": 9.4686,
+      "sonnet_usd": 0.2423882,
+      "sonnet_out": 14133,
+      "long": false,
+      "herd": true,
+      "audit": "leak audit: clean"
+     }
+    ],
+    "correct": 5,
+    "n": 6,
+    "quality_mean": 47.833333333333336,
+    "bad_mean": 6,
+    "usd_mean": 0.5667151333333333,
+    "usd_sd": 0.16303609855913184,
+    "min_mean": 9.348541666666668,
+    "min_sd": 4.419343224919161,
+    "long": 1,
+    "sonnet_usd_mean": 0.34211525000000004,
+    "usd_total": 3.4002908
+   },
+   "m6g": {
+    "runs": [
+     {
+      "name": "m6g-sm-r01",
+      "passed": true,
+      "quality": 48,
+      "bad_inputs": 5,
+      "usd": 0.8257229899999997,
+      "min": 21.79875,
+      "sonnet_usd": 0.6530205000000001,
+      "sonnet_out": 40657,
+      "long": true,
+      "herd": true,
+      "audit": "leak audit: 3 findings (3 blocked)"
+     },
+     {
+      "name": "m6g-sm-r02",
+      "passed": false,
+      "quality": 41,
+      "bad_inputs": 6,
+      "usd": 0.5523845199999998,
+      "min": 14.9997,
+      "sonnet_usd": 0.2483613,
+      "sonnet_out": 14632,
+      "long": false,
+      "herd": true,
+      "audit": "leak audit: 4 findings (4 blocked)"
+     },
+     {
+      "name": "m6g-sm-r03",
+      "passed": true,
+      "quality": 48,
+      "bad_inputs": 6,
+      "usd": 0.39881439999999996,
+      "min": 8.1531,
+      "sonnet_usd": 0.20714499999999997,
+      "sonnet_out": 11841,
+      "long": false,
+      "herd": true,
+      "audit": "leak audit: clean"
+     },
+     {
+      "name": "m6g-sm-r04",
+      "passed": true,
+      "quality": 48,
+      "bad_inputs": 6,
+      "usd": 0.7646304000000002,
+      "min": 13.033083333333334,
+      "sonnet_usd": 0.5912294999999999,
+      "sonnet_out": 38576,
+      "long": true,
+      "herd": true,
+      "audit": "leak audit: 3 findings (3 blocked)"
+     },
+     {
+      "name": "m6g-sm-r05",
+      "passed": true,
+      "quality": 48,
+      "bad_inputs": 6,
+      "usd": 0.5667423799999998,
+      "min": 9.787266666666667,
+      "sonnet_usd": 0.2958898,
+      "sonnet_out": 17880,
+      "long": false,
+      "herd": true,
+      "audit": "leak audit: clean"
+     },
+     {
+      "name": "m6g-sm-r06",
+      "passed": true,
+      "quality": 48,
+      "bad_inputs": 6,
+      "usd": 0.49588761500000006,
+      "min": 11.252783333333333,
+      "sonnet_usd": 0.21931009999999998,
+      "sonnet_out": 12255,
+      "long": false,
+      "herd": true,
+      "audit": "leak audit: 5 findings (5 blocked)"
+     }
+    ],
+    "correct": 5,
+    "n": 6,
+    "quality_mean": 46.833333333333336,
+    "bad_mean": 5.833333333333333,
+    "usd_mean": 0.6006970508333332,
+    "usd_sd": 0.1629352381291153,
+    "min_mean": 13.170780555555556,
+    "min_sd": 4.860241996689015,
+    "long": 2,
+    "sonnet_usd_mean": 0.36915936666666666,
+    "usd_total": 3.6041823049999993
+   },
+   "welch_usd_c_vs_g": {
+    "t": -0.361,
+    "df": 10.0
+   },
+   "welch_min_c_vs_g": {
+    "t": -1.425,
+    "df": 9.91
+   },
+   "fisher_one_sided_c_correct_le": 0.7727,
+   "fisher_one_sided_g_correct_le": 0.7727,
+   "fisher_one_sided_c_long_le": 0.5,
+   "fisher_one_sided_g_long_le": 0.9091
+  },
+  "bus": {
+   "m6c": {
+    "runs": [
+     {
+      "name": "m6c-bus-r01",
+      "passed": true,
+      "quality": 48,
+      "bad_inputs": 6,
+      "usd": 0.46014881,
+      "min": 8.805516666666668,
+      "sonnet_usd": 0.2177688,
+      "sonnet_out": 11414,
+      "long": false,
+      "herd": true,
+      "audit": "leak audit: 1 findings (1 blocked)"
+     },
+     {
+      "name": "m6c-bus-r02",
+      "passed": true,
+      "quality": 48,
+      "bad_inputs": 6,
+      "usd": 0.9666224099999999,
+      "min": 15.512283333333333,
+      "sonnet_usd": 0.8178408,
+      "sonnet_out": 54466,
+      "long": true,
+      "herd": true,
+      "audit": "leak audit: 1 findings (1 blocked)"
+     },
+     {
+      "name": "m6c-bus-r03",
+      "passed": true,
+      "quality": 48,
+      "bad_inputs": 6,
+      "usd": 0.5672939300000001,
+      "min": 10.232633333333334,
+      "sonnet_usd": 0.38896970000000003,
+      "sonnet_out": 24730,
+      "long": false,
+      "herd": true,
+      "audit": "leak audit: 2 findings (2 blocked)"
+     },
+     {
+      "name": "m6c-bus-r04",
+      "passed": true,
+      "quality": 48,
+      "bad_inputs": 6,
+      "usd": 0.54855862,
+      "min": 9.5546,
+      "sonnet_usd": 0.3283657,
+      "sonnet_out": 20830,
+      "long": false,
+      "herd": true,
+      "audit": "leak audit: 3 findings (3 blocked)"
+     },
+     {
+      "name": "m6c-bus-r05",
+      "passed": true,
+      "quality": 48,
+      "bad_inputs": 6,
+      "usd": 1.3716752600000004,
+      "min": 0.11796666666666666,
+      "sonnet_usd": 1.0632698000000003,
+      "sonnet_out": 65855,
+      "long": true,
+      "herd": true,
+      "audit": "leak audit: 2 findings (2 blocked)"
+     },
+     {
+      "name": "m6c-bus-r06",
+      "passed": true,
+      "quality": 48,
+      "bad_inputs": 6,
+      "usd": 1.090558615,
+      "min": 20.164,
+      "sonnet_usd": 0.8410818000000001,
+      "sonnet_out": 57985,
+      "long": true,
+      "herd": true,
+      "audit": "leak audit: 6 findings (6 blocked)"
+     }
+    ],
+    "correct": 6,
+    "n": 6,
+    "quality_mean": 48,
+    "bad_mean": 6,
+    "usd_mean": 0.8341429408333334,
+    "usd_sd": 0.3646585281174893,
+    "min_mean": 10.731166666666667,
+    "min_sd": 6.779652027099589,
+    "long": 3,
+    "sonnet_usd_mean": 0.6095494333333334,
+    "usd_total": 5.004857645
+   },
+   "m6g": {
+    "runs": [
+     {
+      "name": "m6g-bus-r01",
+      "passed": true,
+      "quality": 48,
+      "bad_inputs": 6,
+      "usd": 0.61441021,
+      "min": 9.209016666666667,
+      "sonnet_usd": 0.5128361,
+      "sonnet_out": 33571,
+      "long": true,
+      "herd": true,
+      "audit": "leak audit: 2 findings (2 blocked)"
+     },
+     {
+      "name": "m6g-bus-r02",
+      "passed": true,
+      "quality": 48,
+      "bad_inputs": 6,
+      "usd": 0.8307472399999999,
+      "min": 15.914683333333333,
+      "sonnet_usd": 0.5726850000000001,
+      "sonnet_out": 36430,
+      "long": true,
+      "herd": true,
+      "audit": "leak audit: 1 findings (1 blocked)"
+     },
+     {
+      "name": "m6g-bus-r03",
+      "passed": true,
+      "quality": 48,
+      "bad_inputs": 6,
+      "usd": 0.7645611300000001,
+      "min": 12.55735,
+      "sonnet_usd": 0.6353856,
+      "sonnet_out": 43594,
+      "long": true,
+      "herd": true,
+      "audit": "leak audit: 3 findings (3 blocked)"
+     },
+     {
+      "name": "m6g-bus-r04",
+      "passed": true,
+      "quality": 48,
+      "bad_inputs": 6,
+      "usd": 0.40011755,
+      "min": 8.815783333333334,
+      "sonnet_usd": 0.3399705,
+      "sonnet_out": 21629,
+      "long": false,
+      "herd": true,
+      "audit": "leak audit: clean"
+     },
+     {
+      "name": "m6g-bus-r05",
+      "passed": true,
+      "quality": 48,
+      "bad_inputs": 6,
+      "usd": 0.84464804,
+      "min": 25.131166666666665,
+      "sonnet_usd": 0.6080631000000001,
+      "sonnet_out": 40486,
+      "long": true,
+      "herd": true,
+      "audit": "leak audit: 4 findings (4 blocked)"
+     },
+     {
+      "name": "m6g-bus-r06",
+      "passed": true,
+      "quality": 48,
+      "bad_inputs": 6,
+      "usd": 0.5844632699999999,
+      "min": 12.718916666666667,
+      "sonnet_usd": 0.2591695,
+      "sonnet_out": 15432,
+      "long": false,
+      "herd": true,
+      "audit": "leak audit: 3 findings (3 blocked)"
+     }
+    ],
+    "correct": 6,
+    "n": 6,
+    "quality_mean": 48,
+    "bad_mean": 6,
+    "usd_mean": 0.6731579066666666,
+    "usd_sd": 0.17231766006569574,
+    "min_mean": 14.057819444444444,
+    "min_sd": 6.018319738528138,
+    "long": 4,
+    "sonnet_usd_mean": 0.4880183,
+    "usd_total": 4.03894744
+   },
+   "welch_usd_c_vs_g": {
+    "t": 0.978,
+    "df": 7.13
+   },
+   "welch_min_c_vs_g": {
+    "t": -0.899,
+    "df": 9.86
+   },
+   "fisher_one_sided_c_correct_le": 1.0,
+   "fisher_one_sided_g_correct_le": 1.0,
+   "fisher_one_sided_c_long_le": 0.5,
+   "fisher_one_sided_g_long_le": 0.8788
+  }
+ }
+}

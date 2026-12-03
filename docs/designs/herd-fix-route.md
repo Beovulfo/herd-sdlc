@@ -11,6 +11,7 @@
 
 * The diff limit is `FIX_LIMIT = (5, 150)`: the recorded 0.18.1 herd runs (herd-bench m5) of the 11 small and 7 hard tasks have at most 4 code files (refactors) and at most 115 added lines. The draft's 3 was not measured.
 * D1 has two rules, not three: a real record with no floor rule, and tracked code in the repository. Rule 3 is dropped (see D1).
+* Issue #301: `herd init` takes the route by itself, from the same check as `herd triage`; `--standard` is the only override, and `herd reopen --standard` turns a fix that outgrows the limit into a standard task in place. This replaces the "agent chooses" decision and Open Question 2 below.
 * `tests/test_fix_route.py` and `tests/routing_eval.json` are the tests; the 20 suite requests are routed by `herd triage` in `tests/test_routing_eval.py`.
 
 ## Overview

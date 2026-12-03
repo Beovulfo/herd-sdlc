@@ -149,8 +149,7 @@ class DiffLimit(FixBase):
         ev = herd.verify(self.root, "t1")
         text = " ".join(self.fix_problems())
         self.assertIn("6 code files", text)
-        self.assertIn("herd cancel", text)
-        self.assertIn("--late-red", text)
+        self.assertIn("reopen --standard t1", text)
         self.assertTrue(any("fix route" in w for w in ev["warnings"]), ev["warnings"])
 
     def test_the_numbers_are_the_ones_a_plain_count_gives(self):
@@ -180,7 +179,8 @@ class DiffLimit(FixBase):
         self.assertIn("cannot", " ".join(self.fix_problems()))
 
     def test_the_standard_route_has_no_limit(self):
-        self.fix(TASK.replace('route = "fix"\n', ""))
+        herd.init_task(self.root, "t1", "Fix f", request="Fix f in app.py")  # standard: no fix_check
+        (self.root / ".herd/tasks/t1/task.toml").write_text(TASK.replace('route = "fix"\n', ""))
         herd.verify(self.root, "t1")
         self.grow(9, 40)
         herd.verify(self.root, "t1")

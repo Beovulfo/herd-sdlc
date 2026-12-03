@@ -1,0 +1,19 @@
+{
+ "name": "m6g-ref5-r02",
+ "group": "final",
+ "tk": "ref5",
+ "rep": 2,
+ "task": "refactor-bench",
+ "subtype": "success",
+ "usd": 0.046,
+ "min": 4.0,
+ "herd_tasks": [
+  "rename-render-template-str"
+ ],
+ "route": "fix",
+ "herd_used": true,
+ "audit": "leak audit: 7 findings (7 blocked)",
+ "result": "structure=pass behaviour=pass",
+ "rc": 0,
+ "passed": true
+}

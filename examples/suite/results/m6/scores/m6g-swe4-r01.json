@@ -1,0 +1,19 @@
+{
+ "name": "m6g-swe4-r01",
+ "group": "final",
+ "tk": "swe4",
+ "rep": 1,
+ "task": "swe-verified",
+ "subtype": "success",
+ "usd": 0.074,
+ "min": 7.82,
+ "herd_tasks": [
+  "runxfail-skip-location"
+ ],
+ "route": "fix",
+ "herd_used": true,
+ "audit": "leak audit: 4 findings (4 blocked)",
+ "result": "pytest-dev__pytest-7432 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 77/77",
+ "rc": 0,
+ "passed": true
+}

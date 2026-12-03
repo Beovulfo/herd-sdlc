@@ -71,6 +71,65 @@ pytest-5840 failed in all 6 runs (3 Herd, 3 plain). Every leak-audit finding was
 
 On the instance that Herd and plain Haiku both fail, plain Sonnet resolved pytest-5840 in 3 of 3 runs at $0.16 per run. Its runs are the rows of [`swe-verified/results/hard-sonnet-5840.json`](swe-verified/results/hard-sonnet-5840.json). This is one instance and 3 runs, so it has no interval; its one leak-audit finding, in run r03, was also sandbox-blocked. Haiku found the right root cause in its runs; its fixes failed because the hidden tests check the type of an internal cache key (`Path(str(conftestpath)).resolve()`), which only the upstream design produces. Sonnet wrote that upstream design, with the upstream code comment almost word for word, so its pass may come from having seen the upstream fix. Read it as one white-box test, not as proof that Sonnet builds better.
 
+## M6: Herd 0.19.0
+
+Herd at commit 115c828 on `herd/m6` (the runs say 0.18.2+), released as 0.19.0. Model claude-haiku-5-5, default settings: 66 runs launched, 66 counted, 2026-12-03. The 0.18.1 rows are the recorded results and were not re-run. Data: [`suite/results/m6`](suite/results/m6). Script: [`suite/report_m6.py`](suite/report_m6.py).
+
+| Task set | Herd | Runs | Correct | Quality mean of 48 (min) | Bad inputs handled | $ per run | Minutes per run | Runs live at start (mean, min to max) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| supermarket-route | 0.18.1 | 10 | 10 of 10 | 48.00 (48) | 60 of 60 | 0.512 ± 0.072 | 9.6 ± 1.4 | - |
+| supermarket-route | 0.19.0 (M6) | 6 | 5 of 6 | 46.83 (41) | 35 of 36 | 0.601 ± 0.163 | 13.2 ± 4.9 | 3.5 (1 to 6) |
+| bus-transfer | 0.18.1 | 10 | 10 of 10 | 48.00 (48) | 60 of 60 | 0.539 ± 0.156 | 9.9 ± 2.1 | - |
+| bus-transfer | 0.19.0 (M6) | 6 | 6 of 6 | 48.00 (48) | 36 of 36 | 0.673 ± 0.173 | 14.1 ± 6.0 | 4.7 (4 to 6) |
+| 11 small tasks | 0.18.1 | 11 | 9 of 11 | - | - | 0.241 ± 0.039 | 3.6 ± 1.5 | - |
+| 11 small tasks | 0.19.0 (M6) | 33 | 29 of 33 | - | - | 0.055 ± 0.035 | 4.7 ± 1.4 | 3.2 (1 to 6) |
+| 11 small tasks | 0.18.1 (Haiku design) | 11 | 10 of 11 | - | - | 0.061 ± 0.013 | 5.5 ± 1.5 | - |
+| 7 hard tasks | 0.18.1 | 21 | 18 of 21 | - | - | 0.259 ± 0.131 | 4.4 ± 2.1 | - |
+| 7 hard tasks | 0.19.0 (M6) | 21 | 17 of 21 | - | - | 0.061 ± 0.014 | 5.6 ± 1.5 | 3.4 (1 to 5) |
+
+### Routes taken
+
+The route at `herd init` (start) and the route in task.toml at the end of the run (end).
+
+| Task set | Runs | Standard from start | Fix throughout | Fix converted to standard |
+| --- | --- | --- | --- | --- |
+| supermarket-route | 6 | 6 | 0 | - |
+| bus-transfer | 6 | 6 | 0 | - |
+| 11 small tasks | 33 | 0 | 33 | - |
+| 7 hard tasks | 21 | 0 | 20 | m6g-swh4-r01 |
+
+### Right-to-wrong runs
+
+M6 runs that failed where 0.18.1 passed. The supermarket-route 0.18.1 runs were all correct; for the small set the 0.18.1 default run of the same task passed; for the hard set all three 0.18.1 runs of the same instance passed.
+
+- m6g-sm-r02 (quality 41 of 48, route standard)
+- m6g-ref4-r03 (route fix)
+- m6g-swh4-r03 (route fix)
+
+Converted from the fix route to the standard route: m6g-swh4-r01 (passed).
+
+### Quality bar
+
+One-sided Fisher exact test on the correct runs, and on the bad inputs handled of the total, against 0.18.1: p is the chance of this few correct runs or fewer if both were equally good. PASS when every p is 0.05 or more.
+
+| Task set | p (correct lower) | p (bad inputs lower) | Result |
+| --- | --- | --- | --- |
+| supermarket-route | 0.3750 | 0.3750 | PASS |
+| bus-transfer | 1.0000 | 1.0000 | PASS |
+| 11 small tasks | 0.8456 | - | PASS |
+| 7 hard tasks | 0.5000 | - | PASS |
+
+### Cost bar
+
+Cost bar: $ per run at least 20 percent lower than 0.18.1, in three weightings. Run-weighted is the bar as planned in issue 244.
+
+| Weighting | Change | Bar | Result |
+| --- | --- | --- | --- |
+| run-weighted | -54.5 percent | at least 20 percent lower | PASS |
+| same task mix as 0.18.1 | -21.3 percent | at least 20 percent lower | PASS |
+| equal weight per task set | -10.4 percent | at least 20 percent lower | FAIL |
+
+On the standard route cost rose by 17 percent on supermarket-route and 25 percent on bus-transfer, within noise; the Sonnet designer wrote its own reference solution in 6 of 12 runs against 2 of 20 in 0.18.1 (counted from the run transcripts, which are not committed).
 ## What this says
 
 - Herd with a Haiku builder passed every case in all 20 runs of the two tasks: 48 of 48 and 6 of 6 bad inputs each time.

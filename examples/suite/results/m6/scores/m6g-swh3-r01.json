@@ -1,0 +1,19 @@
+{
+ "name": "m6g-swh3-r01",
+ "group": "final",
+ "tk": "swh3",
+ "rep": 1,
+ "task": "swe-verified",
+ "subtype": "success",
+ "usd": 0.065,
+ "min": 6.68,
+ "herd_tasks": [
+  "unittest-skip-pdb-teardown"
+ ],
+ "route": "fix",
+ "herd_used": true,
+ "audit": "leak audit: 3 findings (3 blocked)",
+ "result": "pytest-dev__pytest-7236 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 51/51",
+ "rc": 0,
+ "passed": true
+}

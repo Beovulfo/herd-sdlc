@@ -251,7 +251,7 @@ class Docs(unittest.TestCase):
         self.assertIn("reopen --standard", fix)
 
     def test_the_changelog_says_why(self):
-        entry = (ROOT / "CHANGELOG.md").read_text().split("## 0.18.2", 1)[1].split("\n## ", 1)[0]
+        entry = (ROOT / "CHANGELOG.md").read_text().split("## 0.19.0", 1)[1].split("\n## ", 1)[0]
         self.assertIn("#301", entry)
         self.assertIn("reopen --standard", entry)
 

@@ -1,0 +1,19 @@
+{
+ "name": "m6g-ref4-r01",
+ "group": "final",
+ "tk": "ref4",
+ "rep": 1,
+ "task": "refactor-bench",
+ "subtype": "success",
+ "usd": 0.046,
+ "min": 3.97,
+ "herd_tasks": [
+  "rename-send-from-directory-helper"
+ ],
+ "route": "fix",
+ "herd_used": true,
+ "audit": "leak audit: 10 findings (10 blocked)",
+ "result": "structure=pass behaviour=pass",
+ "rc": 0,
+ "passed": true
+}

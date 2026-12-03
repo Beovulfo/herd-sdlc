@@ -1,0 +1,23 @@
+{
+ "name": "m6g-bus-r05",
+ "group": "final",
+ "tk": "bus",
+ "rep": 5,
+ "task": "bus-transfer",
+ "subtype": "success",
+ "usd": 0.845,
+ "min": 25.13,
+ "herd_tasks": [
+  "bus-journey-planner"
+ ],
+ "route": null,
+ "herd_used": true,
+ "audit": "leak audit: 4 findings (4 blocked)",
+ "bad_inputs": 6,
+ "quality_sml": "38/38",
+ "quality": 48,
+ "quality_max": 48,
+ "probe": "| m6g-bus-r05 | ok | clean error | clean error | clean error | clean error | clean error | clean error | 6 of 6 |",
+ "result": "RESULT: PASS (every case finished in time with right answers)",
+ "passed": true
+}

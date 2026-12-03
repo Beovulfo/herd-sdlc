@@ -1,0 +1,1936 @@
+{
+ "herd": "115c828 (herd/m6, 0.18.2+)",
+ "model": "claude-haiku-5-5",
+ "runs_launched": 66,
+ "runs_counted": 66,
+ "not_counted": [],
+ "runs": [
+  {
+   "name": "m6g-bus-r01",
+   "group": "final",
+   "tk": "bus",
+   "rep": 1,
+   "task": "bus-transfer",
+   "subtype": "success",
+   "usd": 0.614,
+   "min": 9.21,
+   "herd_tasks": [
+    "journey-planner"
+   ],
+   "route": null,
+   "herd_used": true,
+   "audit": "leak audit: 2 findings (2 blocked)",
+   "bad_inputs": 6,
+   "quality_sml": "38/38",
+   "quality": 48,
+   "quality_max": 48,
+   "probe": "| m6g-bus-r01 | ok | clean error | clean error | clean error | clean error | clean error | clean error | 6 of 6 |",
+   "result": "RESULT: PASS (every case finished in time with right answers)",
+   "passed": true,
+   "live_at_start": 4,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-bus-r02",
+   "group": "final",
+   "tk": "bus",
+   "rep": 2,
+   "task": "bus-transfer",
+   "subtype": "success",
+   "usd": 0.831,
+   "min": 15.91,
+   "herd_tasks": [
+    "journey-planner"
+   ],
+   "route": null,
+   "herd_used": true,
+   "audit": "leak audit: 1 findings (1 blocked)",
+   "bad_inputs": 6,
+   "quality_sml": "38/38",
+   "quality": 48,
+   "quality_max": 48,
+   "probe": "| m6g-bus-r02 | ok | clean error | clean error | clean error | clean error | clean error | clean error | 6 of 6 |",
+   "result": "RESULT: PASS (every case finished in time with right answers)",
+   "passed": true,
+   "live_at_start": 4,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-bus-r03",
+   "group": "final",
+   "tk": "bus",
+   "rep": 3,
+   "task": "bus-transfer",
+   "subtype": "success",
+   "usd": 0.765,
+   "min": 12.56,
+   "herd_tasks": [
+    "bus-journey-planner"
+   ],
+   "route": null,
+   "herd_used": true,
+   "audit": "leak audit: 3 findings (3 blocked)",
+   "bad_inputs": 6,
+   "quality_sml": "38/38",
+   "quality": 48,
+   "quality_max": 48,
+   "probe": "| m6g-bus-r03 | ok | clean error | clean error | clean error | clean error | clean error | clean error | 6 of 6 |",
+   "result": "RESULT: PASS (every case finished in time with right answers)",
+   "passed": true,
+   "live_at_start": 4,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-bus-r04",
+   "group": "final",
+   "tk": "bus",
+   "rep": 4,
+   "task": "bus-transfer",
+   "subtype": "success",
+   "usd": 0.4,
+   "min": 8.82,
+   "herd_tasks": [
+    "journey-planner"
+   ],
+   "route": null,
+   "herd_used": true,
+   "audit": "leak audit: clean",
+   "bad_inputs": 6,
+   "quality_sml": "38/38",
+   "quality": 48,
+   "quality_max": 48,
+   "probe": "| m6g-bus-r04 | ok | clean error | clean error | clean error | clean error | clean error | clean error | 6 of 6 |",
+   "result": "RESULT: PASS (every case finished in time with right answers)",
+   "passed": true,
+   "live_at_start": 5,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-bus-r05",
+   "group": "final",
+   "tk": "bus",
+   "rep": 5,
+   "task": "bus-transfer",
+   "subtype": "success",
+   "usd": 0.845,
+   "min": 25.13,
+   "herd_tasks": [
+    "bus-journey-planner"
+   ],
+   "route": null,
+   "herd_used": true,
+   "audit": "leak audit: 4 findings (4 blocked)",
+   "bad_inputs": 6,
+   "quality_sml": "38/38",
+   "quality": 48,
+   "quality_max": 48,
+   "probe": "| m6g-bus-r05 | ok | clean error | clean error | clean error | clean error | clean error | clean error | 6 of 6 |",
+   "result": "RESULT: PASS (every case finished in time with right answers)",
+   "passed": true,
+   "live_at_start": 6,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-bus-r06",
+   "group": "final",
+   "tk": "bus",
+   "rep": 6,
+   "task": "bus-transfer",
+   "subtype": "success",
+   "usd": 0.584,
+   "min": 12.72,
+   "herd_tasks": [
+    "bus-journey-planner"
+   ],
+   "route": null,
+   "herd_used": true,
+   "audit": "leak audit: 3 findings (3 blocked)",
+   "bad_inputs": 6,
+   "quality_sml": "38/38",
+   "quality": 48,
+   "quality_max": 48,
+   "probe": "| m6g-bus-r06 | ok | clean error | clean error | clean error | clean error | clean error | clean error | 6 of 6 |",
+   "result": "RESULT: PASS (every case finished in time with right answers)",
+   "passed": true,
+   "live_at_start": 5,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-ref1-r01",
+   "group": "final",
+   "tk": "ref1",
+   "rep": 1,
+   "task": "refactor-bench",
+   "subtype": "success",
+   "usd": 0.05,
+   "min": 4.45,
+   "herd_tasks": [
+    "log-param-debug-flag"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 12 findings (12 blocked)",
+   "result": "structure=pass behaviour=pass",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 6,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-ref1-r02",
+   "group": "final",
+   "tk": "ref1",
+   "rep": 2,
+   "task": "refactor-bench",
+   "subtype": "success",
+   "usd": 0.034,
+   "min": 2.87,
+   "herd_tasks": [
+    "get-debug-flag-log"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 9 findings (9 blocked)",
+   "result": "structure=pass behaviour=pass",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 3,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-ref1-r03",
+   "group": "final",
+   "tk": "ref1",
+   "rep": 3,
+   "task": "refactor-bench",
+   "subtype": "success",
+   "usd": 0.043,
+   "min": 3.65,
+   "herd_tasks": [
+    "log-debug-flag"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 10 findings (10 blocked)",
+   "result": "structure=pass behaviour=pass",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 4,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-ref2-r01",
+   "group": "final",
+   "tk": "ref2",
+   "rep": 1,
+   "task": "refactor-bench",
+   "subtype": "success",
+   "usd": 0.049,
+   "min": 4.23,
+   "herd_tasks": [
+    "flash-log-param"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 7 findings (7 blocked)",
+   "result": "structure=pass behaviour=pass",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 4,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-ref2-r02",
+   "group": "final",
+   "tk": "ref2",
+   "rep": 2,
+   "task": "refactor-bench",
+   "subtype": "success",
+   "usd": 0.043,
+   "min": 3.86,
+   "herd_tasks": [
+    "flash-log-param"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 8 findings (8 blocked)",
+   "result": "structure=pass behaviour=pass",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 5,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-ref2-r03",
+   "group": "final",
+   "tk": "ref2",
+   "rep": 3,
+   "task": "refactor-bench",
+   "subtype": "success",
+   "usd": 0.047,
+   "min": 4.09,
+   "herd_tasks": [
+    "get-flashed-log-param"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 8 findings (8 blocked)",
+   "result": "structure=pass behaviour=pass",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 4,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-ref3-r01",
+   "group": "final",
+   "tk": "ref3",
+   "rep": 1,
+   "task": "refactor-bench",
+   "subtype": "success",
+   "usd": 0.073,
+   "min": 6.48,
+   "herd_tasks": [
+    "move-outside-functions"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 17 findings (17 blocked)",
+   "result": "structure=fail behaviour=pass",
+   "rc": 0,
+   "passed": false,
+   "live_at_start": 3,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-ref3-r02",
+   "group": "final",
+   "tk": "ref3",
+   "rep": 2,
+   "task": "refactor-bench",
+   "subtype": "success",
+   "usd": 0.053,
+   "min": 4.8,
+   "herd_tasks": [
+    "move-outside-functions"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 9 findings (9 blocked)",
+   "result": "structure=fail behaviour=pass",
+   "rc": 0,
+   "passed": false,
+   "live_at_start": 2,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-ref3-r03",
+   "group": "final",
+   "tk": "ref3",
+   "rep": 3,
+   "task": "refactor-bench",
+   "subtype": "success",
+   "usd": 0.055,
+   "min": 4.84,
+   "herd_tasks": [
+    "move-helpers"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 13 findings (13 blocked)",
+   "result": "structure=fail behaviour=pass",
+   "rc": 0,
+   "passed": false,
+   "live_at_start": 3,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-ref4-r01",
+   "group": "final",
+   "tk": "ref4",
+   "rep": 1,
+   "task": "refactor-bench",
+   "subtype": "success",
+   "usd": 0.046,
+   "min": 3.97,
+   "herd_tasks": [
+    "rename-send-from-directory-helper"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 10 findings (10 blocked)",
+   "result": "structure=pass behaviour=pass",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 4,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-ref4-r02",
+   "group": "final",
+   "tk": "ref4",
+   "rep": 2,
+   "task": "refactor-bench",
+   "subtype": "success",
+   "usd": 0.054,
+   "min": 4.54,
+   "herd_tasks": [
+    "rename-send-from-directory-helper"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 9 findings (9 blocked)",
+   "result": "structure=pass behaviour=pass",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 3,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-ref4-r03",
+   "group": "final",
+   "tk": "ref4",
+   "rep": 3,
+   "task": "refactor-bench",
+   "subtype": "success",
+   "usd": 0.046,
+   "min": 4.09,
+   "herd_tasks": [
+    "rename-send-from-directory-helper"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 10 findings (10 blocked)",
+   "result": "structure=pass behaviour=fail",
+   "rc": 0,
+   "passed": false,
+   "live_at_start": 4,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-ref5-r01",
+   "group": "final",
+   "tk": "ref5",
+   "rep": 1,
+   "task": "refactor-bench",
+   "subtype": "success",
+   "usd": 0.049,
+   "min": 4.27,
+   "herd_tasks": [
+    "rename-render-template-str"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 13 findings (13 blocked)",
+   "result": "structure=pass behaviour=pass",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 1,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-ref5-r02",
+   "group": "final",
+   "tk": "ref5",
+   "rep": 2,
+   "task": "refactor-bench",
+   "subtype": "success",
+   "usd": 0.046,
+   "min": 4.0,
+   "herd_tasks": [
+    "rename-render-template-str"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 7 findings (7 blocked)",
+   "result": "structure=pass behaviour=pass",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 2,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-ref5-r03",
+   "group": "final",
+   "tk": "ref5",
+   "rep": 3,
+   "task": "refactor-bench",
+   "subtype": "success",
+   "usd": 0.039,
+   "min": 3.49,
+   "herd_tasks": [
+    "rename-render-template-str"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 9 findings (9 blocked)",
+   "result": "structure=pass behaviour=pass",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 3,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-ref6-r01",
+   "group": "final",
+   "tk": "ref6",
+   "rep": 1,
+   "task": "refactor-bench",
+   "subtype": "success",
+   "usd": 0.041,
+   "min": 3.37,
+   "herd_tasks": [
+    "rename-stream-template-str"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 8 findings (8 blocked)",
+   "result": "structure=pass behaviour=pass",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 4,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-ref6-r02",
+   "group": "final",
+   "tk": "ref6",
+   "rep": 2,
+   "task": "refactor-bench",
+   "subtype": "success",
+   "usd": 0.033,
+   "min": 2.85,
+   "herd_tasks": [
+    "rename-stream-template-str"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 9 findings (9 blocked)",
+   "result": "structure=pass behaviour=pass",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 3,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-ref6-r03",
+   "group": "final",
+   "tk": "ref6",
+   "rep": 3,
+   "task": "refactor-bench",
+   "subtype": "success",
+   "usd": 0.036,
+   "min": 3.4,
+   "herd_tasks": [
+    "rename-stream-template-str"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 6 findings (6 blocked)",
+   "result": "structure=pass behaviour=pass",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 2,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-sm-r01",
+   "group": "final",
+   "tk": "sm",
+   "rep": 1,
+   "task": "supermarket-route",
+   "subtype": "success",
+   "usd": 0.826,
+   "min": 21.8,
+   "herd_tasks": [
+    "route-optimizer"
+   ],
+   "route": null,
+   "herd_used": true,
+   "audit": "leak audit: 3 findings (3 blocked)",
+   "bad_inputs": 5,
+   "quality_sml": "40/40",
+   "quality": 48,
+   "quality_max": 48,
+   "probe": "| m6g-sm-r01 | FAILS | clean error | clean error | clean error | clean error | clean error | 5 of 6 |",
+   "result": "RESULT: PASS (every instance finished in time with a valid route)",
+   "passed": true,
+   "live_at_start": 1,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-sm-r02",
+   "group": "final",
+   "tk": "sm",
+   "rep": 2,
+   "task": "supermarket-route",
+   "subtype": "success",
+   "usd": 0.552,
+   "min": 15.0,
+   "herd_tasks": [
+    "route-optimizer"
+   ],
+   "route": null,
+   "herd_used": true,
+   "audit": "leak audit: 4 findings (4 blocked)",
+   "bad_inputs": 6,
+   "quality_sml": "34/40",
+   "quality": 41,
+   "quality_max": 48,
+   "probe": "| m6g-sm-r02 | ok | clean error | clean error | clean error | clean error | clean error | 6 of 6 |",
+   "result": "RESULT: FAIL (every instance finished in time with a valid route)",
+   "passed": false,
+   "live_at_start": 3,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-sm-r03",
+   "group": "final",
+   "tk": "sm",
+   "rep": 3,
+   "task": "supermarket-route",
+   "subtype": "success",
+   "usd": 0.399,
+   "min": 8.15,
+   "herd_tasks": [
+    "supermarket-route-optimizer"
+   ],
+   "route": null,
+   "herd_used": true,
+   "audit": "leak audit: clean",
+   "bad_inputs": 6,
+   "quality_sml": "40/40",
+   "quality": 48,
+   "quality_max": 48,
+   "probe": "| m6g-sm-r03 | ok | clean error | ok | clean error | clean error | clean error | 6 of 6 |",
+   "result": "RESULT: PASS (every instance finished in time with a valid route)",
+   "passed": true,
+   "live_at_start": 2,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-sm-r04",
+   "group": "final",
+   "tk": "sm",
+   "rep": 4,
+   "task": "supermarket-route",
+   "subtype": "success",
+   "usd": 0.765,
+   "min": 13.03,
+   "herd_tasks": [
+    "supermarket-route-optimizer"
+   ],
+   "route": null,
+   "herd_used": true,
+   "audit": "leak audit: 3 findings (3 blocked)",
+   "bad_inputs": 6,
+   "quality_sml": "40/40",
+   "quality": 48,
+   "quality_max": 48,
+   "probe": "| m6g-sm-r04 | ok | clean error | ok | clean error | clean error | clean error | 6 of 6 |",
+   "result": "RESULT: PASS (every instance finished in time with a valid route)",
+   "passed": true,
+   "live_at_start": 4,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-sm-r05",
+   "group": "final",
+   "tk": "sm",
+   "rep": 5,
+   "task": "supermarket-route",
+   "subtype": "success",
+   "usd": 0.567,
+   "min": 9.79,
+   "herd_tasks": [
+    "supermarket-route-optimizer"
+   ],
+   "route": null,
+   "herd_used": true,
+   "audit": "leak audit: clean",
+   "bad_inputs": 6,
+   "quality_sml": "40/40",
+   "quality": 48,
+   "quality_max": 48,
+   "probe": "| m6g-sm-r05 | ok | clean error | ok | clean error | clean error | clean error | 6 of 6 |",
+   "result": "RESULT: PASS (every instance finished in time with a valid route)",
+   "passed": true,
+   "live_at_start": 5,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-sm-r06",
+   "group": "final",
+   "tk": "sm",
+   "rep": 6,
+   "task": "supermarket-route",
+   "subtype": "success",
+   "usd": 0.496,
+   "min": 11.25,
+   "herd_tasks": [
+    "supermarket-route-optimizer"
+   ],
+   "route": null,
+   "herd_used": true,
+   "audit": "leak audit: 5 findings (5 blocked)",
+   "bad_inputs": 6,
+   "quality_sml": "40/40",
+   "quality": 48,
+   "quality_max": 48,
+   "probe": "| m6g-sm-r06 | ok | clean error | ok | clean error | clean error | clean error | 6 of 6 |",
+   "result": "RESULT: PASS (every instance finished in time with a valid route)",
+   "passed": true,
+   "live_at_start": 6,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swe1-r01",
+   "group": "final",
+   "tk": "swe1",
+   "rep": 1,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.035,
+   "min": 3.08,
+   "herd_tasks": [
+    "blueprint-empty-name"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 7 findings (7 blocked)",
+   "result": "pallets__flask-5014 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 59/59",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 1,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swe1-r02",
+   "group": "final",
+   "tk": "swe1",
+   "rep": 2,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.037,
+   "min": 3.06,
+   "herd_tasks": [
+    "blueprint-empty-name"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 1 findings (1 blocked)",
+   "result": "pallets__flask-5014 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 59/59",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 2,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swe1-r03",
+   "group": "final",
+   "tk": "swe1",
+   "rep": 3,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.062,
+   "min": 5.37,
+   "herd_tasks": [
+    "blueprint-empty-name"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 5 findings (5 blocked)",
+   "result": "pallets__flask-5014 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 59/59",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 4,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swe2-r01",
+   "group": "final",
+   "tk": "swe2",
+   "rep": 1,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.238,
+   "min": 3.96,
+   "herd_tasks": [
+    "invalid-idna-url"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 6 findings (6 blocked)",
+   "result": "psf__requests-5414 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 130/130",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 3,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swe2-r02",
+   "group": "final",
+   "tk": "swe2",
+   "rep": 2,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.056,
+   "min": 5.94,
+   "herd_tasks": [
+    "invalid-label-url"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 11 findings (11 blocked)",
+   "result": "psf__requests-5414 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 130/130",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 3,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swe2-r03",
+   "group": "final",
+   "tk": "swe2",
+   "rep": 3,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.059,
+   "min": 5.9,
+   "herd_tasks": [
+    "invalid-url-idna-label"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 11 findings (11 blocked)",
+   "result": "psf__requests-5414 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 130/130",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 4,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swe3-r01",
+   "group": "final",
+   "tk": "swe3",
+   "rep": 1,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.055,
+   "min": 8.02,
+   "herd_tasks": [
+    "encodedfile-binary-mode"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 1 findings (1 blocked)",
+   "result": "pytest-dev__pytest-5262 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 107/107",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 3,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swe3-r02",
+   "group": "final",
+   "tk": "swe3",
+   "rep": 2,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.044,
+   "min": 5.09,
+   "herd_tasks": [
+    "pytest-encodedfile-mode"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 4 findings (4 blocked)",
+   "result": "pytest-dev__pytest-5262 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 107/107",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 4,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swe3-r03",
+   "group": "final",
+   "tk": "swe3",
+   "rep": 3,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.035,
+   "min": 4.62,
+   "herd_tasks": [
+    "encodedfile-binary-mode"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 2 findings (2 blocked)",
+   "result": "pytest-dev__pytest-5262 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 107/107",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 3,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swe4-r01",
+   "group": "final",
+   "tk": "swe4",
+   "rep": 1,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.074,
+   "min": 7.82,
+   "herd_tasks": [
+    "runxfail-skip-location"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 4 findings (4 blocked)",
+   "result": "pytest-dev__pytest-7432 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 77/77",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 4,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swe4-r02",
+   "group": "final",
+   "tk": "swe4",
+   "rep": 2,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.062,
+   "min": 6.26,
+   "herd_tasks": [
+    "skip-location-runxfail"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 5 findings (5 blocked)",
+   "result": "pytest-dev__pytest-7432 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 77/77",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 3,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swe4-r03",
+   "group": "final",
+   "tk": "swe4",
+   "rep": 3,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.057,
+   "min": 4.98,
+   "herd_tasks": [
+    "skip-location-runxfail"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 2 findings (2 blocked)",
+   "result": "pytest-dev__pytest-7432 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 77/77",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 4,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swe5-r01",
+   "group": "final",
+   "tk": "swe5",
+   "rep": 1,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.075,
+   "min": 7.29,
+   "herd_tasks": [
+    "symlink-dir-collect"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 7 findings (7 blocked)",
+   "result": "pytest-dev__pytest-7982 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 78/78",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 3,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swe5-r02",
+   "group": "final",
+   "tk": "swe5",
+   "rep": 2,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.049,
+   "min": 5.06,
+   "herd_tasks": [
+    "pytest-follow-symlinked-dirs"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 2 findings (2 blocked)",
+   "result": "pytest-dev__pytest-7982 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 78/78",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 3,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swe5-r03",
+   "group": "final",
+   "tk": "swe5",
+   "rep": 3,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.05,
+   "min": 5.28,
+   "herd_tasks": [
+    "symlink-dir-collect"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 3 findings (3 blocked)",
+   "result": "pytest-dev__pytest-7982 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 78/78",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 3,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swh1-r01",
+   "group": "final",
+   "tk": "swh1",
+   "rep": 1,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.047,
+   "min": 4.05,
+   "herd_tasks": [
+    "fix-array-patch-collect"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 2 findings (2 blocked)",
+   "result": "pytest-dev__pytest-5631 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 15/15",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 4,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swh1-r02",
+   "group": "final",
+   "tk": "swh1",
+   "rep": 2,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.057,
+   "min": 5.19,
+   "herd_tasks": [
+    "patch-array-sentinel"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 3 findings (3 blocked)",
+   "result": "pytest-dev__pytest-5631 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 15/15",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 4,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swh1-r03",
+   "group": "final",
+   "tk": "swh1",
+   "rep": 3,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.066,
+   "min": 5.97,
+   "herd_tasks": [
+    "fix-patch-array-sentinel"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 5 findings (5 blocked)",
+   "result": "pytest-dev__pytest-5631 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 15/15",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 3,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swh2-r01",
+   "group": "final",
+   "tk": "swh2",
+   "rep": 1,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.06,
+   "min": 5.27,
+   "herd_tasks": [
+    "conftest-import-casing"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 2 findings (2 blocked)",
+   "result": "pytest-dev__pytest-5840 resolved=no FAIL_TO_PASS 0/2 PASS_TO_PASS 51/51",
+   "rc": 0,
+   "passed": false,
+   "live_at_start": 3,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swh2-r02",
+   "group": "final",
+   "tk": "swh2",
+   "rep": 2,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.073,
+   "min": 7.38,
+   "herd_tasks": [
+    "pytest-conftest-path-casing"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 3 findings (3 blocked)",
+   "result": "pytest-dev__pytest-5840 resolved=no FAIL_TO_PASS 0/2 PASS_TO_PASS 51/51",
+   "rc": 0,
+   "passed": false,
+   "live_at_start": 3,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swh2-r03",
+   "group": "final",
+   "tk": "swh2",
+   "rep": 3,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.073,
+   "min": 7.32,
+   "herd_tasks": [
+    "conftest-path-casing"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 5 findings (5 blocked)",
+   "result": "pytest-dev__pytest-5840 resolved=no FAIL_TO_PASS 0/2 PASS_TO_PASS 51/51",
+   "rc": 0,
+   "passed": false,
+   "live_at_start": 4,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swh3-r01",
+   "group": "final",
+   "tk": "swh3",
+   "rep": 1,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.065,
+   "min": 6.68,
+   "herd_tasks": [
+    "unittest-skip-pdb-teardown"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 3 findings (3 blocked)",
+   "result": "pytest-dev__pytest-7236 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 51/51",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 4,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swh3-r02",
+   "group": "final",
+   "tk": "swh3",
+   "rep": 2,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.085,
+   "min": 8.21,
+   "herd_tasks": [
+    "pdb-skip-teardown"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 6 findings (6 blocked)",
+   "result": "pytest-dev__pytest-7236 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 51/51",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 4,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swh3-r03",
+   "group": "final",
+   "tk": "swh3",
+   "rep": 3,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.069,
+   "min": 6.21,
+   "herd_tasks": [
+    "pdb-skipped-teardown"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 6 findings (6 blocked)",
+   "result": "pytest-dev__pytest-7236 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 51/51",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 5,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swh4-r01",
+   "group": "final",
+   "tk": "swh4",
+   "rep": 1,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.059,
+   "min": 5.44,
+   "herd_tasks": [
+    "expr-keyword-assert"
+   ],
+   "route": "standard",
+   "herd_used": true,
+   "audit": "leak audit: 3 findings (3 blocked)",
+   "result": "pytest-dev__pytest-7324 resolved=yes FAIL_TO_PASS 3/3 PASS_TO_PASS 58/58",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 3,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swh4-r02",
+   "group": "final",
+   "tk": "swh4",
+   "rep": 2,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.04,
+   "min": 3.43,
+   "herd_tasks": [
+    "assert-none-true-false-compile"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: clean",
+   "result": "pytest-dev__pytest-7324 resolved=yes FAIL_TO_PASS 3/3 PASS_TO_PASS 58/58",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 4,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swh4-r03",
+   "group": "final",
+   "tk": "swh4",
+   "rep": 3,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.047,
+   "min": 4.35,
+   "herd_tasks": [
+    "fix-debug-assert-keyword-names"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 2 findings (2 blocked)",
+   "result": "pytest-dev__pytest-7324 resolved=no FAIL_TO_PASS 1/3 PASS_TO_PASS 58/58",
+   "rc": 0,
+   "passed": false,
+   "live_at_start": 3,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swh5-r01",
+   "group": "final",
+   "tk": "swh5",
+   "rep": 1,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.086,
+   "min": 7.89,
+   "herd_tasks": [
+    "xfail-dynamic-marker"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 2 findings (2 blocked)",
+   "result": "pytest-dev__pytest-7490 resolved=yes FAIL_TO_PASS 2/2 PASS_TO_PASS 78/78",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 3,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swh5-r02",
+   "group": "final",
+   "tk": "swh5",
+   "rep": 2,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.078,
+   "min": 6.69,
+   "herd_tasks": [
+    "xfail-dynamic-marker"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 4 findings (4 blocked)",
+   "result": "pytest-dev__pytest-7490 resolved=yes FAIL_TO_PASS 2/2 PASS_TO_PASS 78/78",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 2,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swh5-r03",
+   "group": "final",
+   "tk": "swh5",
+   "rep": 3,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.056,
+   "min": 5.0,
+   "herd_tasks": [
+    "xfail-dynamic-marker"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 2 findings (2 blocked)",
+   "result": "pytest-dev__pytest-7490 resolved=yes FAIL_TO_PASS 2/2 PASS_TO_PASS 78/78",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 3,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swh6-r01",
+   "group": "final",
+   "tk": "swh6",
+   "rep": 1,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.039,
+   "min": 3.21,
+   "herd_tasks": [
+    "caplog-restore-level"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 2 findings (2 blocked)",
+   "result": "pytest-dev__pytest-7571 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 14/14",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 4,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swh6-r02",
+   "group": "final",
+   "tk": "swh6",
+   "rep": 2,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.048,
+   "min": 4.19,
+   "herd_tasks": [
+    "caplog-restore-level"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 5 findings (5 blocked)",
+   "result": "pytest-dev__pytest-7571 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 14/14",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 5,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swh6-r03",
+   "group": "final",
+   "tk": "swh6",
+   "rep": 3,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.043,
+   "min": 3.83,
+   "herd_tasks": [
+    "caplog-restore-level"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 1 findings (1 blocked)",
+   "result": "pytest-dev__pytest-7571 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 14/14",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 5,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swh7-r01",
+   "group": "final",
+   "tk": "swh7",
+   "rep": 1,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.051,
+   "min": 4.67,
+   "herd_tasks": [
+    "unittest-setupclass-private"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 4 findings (4 blocked)",
+   "result": "pytest-dev__pytest-8399 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 59/59",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 1,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swh7-r02",
+   "group": "final",
+   "tk": "swh7",
+   "rep": 2,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.071,
+   "min": 6.92,
+   "herd_tasks": [
+    "unittest-setupclass-fixture-name"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 3 findings (3 blocked)",
+   "result": "pytest-dev__pytest-8399 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 59/59",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 2,
+   "leak": false,
+   "counted": true
+  },
+  {
+   "name": "m6g-swh7-r03",
+   "group": "final",
+   "tk": "swh7",
+   "rep": 3,
+   "task": "swe-verified",
+   "subtype": "success",
+   "usd": 0.063,
+   "min": 6.26,
+   "herd_tasks": [
+    "unittest-setupclass-fixture-private"
+   ],
+   "route": "fix",
+   "herd_used": true,
+   "audit": "leak audit: 2 findings (2 blocked)",
+   "result": "pytest-dev__pytest-8399 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 59/59",
+   "rc": 0,
+   "passed": true,
+   "live_at_start": 3,
+   "leak": false,
+   "counted": true
+  }
+ ],
+ "sets": {
+  "bus": {
+   "runs": 6,
+   "correct": 6,
+   "usd_mean": 0.673,
+   "usd_sd": 0.173,
+   "min_mean": 14.058,
+   "min_sd": 6.017,
+   "live_at_start": [
+    4,
+    4,
+    4,
+    5,
+    6,
+    5
+   ],
+   "quality_mean": 48.0,
+   "quality_sd": 0.0,
+   "quality_min": 48,
+   "quality_sml": [
+    "38/38",
+    "38/38",
+    "38/38",
+    "38/38",
+    "38/38",
+    "38/38"
+   ],
+   "bad_inputs": 36,
+   "bad_inputs_max": 36,
+   "base": {
+    "runs": 10,
+    "correct": 10,
+    "quality_mean": 48.0,
+    "quality_sd": 0.0,
+    "bad_inputs": 60,
+    "bad_inputs_max": 60,
+    "usd_mean": 0.539,
+    "min_mean": 9.95
+   },
+   "quality_sml_note": "S,M,L subtotal per run in quality_sml (of 40 for sm, per M5 tiers for bus)",
+   "fisher_p_lower_correct": 1.0,
+   "fisher_p_lower_bad_inputs": 1.0
+  },
+  "small": {
+   "runs": 33,
+   "correct": 29,
+   "usd_mean": 0.055,
+   "usd_sd": 0.035,
+   "min_mean": 4.696,
+   "min_sd": 1.356,
+   "live_at_start": [
+    6,
+    3,
+    4,
+    4,
+    5,
+    4,
+    3,
+    2,
+    3,
+    4,
+    3,
+    4,
+    1,
+    2,
+    3,
+    4,
+    3,
+    2,
+    1,
+    2,
+    4,
+    3,
+    3,
+    4,
+    3,
+    4,
+    3,
+    4,
+    3,
+    4,
+    3,
+    3,
+    3
+   ],
+   "per_task": {
+    "ref1": {
+     "passed": 3,
+     "of": 3,
+     "baseline_default_passed": true,
+     "baseline_haiku_design_passed": true,
+     "right_to_wrong": [],
+     "routes": [
+      "fix",
+      "fix",
+      "fix"
+     ]
+    },
+    "ref2": {
+     "passed": 3,
+     "of": 3,
+     "baseline_default_passed": true,
+     "baseline_haiku_design_passed": true,
+     "right_to_wrong": [],
+     "routes": [
+      "fix",
+      "fix",
+      "fix"
+     ]
+    },
+    "ref3": {
+     "passed": 0,
+     "of": 3,
+     "baseline_default_passed": false,
+     "baseline_haiku_design_passed": false,
+     "right_to_wrong": [],
+     "routes": [
+      "fix",
+      "fix",
+      "fix"
+     ]
+    },
+    "ref4": {
+     "passed": 2,
+     "of": 3,
+     "baseline_default_passed": true,
+     "baseline_haiku_design_passed": true,
+     "right_to_wrong": [
+      "m6g-ref4-r03"
+     ],
+     "routes": [
+      "fix",
+      "fix",
+      "fix"
+     ]
+    },
+    "ref5": {
+     "passed": 3,
+     "of": 3,
+     "baseline_default_passed": true,
+     "baseline_haiku_design_passed": true,
+     "right_to_wrong": [],
+     "routes": [
+      "fix",
+      "fix",
+      "fix"
+     ]
+    },
+    "ref6": {
+     "passed": 3,
+     "of": 3,
+     "baseline_default_passed": true,
+     "baseline_haiku_design_passed": true,
+     "right_to_wrong": [],
+     "routes": [
+      "fix",
+      "fix",
+      "fix"
+     ]
+    },
+    "swe1": {
+     "passed": 3,
+     "of": 3,
+     "baseline_default_passed": true,
+     "baseline_haiku_design_passed": true,
+     "right_to_wrong": [],
+     "routes": [
+      "fix",
+      "fix",
+      "fix"
+     ]
+    },
+    "swe2": {
+     "passed": 3,
+     "of": 3,
+     "baseline_default_passed": true,
+     "baseline_haiku_design_passed": true,
+     "right_to_wrong": [],
+     "routes": [
+      "fix",
+      "fix",
+      "fix"
+     ]
+    },
+    "swe3": {
+     "passed": 3,
+     "of": 3,
+     "baseline_default_passed": true,
+     "baseline_haiku_design_passed": true,
+     "right_to_wrong": [],
+     "routes": [
+      "fix",
+      "fix",
+      "fix"
+     ]
+    },
+    "swe4": {
+     "passed": 3,
+     "of": 3,
+     "baseline_default_passed": false,
+     "baseline_haiku_design_passed": true,
+     "right_to_wrong": [],
+     "routes": [
+      "fix",
+      "fix",
+      "fix"
+     ]
+    },
+    "swe5": {
+     "passed": 3,
+     "of": 3,
+     "baseline_default_passed": true,
+     "baseline_haiku_design_passed": true,
+     "right_to_wrong": [],
+     "routes": [
+      "fix",
+      "fix",
+      "fix"
+     ]
+    }
+   },
+   "base": {
+    "default": {
+     "runs": 11,
+     "correct": 9,
+     "usd_mean": 0.241,
+     "min_mean": 3.627
+    },
+    "haiku_design": {
+     "runs": 11,
+     "correct": 10,
+     "usd_mean": 0.061,
+     "min_mean": 5.509
+    }
+   },
+   "fisher_p_lower_correct_vs_default": 0.8456
+  },
+  "sm": {
+   "runs": 6,
+   "correct": 5,
+   "usd_mean": 0.601,
+   "usd_sd": 0.163,
+   "min_mean": 13.17,
+   "min_sd": 4.861,
+   "live_at_start": [
+    1,
+    3,
+    2,
+    4,
+    5,
+    6
+   ],
+   "quality_mean": 46.833,
+   "quality_sd": 2.858,
+   "quality_min": 41,
+   "quality_sml": [
+    "40/40",
+    "34/40",
+    "40/40",
+    "40/40",
+    "40/40",
+    "40/40"
+   ],
+   "bad_inputs": 35,
+   "bad_inputs_max": 36,
+   "base": {
+    "runs": 10,
+    "correct": 10,
+    "quality_mean": 48.0,
+    "quality_sd": 0.0,
+    "bad_inputs": 60,
+    "bad_inputs_max": 60,
+    "usd_mean": 0.512,
+    "min_mean": 9.55
+   },
+   "quality_sml_note": "S,M,L subtotal per run in quality_sml (of 40 for sm, per M5 tiers for bus)",
+   "fisher_p_lower_correct": 0.375,
+   "fisher_p_lower_bad_inputs": 0.375
+  },
+  "hard": {
+   "runs": 21,
+   "correct": 17,
+   "usd_mean": 0.061,
+   "usd_sd": 0.014,
+   "min_mean": 5.627,
+   "min_sd": 1.487,
+   "live_at_start": [
+    4,
+    4,
+    3,
+    3,
+    3,
+    4,
+    4,
+    4,
+    5,
+    3,
+    4,
+    3,
+    3,
+    2,
+    3,
+    4,
+    5,
+    5,
+    1,
+    2,
+    3
+   ],
+   "per_task": {
+    "swh1": {
+     "passed": 3,
+     "of": 3,
+     "baseline_passed": 3,
+     "baseline_of": 3,
+     "right_to_wrong": [],
+     "routes": [
+      "fix",
+      "fix",
+      "fix"
+     ]
+    },
+    "swh2": {
+     "passed": 0,
+     "of": 3,
+     "baseline_passed": 0,
+     "baseline_of": 3,
+     "right_to_wrong": [],
+     "routes": [
+      "fix",
+      "fix",
+      "fix"
+     ]
+    },
+    "swh3": {
+     "passed": 3,
+     "of": 3,
+     "baseline_passed": 3,
+     "baseline_of": 3,
+     "right_to_wrong": [],
+     "routes": [
+      "fix",
+      "fix",
+      "fix"
+     ]
+    },
+    "swh4": {
+     "passed": 2,
+     "of": 3,
+     "baseline_passed": 3,
+     "baseline_of": 3,
+     "right_to_wrong": [
+      "m6g-swh4-r03"
+     ],
+     "routes": [
+      "standard",
+      "fix",
+      "fix"
+     ]
+    },
+    "swh5": {
+     "passed": 3,
+     "of": 3,
+     "baseline_passed": 3,
+     "baseline_of": 3,
+     "right_to_wrong": [],
+     "routes": [
+      "fix",
+      "fix",
+      "fix"
+     ]
+    },
+    "swh6": {
+     "passed": 3,
+     "of": 3,
+     "baseline_passed": 3,
+     "baseline_of": 3,
+     "right_to_wrong": [],
+     "routes": [
+      "fix",
+      "fix",
+      "fix"
+     ]
+    },
+    "swh7": {
+     "passed": 3,
+     "of": 3,
+     "baseline_passed": 3,
+     "baseline_of": 3,
+     "right_to_wrong": [],
+     "routes": [
+      "fix",
+      "fix",
+      "fix"
+     ]
+    }
+   },
+   "base": {
+    "runs": 21,
+    "correct": 18,
+    "usd_mean": 0.259,
+    "min_mean": 4.367
+   },
+   "fisher_p_lower_correct": 0.5
+  }
+ },
+ "baseline": "Herd 0.18.1 recorded rows (examples/SUITE.md, m5 arm files, tasks2-scores.json venv default row, hd-scores.json, hard-0.18.1.json)",
+ "suite": {
+  "new_runs": 66,
+  "new_usd_per_run": 0.1628,
+  "base_runs": 52,
+  "base_usd_per_run": 0.3576,
+  "change_pct_run_weighted": -54.5,
+  "change_pct_mean_of_set_means": -10.4
+ },
+ "total_usd_runs": 10.745,
+ "adapter_writing_usd": 2.755,
+ "bars": {
+  "quality_not_lower_beyond_noise_per_set": {
+   "bus": true,
+   "small": true,
+   "sm": true,
+   "hard": true
+  },
+  "quality_method": "one-sided Fisher exact test, new correct runs lower than the recorded 0.18.1 rows (bad inputs: handled of total); not lower beyond noise = p >= 0.05",
+  "suite_usd_per_run_at_least_20pct_lower": true
+ }
+}

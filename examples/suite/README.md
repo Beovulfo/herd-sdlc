@@ -108,3 +108,17 @@ cd examples/suite && python3 -m unittest test_report test_attacks
 `test_report.py` checks hand-solved numbers, grouping, each refusal and `--out`. `test_attacks.py`
 holds the hostile checks: random inputs, scale and refusal rules. The CI workflow does not run
 these tests yet.
+
+## M6 section
+
+`report_m6.py` prints the M6 section of [`../SUITE.md`](../SUITE.md): Herd 0.19.0 against the recorded
+0.18.1 rows, with the routes taken, the right-to-wrong runs, the quality bar (one-sided Fisher exact
+test) and the cost bar in three weightings. Its data is `results/m6/`: `final.json`, the 66 score files
+`scores/m6g-*.json`, `routes.json` and `baseline-small.json`. The 0.18.1 rows come from the committed arm
+and hard-result files. `python3 report_m6.py [DATA_DIR] [--out FILE]` prints the section, and
+`python3 report_m6.py --cost FILE` prints the three cost-bar lines for a JSON object with a `runs` list of
+`{name, tk, usd}`. It refuses the same way as `report.py`: exit 2, one line on stderr, nothing on stdout,
+and `--out` untouched. `test_report_m6.py` holds the tests: the committed data, the section (every number
+recomputed from the raw JSON with separate code, and SUITE.md must contain the script's output), and the
+refusals on mutated copies. Run it with `cd examples/suite && python3 -m unittest test_report_m6`. CI does
+not run it.

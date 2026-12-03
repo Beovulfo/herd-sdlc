@@ -1,0 +1,19 @@
+{
+ "name": "m6g-swe3-r01",
+ "group": "final",
+ "tk": "swe3",
+ "rep": 1,
+ "task": "swe-verified",
+ "subtype": "success",
+ "usd": 0.055,
+ "min": 8.02,
+ "herd_tasks": [
+  "encodedfile-binary-mode"
+ ],
+ "route": "fix",
+ "herd_used": true,
+ "audit": "leak audit: 1 findings (1 blocked)",
+ "result": "pytest-dev__pytest-5262 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 107/107",
+ "rc": 0,
+ "passed": true
+}

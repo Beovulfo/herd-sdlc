@@ -4,7 +4,7 @@ All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`
 
 ## 0.18.2
 
-`herd rules` lists every refusal Herd makes, grouped, and a benchmark-only switch turns one group off. Nothing changes outside a benchmark run.
+`herd rules` lists every refusal Herd makes, grouped, and a benchmark-only switch turns one group off.
 
 Why, as given in issue #241: to measure what each group of rules is worth, a benchmark leg needs its refusals off one group at a time, and the rules need a list someone can read.
 
@@ -25,7 +25,7 @@ Why, as given in issue #241: to measure what each group of rules is worth, a ben
 - Nine format refusals that never fired in 74 runs (issue #298, part B of #243), with the code, skill text and tests that existed only for them. Each id is gone from `herd rules`: `no-passing-criterion` (a task with no passing criterion can be done; the report shows how many criteria are proven), `required-empty` (an empty `test_budget` or `known_limits` at medium and high risk), `coverage-empty` (an empty `coverage` on a human criterion), `inputs-left` (missing, misplaced or incomplete `inputs`, and an unquoted first reading, at medium and high risk), `attack-unrun` (an attack note logged after the last verify and not run), `other-reading-na` (n/a for other-reading while the task lists inputs), `first-verify-answers` (the first verify with no ANSWERS.md), `owned-unconfirmed` (a high-risk owned change with no human message stating its reason), `background-agent` (the guard denied a Herd subagent spawned with `run_in_background: true`, or omitted in headless sessions; the guard no longer matches the Agent tool). Each has 0 fires in 74 runs (the counts are from issue #298, not recomputed).
 - Group `design-inputs` is gone: its only refusals were `required-empty`, `coverage-empty` and `inputs-left`. `herd rules` now lists 28 refusals in 9 groups. `herd check` still warns about missing or empty fields and inputs, and still refuses an unquoted first reading at medium and high risk; `herd done` no longer refuses on them.
 - Kept safety refusals, although they also never fired: `guard-command`, `guard-herd-state`, `guard-session-log`, `guard-herd-plugin`, `red-files-lost` and `human-not-verbatim`. They never fired because the benchmark never tempts an agent to break them (Collie review, 2026-12-03), so the count says nothing about whether they are needed.
-- Kept `answers-missing`, `design-wrong-model` and `design-stopped`: the transcripts of their 74 runs were not recorded, so their fire count is unknown.
+- Kept `answers-missing`, `design-wrong-model` and `design-stopped`: their transcript was not recorded, so the replay cannot count them (issue #298).
 - `herd.py` is 3929 lines, down from 4072.
 
 ## 0.18.1

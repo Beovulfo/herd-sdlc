@@ -3005,7 +3005,7 @@ RULE_GROUPS = {
     "human-criteria": "the human's criteria stay as the human wrote them",
     "attacks": "the standard adversarial pass is logged and run",
     "second-look": "the design is answered in ANSWERS.md and made on the design model",
-    "owned-cases": "the owned cases frozen at the first verify change only with the human's reason",
+    "owned-cases": "the owned cases frozen at the first verify change only with a logged reason",
     "guard": "the guard hook denies edits and commands that break Herd's rules during a task",
     "commit": "herd done needs the work committed when pull requests are on",
     "fix-route": "the fix route: a small change, and a first verify with a failing and a passing check",

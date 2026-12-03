@@ -2,11 +2,15 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
-## 0.18.2
+## 0.19.0
+
+Released 2026-12-03.
 
 `herd rules` lists every refusal Herd makes, grouped, and a benchmark-only switch turns one group off.
 
 Why, as given in issue #241: to measure what each group of rules is worth, a benchmark leg needs its refusals off one group at a time, and the rules need a list someone can read.
+
+Why, benchmark M6 (issue #244), with the full section in [examples/SUITE.md](examples/SUITE.md): Herd at commit 115c828 on `herd/m6`, claude-haiku-5-5, default settings, 66 runs counted, against the recorded 0.18.1 rows. Correct runs, 0.19.0 against 0.18.1: supermarket-route 5 of 6 against 10 of 10, bus-transfer 6 of 6 against 10 of 10, 11 small tasks 29 of 33 against 9 of 11 (default) and 10 of 11 (Haiku design), 7 hard tasks 17 of 21 against 18 of 21. The quality bar passes on all four sets (one-sided Fisher exact test, every p at least 0.05). $ per run changes by -54.5 percent run-weighted (the bar of issue 244: at least 20 percent lower), by -21.3 percent on the same task mix as 0.18.1 (-21.349 before rounding; the release request quoted -21.4, which dividing by the 0.18.1 mean rounded to $0.3576 gives), and by -10.4 percent with equal weight per task set, which misses the bar. Right-to-wrong runs: m6g-sm-r02 (41 of 48, standard route), m6g-ref4-r03 and m6g-swh4-r03 (fix route). m6g-swh4-r01 started on the fix route, was converted to the standard route, and passed. On the standard route cost rose by 17 percent on supermarket-route and 25 percent on bus-transfer, within noise; the Sonnet designer wrote its own reference solution in 6 of 12 runs against 2 of 20 in 0.18.1 (counted from the run transcripts, which are not committed).
 
 ### Added
 
@@ -20,6 +24,11 @@ Why, as given in issue #241: to measure what each group of rules is worth, a ben
 - A fix task keeps its route in `start.json`, so editing `task.toml` cannot leave the fix route. The run skill now has the main session run `herd init`, then follow `herd status`, so a fix task is designed on Haiku; herd-designer no longer runs init.
 - Issue #301 adds lines: `herd.py` goes from 3929 to 4015.
 - Group `fix-route` (`herd rules`): `herd done` refuses a fix task with more than 5 code files or 150 added lines since `herd init`, and its first verify with no failing check or no passing check. `herd verify` warns once the limit is crossed. The limit of 5 files comes from the 0.18.1 runs: refactors there touch at most 4 code files, and at most 115 added lines (the lines limit stays 150).
+
+### Known limits
+
+- `plugin/scripts/herd.py` is 4015 lines. The M6 goal of under 2500 lines was not met.
+- The fix route is suggested from the repository's structure, so a feature request in a repository with code gets the fix route until `--standard` is given or the diff limit is crossed.
 
 ### Removed
 

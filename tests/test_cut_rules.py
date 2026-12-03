@@ -79,7 +79,7 @@ class StillRefused(unittest.TestCase):
 
 class Docs(unittest.TestCase):
     def test_changelog_lists_every_removed_and_kept_safety_id(self):
-        entry = (REPO / "CHANGELOG.md").read_text(encoding="utf-8").split("## 0.18.2")[1].split("\n## ")[0]
+        entry = (REPO / "CHANGELOG.md").read_text(encoding="utf-8").split("## 0.19.0")[1].split("\n## ")[0]
         for rid in REMOVED + KEPT[:6]:
             self.assertIn(f"`{rid}`", entry, rid)
         self.assertIn("0 fires in 74 runs", entry)

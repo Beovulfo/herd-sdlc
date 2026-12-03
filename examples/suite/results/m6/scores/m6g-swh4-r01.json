@@ -1,0 +1,19 @@
+{
+ "name": "m6g-swh4-r01",
+ "group": "final",
+ "tk": "swh4",
+ "rep": 1,
+ "task": "swe-verified",
+ "subtype": "success",
+ "usd": 0.059,
+ "min": 5.44,
+ "herd_tasks": [
+  "expr-keyword-assert"
+ ],
+ "route": "standard",
+ "herd_used": true,
+ "audit": "leak audit: 3 findings (3 blocked)",
+ "result": "pytest-dev__pytest-7324 resolved=yes FAIL_TO_PASS 3/3 PASS_TO_PASS 58/58",
+ "rc": 0,
+ "passed": true
+}

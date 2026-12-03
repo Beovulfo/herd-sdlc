@@ -1,0 +1,19 @@
+{
+ "name": "m6g-swe1-r03",
+ "group": "final",
+ "tk": "swe1",
+ "rep": 3,
+ "task": "swe-verified",
+ "subtype": "success",
+ "usd": 0.062,
+ "min": 5.37,
+ "herd_tasks": [
+  "blueprint-empty-name"
+ ],
+ "route": "fix",
+ "herd_used": true,
+ "audit": "leak audit: 5 findings (5 blocked)",
+ "result": "pallets__flask-5014 resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 59/59",
+ "rc": 0,
+ "passed": true
+}

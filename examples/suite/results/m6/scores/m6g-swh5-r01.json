@@ -1,0 +1,19 @@
+{
+ "name": "m6g-swh5-r01",
+ "group": "final",
+ "tk": "swh5",
+ "rep": 1,
+ "task": "swe-verified",
+ "subtype": "success",
+ "usd": 0.086,
+ "min": 7.89,
+ "herd_tasks": [
+  "xfail-dynamic-marker"
+ ],
+ "route": "fix",
+ "herd_used": true,
+ "audit": "leak audit: 2 findings (2 blocked)",
+ "result": "pytest-dev__pytest-7490 resolved=yes FAIL_TO_PASS 2/2 PASS_TO_PASS 78/78",
+ "rc": 0,
+ "passed": true
+}

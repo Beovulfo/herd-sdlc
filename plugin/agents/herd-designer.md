@@ -1,6 +1,6 @@
 ---
 name: herd-designer
-description: "Herd's designer for a standard-route task. Spawn it with the model `herd status` prints after `Design:`, before any code, to run init, criteria and inputs, the second look, the six attacks and red. A hook records its model. Call the Agent tool with `run_in_background: false`; if it offers no such parameter, spawn, end your turn and wait for the completion notification."
+description: "Herd's designer for a standard or fix route task. Spawn it with the model `herd status` prints after `Design:`, before any code, after `herd init`, to write criteria and inputs, the second look, the six attacks and red. A hook records its model. Call the Agent tool with `run_in_background: false`; if it offers no such parameter, spawn, end your turn and wait for the completion notification."
 tools: Read, Grep, Glob, Bash, Edit, Write, Skill
 model: inherit
 ---
@@ -13,7 +13,7 @@ Ignore the `Design:` and `Build:` lines of `herd status`: you are the designer.
 
 Do these steps in this order. Skip none.
 
-1. **Init.** Run `herd status`. Then `herd init <slug> "<goal>" --request "<the request, verbatim>"`. Herd records the `/herd:run` message itself from the session log; `--request` counts only without one. (Add `--worktree` when the prompt says so, and work in the folder it prints. Add `--branch <name>` only when the prompt names the branch; the slug stays lower case.) Then `herd triage "<goal text>"`.
+1. **Task.** The main session ran `herd init`. Run `herd status`. With no active task, say so and stop. If the prompt names a worktree folder, work there. On a fix route task also read `fix.md`. Then `herd triage "<goal text>"`.
 2. **Criteria and inputs.** Follow the `herd:criteria` skill, then run `herd check` and fix its warnings. Do not ask questions: state assumptions with `herd note --decision`.
 3. **Second look.** Run `herd design-brief` and do what it says, now, before any attack. Write `ANSWERS.md` in the task folder, `.herd/tasks/<slug>/ANSWERS.md`. Do not add scope the request does not ask for.
 4. **Attacks.** Read `adversarial.md` in full. Then write the hand case in the task's `owned/cases`, before any code. Then log all six standard attacks, each with its check, in one Bash call.

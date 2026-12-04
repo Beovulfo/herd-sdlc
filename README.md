@@ -68,7 +68,6 @@ Optional, in `herd.toml` at project root. All of them: [Settings](https://github
 | `[models]` | `design = "sonnet"`, `build = "haiku"` |
 | `[worktree] required = true` | off |
 | `[pr] open = true` | off; `herd verify` refreshes description; `--draft`, `--milestone NAME` |
-| `[test] command = "uv run pytest"` | off: `herd detect`'s python test command (`pytest`) runs added pytest files; a non-pytest command keeps the unittest runner |
 | `herd init --branch <name>` | branch `herd/<slug>` |
 
 ## Benchmark

@@ -295,6 +295,7 @@ def active_slug(root):
 DEFAULT_MODELS = {"design": "sonnet", "build": "haiku"}
 FIX_MODELS = {"design": "haiku", "build": "haiku"}  # the fix route (issue #288): explicit herd.toml [models] keys win
 FIX_LIMIT = (5, 150)  # code files and added lines; 0.18.1 runs: refactors touch at most 4 files and 115 lines
+ADDED_TEST_TIMEOUT = 120  # seconds for each added or changed test file that `herd done` runs (issue #311)
 DESIGNER, BUILDER = "herd:herd-designer", "herd:herd-builder"  # plugin agents: a project's own copy does not count
 SESSION_FILE = "herd-session.json"  # in the checkout's git dir: the session log the pre-init hook last saw, and its request
 # the exact text measured in the design eval: keep it word for word (the last sentence came after that measurement)
@@ -3080,6 +3081,7 @@ RULES = (
     ("no-evidence", "evidence", "no evidence yet: `herd verify` has not run"),
     ("stale-evidence", "evidence", "the evidence is older than the workspace or task.toml"),
     ("criterion-failing", "evidence", "a criterion's check fails"),
+    ("added-tests-failing", "evidence", "an added or changed test file has a failing test (issue #311)"),
     ("red-files-lost", "red-first", "red.json, frozen.json or start.json is missing or unreadable"),
     ("red-not-proven", "red-first", "code or a git stash changed before the first verify, or start.json is missing"),
     ("red-not-met", "red-first", "`herd verify --red`: a check passes, runs zero tests, or none has a check"),
@@ -3547,6 +3549,49 @@ def attack_problems(root, slug, ev):
     return out
 
 
+def added_test_files(root, start):
+    """The task's added or changed Python test files, by name structure (TEST_FILE, not conftest.py, not under a
+    fixtures or testdata folder), from the git diff since `herd init`. [] when git cannot tell (no commit at init)."""
+    if not start.get("head"):  # no commit at init: git cannot tell what the task added
+        return []
+    mine = task_changes(root, start, changed_since(root, start["head"])) or []
+    return [f for f in sorted(mine) if f.endswith(".py") and TEST_FILE.match(Path(f).name) and Path(f).name != "conftest.py"
+            and not {"fixtures", "testdata"} & set(Path(f).parts[:-1])]
+
+
+# loads the file by its path: `python3 -m unittest <path>` would read a dotted name (test_a.test.py) as a module path;
+# -B writes no __pycache__, which would change the workspace after the verify and make the evidence stale
+RUN_ONE_TEST_FILE = ("import importlib.util as u, sys, unittest\n"
+                     "try:\n    import tests  # a project's test package, when it has one (this repo: plugin/ on the path)\n"
+                     "except ImportError:\n    pass\n"
+                     "spec = u.spec_from_file_location('added_test', sys.argv[1])\n"
+                     "mod = u.module_from_spec(spec)\n"
+                     "spec.loader.exec_module(mod)\n"
+                     "suite = unittest.TestLoader().loadTestsFromModule(mod)\n"
+                     "result = unittest.TextTestRunner().run(suite)\n"
+                     "sys.exit(1 if result.failures or result.errors else 0)\n")
+
+
+def added_tests_failing(root, start):
+    """`herd done` runs the task's added or changed test files, one process each, and returns one problem line per
+    file that has a failing test, naming it (rule added-tests-failing). Only those files run, never the suite."""
+    out = []
+    for f in added_test_files(root, start):
+        try:
+            p = subprocess.run([sys.executable, "-B", "-c", RUN_ONE_TEST_FILE, f], cwd=root, capture_output=True, text=True,
+                               errors="replace", timeout=ADDED_TEST_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            out.append(f"added test file {f} fails (timed out after {ADDED_TEST_TIMEOUT} s): fix it, then run `herd verify`")
+            continue
+        text = p.stdout + p.stderr
+        if p.returncode == 0:
+            continue
+        lines = [x for x in text.splitlines() if x.strip()]
+        why = next((x for x in lines if x.startswith(("FAIL:", "ERROR:"))), lines[-1] if lines else "no output")
+        out.append(f"added test file {f} fails ({why}): fix the test or the code, then run `herd verify`")
+    return out
+
+
 def problems(root, slug):  # noqa: C901
     """Reasons the task is not done, from stored evidence. Empty list means done."""
     ev = load_evidence(root, slug)
@@ -3556,6 +3601,8 @@ def problems(root, slug):  # noqa: C901
         return ["evidence is stale (the workspace or task.toml changed after the last verify): run `herd verify`"]
     failing = [f"{r['id']} is failing: {r['text']}" for r in ev["results"] if r["status"] == "failing"]
     out = failing if rule_on("criterion-failing") else []
+    if rule_on("added-tests-failing"):
+        out += added_tests_failing(root, _state(Path(_dir(root, slug)) / "start.json", {}))
     notes = load_notes(root, slug)
     code = _early_code(ev)
     if ev.get("red_unreadable") and rule_on("red-files-lost"):

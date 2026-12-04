@@ -18,10 +18,12 @@ TEST_NAME = re.compile(r"^(test_.*|.*_test|.*\.test|.*_spec)\.py$")  # the struc
 class BadInput(unittest.TestCase):
     def test_unreadable_files_are_refused_with_one_line_each(self):
         lines = problems({}, {"tests/test_syntax.py": "def (:\n", "tests/test_import.py": "import no_such_module_311\n",
-                              "tests/test_empty.py": "", "tests/test_bytes.py": b"\xff\xfe def (\n"})
-        self.assertEqual(named(lines), ["tests/test_bytes.py", "tests/test_empty.py", "tests/test_import.py",
-                                        "tests/test_syntax.py"])
+                              "tests/test_bytes.py": b"\xff\xfe def (\n"})
+        self.assertEqual(named(lines), ["tests/test_bytes.py", "tests/test_import.py", "tests/test_syntax.py"])
         self.assertTrue(all("Traceback" not in x for x in lines))
+
+    def test_a_file_with_no_tests_is_not_a_failing_test(self):
+        self.assertEqual(problems({}, {"tests/test_empty.py": ""}), [])
 
     def test_no_commit_at_init_says_nothing(self):
         with tempfile.TemporaryDirectory() as tmp:

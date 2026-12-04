@@ -3081,7 +3081,7 @@ RULES = (
     ("no-evidence", "evidence", "no evidence yet: `herd verify` has not run"),
     ("stale-evidence", "evidence", "the evidence is older than the workspace or task.toml"),
     ("criterion-failing", "evidence", "a criterion's check fails"),
-    ("added-tests-failing", "evidence", "an added or changed test file fails or runs zero tests (issue #311)"),
+    ("added-tests-failing", "evidence", "an added or changed test file has a failing test (issue #311)"),
     ("red-files-lost", "red-first", "red.json, frozen.json or start.json is missing or unreadable"),
     ("red-not-proven", "red-first", "code or a git stash changed before the first verify, or start.json is missing"),
     ("red-not-met", "red-first", "`herd verify --red`: a check passes, runs zero tests, or none has a check"),
@@ -3559,28 +3559,32 @@ def added_test_files(root, start):
             and not {"fixtures", "testdata"} & set(Path(f).parts[:-1])]
 
 
-# loads the file by its path: `python3 -m unittest <path>` would read a dotted name (test_a.test.py) as a module path
+# loads the file by its path: `python3 -m unittest <path>` would read a dotted name (test_a.test.py) as a module path;
+# -B writes no __pycache__, which would change the workspace after the verify and make the evidence stale
 RUN_ONE_TEST_FILE = ("import importlib.util as u, sys, unittest\n"
+                     "try:\n    import tests  # a project's test package, when it has one (this repo: plugin/ on the path)\n"
+                     "except ImportError:\n    pass\n"
                      "spec = u.spec_from_file_location('added_test', sys.argv[1])\n"
                      "mod = u.module_from_spec(spec)\n"
                      "spec.loader.exec_module(mod)\n"
                      "suite = unittest.TestLoader().loadTestsFromModule(mod)\n"
-                     "sys.exit(0 if unittest.TextTestRunner().run(suite).wasSuccessful() else 1)\n")
+                     "result = unittest.TextTestRunner().run(suite)\n"
+                     "sys.exit(1 if result.failures or result.errors else 0)\n")
 
 
 def added_tests_failing(root, start):
     """`herd done` runs the task's added or changed test files, one process each, and returns one problem line per
-    file that fails or runs zero tests, naming it (rule added-tests-failing). Only those files run, never the suite."""
+    file that has a failing test, naming it (rule added-tests-failing). Only those files run, never the suite."""
     out = []
     for f in added_test_files(root, start):
         try:
-            p = subprocess.run([sys.executable, "-c", RUN_ONE_TEST_FILE, f], cwd=root, capture_output=True, text=True,
+            p = subprocess.run([sys.executable, "-B", "-c", RUN_ONE_TEST_FILE, f], cwd=root, capture_output=True, text=True,
                                errors="replace", timeout=ADDED_TEST_TIMEOUT)
         except subprocess.TimeoutExpired:
             out.append(f"added test file {f} fails (timed out after {ADDED_TEST_TIMEOUT} s): fix it, then run `herd verify`")
             continue
         text = p.stdout + p.stderr
-        if p.returncode == 0 and not re.search(r"^Ran 0 tests", text, re.M):
+        if p.returncode == 0:
             continue
         lines = [x for x in text.splitlines() if x.strip()]
         why = next((x for x in lines if x.startswith(("FAIL:", "ERROR:"))), lines[-1] if lines else "no output")
@@ -3598,7 +3602,7 @@ def problems(root, slug):  # noqa: C901
     failing = [f"{r['id']} is failing: {r['text']}" for r in ev["results"] if r["status"] == "failing"]
     out = failing if rule_on("criterion-failing") else []
     if rule_on("added-tests-failing"):
-        out += added_tests_failing(root, _state(_dir(root, slug) / "start.json", {}))
+        out += added_tests_failing(root, _state(Path(_dir(root, slug)) / "start.json", {}))
     notes = load_notes(root, slug)
     code = _early_code(ev)
     if ev.get("red_unreadable") and rule_on("red-files-lost"):

@@ -31,6 +31,11 @@ if "--body-file" in a:
         f.write(sys.stdin.read())
 if os.environ.get("GH_FAIL") == "edit" and a[:2] == ["pr", "edit"]:
     sys.exit("HTTP 502\\nsecond line of the error")
+if a[:2] == ["pr", "checks"]:  # no checks on the commit: gh prints nothing and exits 1 (issue #325)
+    sys.exit("no checks reported")
+if a[:2] == ["pr", "view"] and "isDraft" in a:  # GH_DRAFT=true: the open PR is a draft (issue #325)
+    print(os.environ.get("GH_DRAFT", "false"))
+    sys.exit(0)
 if a[:2] == ["pr", "view"] and "body" in a:  # the remote description is the last one written
     if os.environ.get("GH_FAIL") == "read":
         sys.exit("HTTP 502")
@@ -61,7 +66,7 @@ class Repo:
         (d / "bin").mkdir()
         (d / "bin" / "gh").write_text(GH)
         (d / "bin" / "gh").chmod(0o755)
-        self.env = {k: v for k, v in os.environ.items() if k not in ("GH_OPEN", "GH_FAIL")}
+        self.env = {k: v for k, v in os.environ.items() if k not in ("GH_OPEN", "GH_FAIL", "GH_DRAFT")}
         self.env.update(PATH=f"{d / 'bin'}{os.pathsep}{os.environ['PATH']}", GH_LOG=str(self.log))
         self.git("init", "-q", "--bare", str(self.origin))
         self.git("init", "-q")

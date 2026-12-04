@@ -2,6 +2,14 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.19.2
+
+Released 2026-12-04.
+
+Brownfield (M8), issue #325: `herd pr` never leaves a PR ready for review while its CI is red or still running. A ready request (no `--draft`) reads the checks with `gh pr checks --json name,state,bucket` and uses only `bucket`. A red check (`fail` or `cancel`) keeps the PR a draft and `herd pr` exits 1, naming each failed check. A running check keeps it a draft and prints `gh pr ready BRANCH` for once green. Green, or a repository with no CI, is marked ready as before. In a repository with workflows, a new PR starts as a draft until its checks are green, because gh may not list checks right after the push. Output that cannot be read is refused the same way as red. `herd done` runs the same gate on an open PR: a blocked ready mark is one warning line, and the description is still updated. Known limit: gh prints nothing both for a commit with no checks and for a gh failure, so a failing gh in a repository without workflows counts as no CI. Known limits from #326: a new PR is ready for review for a moment before it turns back to draft. In a repository without CI, a failing `gh` counts as no CI.
+
+M8 outcome, issue #327: a replay of 47 `poi_entry_point` PRs and 113 benchmark runs (#318) found 0 broken pass-to-pass tests in the runs and 14 test edits, all legitimate. So the regression gate and the weakened-test check were not built (#249, #250). No benchmark: this release changes no Herd reasoning.
+
 ## 0.19.1
 
 Released 2026-12-04.

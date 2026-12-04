@@ -2,6 +2,29 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.19.3
+
+Released 2026-12-04.
+
+Fix for issue #330. `herd done` refused every added pytest file with "ModuleNotFoundError: No module named 'pytest'". It ran each added test file with Herd's own python3 and unittest, so a pytest file loaded only where pytest was installed for that interpreter. Found on Beovulfo/poi_entry_point PR #106, a uv project where `pytest` is not on PATH.
+
+Behaviour. In a repository whose test command is pytest, `herd done` runs each added or changed test file with that command plus the file path. The file is refused when a test in it fails (exit 1), pytest cannot load it (exit 2), the run times out, or pytest ends with another unexpected exit. Exit 0 and 5 (no tests) pass. Exit 3 and 4 (pytest internal or usage error) warn. When the runner cannot start (command not found, or `<command> --version` exits non-zero), `herd done` prints `warning: added test file <path> not run: ...` on stderr and does not refuse. For the unittest runner, a file that imports pytest, with pytest not installed, is warned the same way. Herd decides from exit codes only, never from the text of the output. Other repositories keep today's unittest runner.
+
+The test command is `[test] command` in herd.toml when set, else the python test command of `herd detect` (`pytest`). A command counts as pytest when one of its words is `pytest`, such as `uv run pytest` or `python3 -m pytest`. Any other command keeps the unittest runner.
+
+New `[test]` key in herd.toml:
+
+```toml
+[test]
+command = "uv run pytest"
+```
+
+A bad value (unreadable TOML, `test` not a table, no `command` string, or a blank one) refuses with one `herd.toml:` line. It is checked only when the task added or changed test files.
+
+Known limits: a `[test] command` that names paths runs them too. A repository with Python markers whose pytest cannot start gets a warning even when its tests are unittest style, unless herd.toml `[test] command` says otherwise. Real pytest cannot load a file with a dot in its name (`x.test.py`) in its default import mode, so such a file is refused in a pytest repository. The tests use a stand-in for pytest, because CI has no pytest. Other runners (npm, make) and Windows are not covered.
+
+Measured once on this machine. Real pytest 9.2.0 on generated files: the failing and the unloadable file were refused (exit 1 and 2), the passing and the empty file were not, and the dotted name was refused. The new rule, replayed on a clean clone of poi_entry_point PR #106 from the task's start commit: with no herd.toml, one warning and no refusal in 0.08 s; with `[test] command = "uv run pytest"`, `tests/test_frontage.py` ran and passed in 15.4 s, including uv setting up the clone. The task's full `herd done` was not replayed.
+
 ## 0.19.2
 
 Released 2026-12-04.

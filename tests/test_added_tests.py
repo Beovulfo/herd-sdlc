@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tests.added_runner_case import run, warned
 from tests.added_tests_case import FAIL, PASS, _write, git, named, problems
 from scripts import herd
 
@@ -75,6 +76,108 @@ class Refusal(unittest.TestCase):
             for path in added:
                 code = subprocess.run([sys.executable, path], cwd=tmp, capture_output=True).returncode
                 self.assertEqual(code != 0, path in refused, path)
+
+
+class PytestRepository(unittest.TestCase):
+    """Issue #330: the repository's test command runs the added file; only a failing test refuses."""
+
+    def test_detected_pytest_gets_the_command_plus_the_path(self):
+        probs, warns, calls = run(add=[("tests/test_ok.py", "pass")])
+        self.assertEqual((probs, warns, calls), ([], [], [["tests/test_ok.py"]]))
+
+    def test_a_failing_pytest_file_is_refused_and_named_with_the_command(self):
+        probs, warns, _ = run(add=[("tests/test_bad.py", "fail")])
+        self.assertEqual((named(probs), warns), (["tests/test_bad.py"], []))
+        self.assertIn("pytest tests/test_bad.py", probs[0])
+
+    def test_herd_toml_command_wins_and_keeps_its_words(self):
+        probs, _, calls = run(repo="plain", command="pytest -q -p x", add=[("tests/test_bad.py", "fail")])
+        self.assertEqual(named(probs), ["tests/test_bad.py"])
+        self.assertEqual(calls[0], ["-q", "-p", "x", "tests/test_bad.py"])
+
+    def test_a_file_that_cannot_be_loaded_is_refused_and_one_with_no_tests_is_not(self):
+        probs, warns, _ = run(add=[("tests/test_broken.py", "broken"), ("tests/test_none.py", "empty")])
+        self.assertEqual((named(probs), warns), (["tests/test_broken.py"], []))
+
+    def test_a_pytest_internal_or_usage_error_warns(self):
+        probs, warns, _ = run(add=[("test_a.py", "exit3"), ("test_b.py", "exit4")])
+        self.assertEqual((probs, warned(warns)), ([], ["test_a.py", "test_b.py"]))
+
+    def test_a_path_with_a_space_and_a_shell_character_is_one_argument(self):
+        probs, _, calls = run(add=[("a b;c/test_x.py", "fail")])
+        self.assertEqual(len(probs), 1)
+        self.assertEqual(calls[0], ["a b;c/test_x.py"])
+
+    def test_a_command_that_does_not_name_pytest_keeps_the_unittest_runner(self):
+        probs, warns, calls = run(command="python3 -m unittest", add=[("tests/test_bad.py", FAIL)])
+        self.assertEqual((named(probs), warns, calls), (["tests/test_bad.py"], [], []))
+
+    def test_a_repository_without_markers_keeps_the_unittest_runner(self):
+        probs, _, calls = run(repo="plain", add=[("tests/test_bad.py", FAIL)])
+        self.assertEqual((named(probs), calls), (["tests/test_bad.py"], []))
+
+
+class RunnerCannotStart(unittest.TestCase):
+    """Issue #330: command not found, or the framework not importable: a warning naming file and command."""
+
+    def check(self, command, **kw):
+        probs, warns, _ = run(command=command, add=[("tests/test_bad.py", "fail")], **kw)
+        self.assertEqual((probs, warned(warns)), ([], ["tests/test_bad.py"]))
+        self.assertIn(f"{command or 'pytest'} tests/test_bad.py", warns[0])
+
+    def test_pytest_not_on_path(self):
+        self.check(None, pytest="absent")
+
+    def test_a_runner_that_exits_1_even_for_version(self):
+        self.check(None, pytest="nomodule")
+
+    def test_the_module_is_not_importable(self):
+        self.check(f"{sys.executable} -I -S -m pytest")  # -S: no site-packages, so no pytest
+
+    def test_a_missing_wrapper_program(self):
+        self.check("no-such-program-330 run pytest")
+
+    def test_unittest_runner_and_a_file_importing_a_missing_pytest(self):
+        body = "import sys\nsys.modules['pytest'] = None\nimport pytest\n"
+        probs, warns, _ = run(repo="plain", add=[("tests/test_p.py", body)])
+        self.assertEqual((probs, warned(warns)), ([], ["tests/test_p.py"]))
+
+    def test_another_missing_module_is_still_refused(self):
+        probs, warns, _ = run(repo="plain", add=[("tests/test_p.py", "broken")])
+        self.assertEqual((named(probs), warns), (["tests/test_p.py"], []))
+
+
+class RunnerBadSetting(unittest.TestCase):
+    def test_each_bad_herd_toml_is_one_refusal_and_no_traceback(self):
+        bad = [["[test"], ["test = 3"], ["[test]"], ["[test]", "command = 3"], ["[test]", 'command = " "'],
+               ["[test]", 'command = "pytest"', 'command = "pytest"']]
+        for lines in bad:
+            with self.subTest(lines=lines):
+                probs, _, calls = run(toml=lines, add=[("tests/test_ok.py", "pass")])
+                self.assertEqual((len(probs), calls), (1, []))
+                self.assertTrue(probs[0].startswith("herd.toml:"), probs)
+                self.assertNotIn("\n", probs[0])
+
+    def test_a_bad_setting_without_added_tests_says_nothing(self):
+        self.assertEqual(run(toml=["test = 3"])[:2], ([], []))
+
+    def test_the_refuses_programs_refuse(self):
+        for mode in ("twice", "pytest-broken"):
+            r = subprocess.run([sys.executable, "tests/refuse_added_tests.py", mode], cwd=ROOT,
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+
+class RunnerRecount(unittest.TestCase):
+    def test_refused_warned_and_run_files_match_an_independent_recount(self):
+        kinds = {"pass": None, "fail": "refused", "broken": "refused", "empty": None, "exit3": "warned"}
+        for seed in range(3):
+            rng = random.Random(seed)
+            added = {f"d{rng.randrange(3)}/test_{i}.py": rng.choice(list(kinds)) for i in range(5)}
+            probs, warns, calls = run(add=list(added.items()))
+            self.assertEqual(sorted(named(probs)), sorted(f for f, k in added.items() if kinds[k] == "refused"), seed)
+            self.assertEqual(sorted(warned(warns)), sorted(f for f, k in added.items() if kinds[k] == "warned"), seed)
+            self.assertEqual(sorted(c[0] for c in calls if c != ["--version"]), sorted(added), seed)
 
 
 class Readings(unittest.TestCase):

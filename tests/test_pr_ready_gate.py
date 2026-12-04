@@ -276,6 +276,33 @@ class TestBadInput(Gate):
     def test_unreadable_output_three(self):
         self.refuse(BAD[6:9])
 
+    def test_a_check_that_cannot_be_read_blocks_the_good_ones_next_to_it(self):
+        good = {"name": "a", "state": "SUCCESS", "bucket": "pass"}
+        p, state = self.pr(out=json.dumps([good, {"name": "b"}, good]), exit_code=0)
+        self.assertEqual((state, p.returncode), ("draft", 1))
+
+
+class TestCollision(Gate):
+    def test_same_name_one_pass_one_fail_is_red(self):
+        out = json.dumps([{"name": "build", "state": "SUCCESS", "bucket": "pass"},
+                          {"name": "build", "state": "FAILURE", "bucket": "fail"}])
+        p, state = self.pr(out=out, exit_code=1)
+        self.assertEqual(state, "draft")
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("build", p.stderr)
+
+    def test_same_name_twice_in_a_different_order_gives_the_same_answer(self):
+        a = {"name": "build", "state": "FAILURE", "bucket": "fail"}
+        b = {"name": "build", "state": "SUCCESS", "bucket": "pass"}
+        for order in ([a, b], [b, a]):
+            p, state = self.pr(out=json.dumps(order), exit_code=1)
+            self.assertEqual((state, p.returncode), ("draft", 1))
+
+    def test_every_failed_check_with_one_name_is_still_listed_once_each(self):
+        p, state = self.pr([RED, RED, GREEN])
+        self.assertIn("n0", p.stderr)
+        self.assertIn("n1", p.stderr)
+
 
 class TestRecount(Gate):
     """The number of failed checks the message gives, if it gives one, equals the failed entries of the output."""

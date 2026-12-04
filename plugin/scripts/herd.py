@@ -3654,35 +3654,109 @@ def added_test_files(root, start):
 
 # loads the file by its path: `python3 -m unittest <path>` would read a dotted name (test_a.test.py) as a module path;
 # -B writes no __pycache__, which would change the workspace after the verify and make the evidence stale
+NO_FRAMEWORK = 75  # RUN_ONE_TEST_FILE exit: the file imports pytest and pytest is not installed (issue #330)
 RUN_ONE_TEST_FILE = ("import importlib.util as u, sys, unittest\n"
                      "try:\n    import tests  # a project's test package, when it has one (this repo: plugin/ on the path)\n"
                      "except ImportError:\n    pass\n"
                      "spec = u.spec_from_file_location('added_test', sys.argv[1])\n"
                      "mod = u.module_from_spec(spec)\n"
-                     "spec.loader.exec_module(mod)\n"
+                     "try:\n    spec.loader.exec_module(mod)\n"
+                     f"except ModuleNotFoundError as e:\n    if e.name == 'pytest':\n        sys.exit({NO_FRAMEWORK})\n    raise\n"
                      "suite = unittest.TestLoader().loadTestsFromModule(mod)\n"
                      "result = unittest.TextTestRunner().run(suite)\n"
                      "sys.exit(1 if result.failures or result.errors else 0)\n")
 
 
+PYTEST_PASSED = (0, 5)  # pytest exit codes: all tests passed, or no tests were collected
+PYTEST_NOT_RUN = (3, 4)  # pytest internal or usage error: the tests did not run, so a warning, not a refusal
+
+
+def _added_test_command(root):
+    """(command, problem): herd.toml `[test] command`, else the python test command of herd detect, else None. problem
+    is one `herd.toml:` line when [test] is set wrongly."""
+    path = Path(root) / "herd.toml"
+    try:
+        cfg = tomllib.loads(path.read_text() if path.exists() else "").get("test")
+    except (OSError, tomllib.TOMLDecodeError) as e:
+        return None, f"herd.toml: cannot be read ({' '.join(str(e).split())}): fix it, then run `herd done` again"
+    if cfg is None:
+        return next((d["test"] for d in herd_detect.detect(root) if d["type"] == "python"), None), None
+    cmd = cfg.get("command") if isinstance(cfg, dict) else None
+    if not isinstance(cmd, str) or not cmd.strip():
+        return None, 'herd.toml: [test] needs command = "<test command>", a string that is not blank'
+    return cmd, None
+
+
+def _shell(root, cmd, timeout):
+    """Exit code of cmd run by the shell in root. Its output is discarded, never read. Raises TimeoutExpired."""
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")  # no __pycache__ in the workspace after the verify
+    return subprocess.run(cmd, shell=True, cwd=root, env=env, timeout=timeout, stdin=subprocess.DEVNULL,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+
+
+def _runner_starts(root, cmd):
+    """Whether `<cmd> --version` exits 0. A runner that cannot start (missing, or its framework not importable) does not."""
+    try:
+        return _shell(root, f"{cmd} --version", ADDED_TEST_TIMEOUT) == 0
+    except subprocess.TimeoutExpired:
+        return False
+
+
+def _warn(f, shown, why):
+    """A warning on stderr: the added file was not run. shown is the command line that was not run."""
+    print(f"warning: added test file {f} not run: `{shown}` {why}. Install the runner or its framework, or set "
+          "[test] command in herd.toml, then run `herd done` again", file=sys.stderr)
+
+
+def _pytest_one(root, cmd, f):
+    """The problem line for the added pytest file f, or None: it passed, or it was warned on stderr."""
+    shown = f"{cmd} {shlex.quote(f)}"
+    try:
+        code = _shell(root, shown, ADDED_TEST_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return f"added test file {f} fails (`{shown}` timed out after {ADDED_TEST_TIMEOUT} s): fix it, then run `herd verify`"
+    if code in PYTEST_PASSED:
+        return None
+    if not _runner_starts(root, cmd):
+        _warn(f, shown, "cannot start")
+    elif code in PYTEST_NOT_RUN:
+        _warn(f, shown, f"exited {code}: pytest did not run the tests")
+    else:
+        return f"added test file {f} fails (`{shown}` exited {code}): fix the test or the code, then run `herd verify`"
+    return None
+
+
+def _unittest_one(root, f):
+    """The problem line for the added unittest-style file f, or None: it passed, or it was warned on stderr."""
+    try:
+        p = subprocess.run([sys.executable, "-B", "-c", RUN_ONE_TEST_FILE, f], cwd=root, capture_output=True, text=True,
+                           errors="replace", timeout=ADDED_TEST_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return f"added test file {f} fails (timed out after {ADDED_TEST_TIMEOUT} s): fix it, then run `herd verify`"
+    if p.returncode == 0:
+        return None
+    if p.returncode == NO_FRAMEWORK:
+        _warn(f, f"{sys.executable} -m unittest {shlex.quote(f)}", "cannot import pytest, which the file needs")
+        return None
+    lines = [x for x in (p.stdout + p.stderr).splitlines() if x.strip()]
+    why = next((x for x in lines if x.startswith(("FAIL:", "ERROR:"))), lines[-1] if lines else "no output")
+    return f"added test file {f} fails ({why}): fix the test or the code, then run `herd verify`"
+
+
 def added_tests_failing(root, start):
     """`herd done` runs the task's added or changed test files, one process each, and returns one problem line per
-    file that has a failing test, naming it (rule added-tests-failing). Only those files run, never the suite."""
-    out = []
-    for f in added_test_files(root, start):
-        try:
-            p = subprocess.run([sys.executable, "-B", "-c", RUN_ONE_TEST_FILE, f], cwd=root, capture_output=True, text=True,
-                               errors="replace", timeout=ADDED_TEST_TIMEOUT)
-        except subprocess.TimeoutExpired:
-            out.append(f"added test file {f} fails (timed out after {ADDED_TEST_TIMEOUT} s): fix it, then run `herd verify`")
-            continue
-        text = p.stdout + p.stderr
-        if p.returncode == 0:
-            continue
-        lines = [x for x in text.splitlines() if x.strip()]
-        why = next((x for x in lines if x.startswith(("FAIL:", "ERROR:"))), lines[-1] if lines else "no output")
-        out.append(f"added test file {f} fails ({why}): fix the test or the code, then run `herd verify`")
-    return out
+    file that has a failing test, naming it (rule added-tests-failing). Only those files run, never the suite.
+    In a repository whose test command is pytest (herd.toml `[test] command`, else herd detect) they run with that
+    command. A runner that cannot start is a warning on stderr, not a refusal (issue #330)."""
+    files = added_test_files(root, start)
+    if not files:
+        return []
+    cmd, problem = _added_test_command(root)
+    if problem:
+        return [problem]
+    if cmd is not None and any(Path(w).name == "pytest" for w in _command_words(cmd)):
+        return [x for x in (_pytest_one(root, cmd, f) for f in files) if x]
+    return [x for x in (_unittest_one(root, f) for f in files) if x]
 
 
 def problems(root, slug):  # noqa: C901

@@ -2866,9 +2866,102 @@ def _back_to_draft(root, branch):
         raise ValueError(f"`gh pr ready --undo` failed: {(p.stderr or p.stdout).strip()[-500:]}")
 
 
+class CiBlocked(ValueError):
+    """`herd pr` left the pull request a draft: a check failed, or the checks could not be read (issue #325)."""
+
+
+CHECK_BUCKETS = ("pass", "fail", "cancel", "pending", "skipping")  # the `bucket` values of `gh pr checks --json`
+CHECK_RED = ("fail", "cancel")
+
+
+def _workflows(root):
+    """True when the repository has workflow files: its checks may come, even before gh lists them."""
+    d = Path(root) / ".github" / "workflows"
+    return d.is_dir() and any(f.is_file() for f in d.iterdir())
+
+
+def _checks(root, branch):
+    """The checks of the PR's head, as `gh pr checks --json name,state,bucket` lists them. Only `bucket` decides:
+    gh exits 8 while checks run and 1 for a failed one, so the exit code is not read. Empty output means no checks
+    yet (gh prints nothing for a failure too). Any other shape raises ValueError."""
+    try:
+        p = subprocess.run(["gh", "pr", "checks", branch, "--json", "name,state,bucket"], cwd=root,
+                           capture_output=True, encoding="utf-8", errors="replace", timeout=PR_REFRESH_S)
+    except subprocess.TimeoutExpired as e:
+        raise ValueError("`gh pr checks` timed out") from e
+    if not p.stdout.strip():
+        return []
+    try:
+        rows = json.loads(p.stdout)
+    except ValueError as e:
+        raise ValueError(f"`gh pr checks` printed no JSON (exit {p.returncode})") from e
+    if not isinstance(rows, list) or not all(
+            isinstance(r, dict) and isinstance(r.get("name"), str) and r.get("bucket") in CHECK_BUCKETS for r in rows):
+        raise ValueError(f"`gh pr checks` printed a check without a name or a known bucket (exit {p.returncode})")
+    return rows
+
+
+def _ci_verdict(root, branch):
+    """(verdict, failed names): 'red' when a check failed or was cancelled, 'wait' while checks run or none is
+    listed yet in a repository with workflows, else 'green' (also a repository without CI)."""
+    rows = _checks(root, branch)
+    if not rows:
+        return ("wait", []) if _workflows(root) else ("green", [])
+    failed = [r["name"] for r in rows if r["bucket"] in CHECK_RED]
+    if failed:
+        return "red", failed
+    if any(r["bucket"] == "pending" for r in rows):
+        return "wait", []
+    return "green", []
+
+
+def _is_draft(root, url):
+    """True when gh says the open PR is a draft. Unknown counts as not a draft: the caller then turns it back."""
+    p = subprocess.run(["gh", "pr", "view", url, "--json", "isDraft", "-q", ".isDraft"], cwd=root,
+                       capture_output=True, text=True)
+    return p.returncode == 0 and p.stdout.strip() == "true"
+
+
+def _ready_gate(root, slug, branch, url, existing, created_draft):
+    """A ready request marks the PR ready only when its checks are green (issue #325). Red or running: the PR is a
+    draft (CiBlocked when red, a printed command when running). `created_draft`: the PR was just created as a draft."""
+    try:
+        verdict, failed = _ci_verdict(root, branch)
+    except ValueError as e:
+        verdict, failed = "unreadable", [str(e)]
+    if verdict == "green":
+        if created_draft:
+            p = subprocess.run(["gh", "pr", "ready", branch], cwd=root, capture_output=True, text=True)
+            if p.returncode:
+                raise ValueError(f"`gh pr ready` failed: {(p.stderr or p.stdout).strip()[-500:]}")
+        return url
+    if not created_draft and (not existing or not _is_draft(root, url)):
+        _back_to_draft(root, branch)  # ready (created ready, or open and not a draft): keep it a draft
+    if verdict == "wait":
+        print(f"herd pr: checks still running; the pull request stays a draft. Once green, run: gh pr ready {branch}",
+              file=sys.stderr)
+        return url
+    if verdict == "red":
+        raise CiBlocked(f"checks failed: {', '.join(failed)}; the pull request stays a draft ({url}). Fix them, "
+                        f"then run `herd pr {slug}` again")
+    raise CiBlocked(f"checks could not be read ({failed[0]}); the pull request stays a draft ({url}). "
+                    f"Run `herd pr {slug}` again")
+
+
+def _settle(root, slug, branch, url, existing, draft, created_draft):
+    """The PR's draft state after `herd pr`: a draft request turns an open PR back into a draft; a ready request
+    goes through the gate (issue #325)."""
+    if not draft:
+        return _ready_gate(root, slug, branch, url, existing, created_draft)
+    if existing:
+        _back_to_draft(root, branch)
+    return url
+
+
 def open_pr(root, slug, yes=False, draft=False, milestone=None):
     """Push the task's own branch and open or update its PR with the evidence. Opt-in; no other branch.
-    `draft` and `milestone` only ever add: without them an existing PR keeps its own."""
+    `draft` and `milestone` only ever add: without them an existing PR keeps its own. A ready request (no `draft`)
+    is marked ready only when its checks are green: see _ready_gate (issue #325)."""
     try:
         cfg = tomllib.loads((Path(root) / "herd.toml").read_text()).get("pr")
     except (OSError, tomllib.TOMLDecodeError):
@@ -2897,15 +2990,15 @@ def open_pr(root, slug, yes=False, draft=False, milestone=None):
     url = view.stdout.strip() if view.returncode == 0 else ""  # empty unless an open PR exists
     existing = bool(url)
     body = _keeping_tail(root, url, body) if existing else body
-    cmd = _pr_command(root, slug, branch, existing, draft, milestone)
+    # a new PR in a repository with workflows starts as a draft: it is marked ready only once its checks are green
+    created_draft = not draft and not existing and _workflows(root)
+    cmd = _pr_command(root, slug, branch, existing, draft or created_draft, milestone)
     p = subprocess.run(cmd, cwd=root, input=body, capture_output=True, encoding="utf-8", errors="replace")
     if p.returncode:
         raise ValueError(f"`{' '.join(cmd[:3])}` failed: {(p.stderr or p.stdout).strip()[-500:]}")
     url = url or p.stdout.strip().splitlines()[-1]
     (_dir(root, slug) / "pr").write_text(url + "\n")  # `herd done` refreshes this PR's description
-    if existing and draft:
-        _back_to_draft(root, branch)
-    return url
+    return _settle(root, slug, branch, url, existing, draft, created_draft)
 
 
 def refresh_pr(root, slug):
@@ -3707,7 +3800,7 @@ USAGE = {
     "done": "herd done [slug] [--verbose]",
     "cancel": 'herd cancel [slug] [--reason "text"]',
     "reopen": "herd reopen <slug> [--standard]   (make a finished task active again for this session; `herd done` must pass again; --standard: a fix task becomes a standard task, in place)",
-    "pr": "herd pr [slug] [--yes] [--draft] [--milestone NAME]   (push the task's branch, open or update its PR with the evidence)",
+    "pr": "herd pr [slug] [--yes] [--draft] [--milestone NAME]   (push the task's branch, open or update its PR with the evidence; ready only when CI is green)",
     "preinit": "herd preinit   (PreToolUse hook on Bash: before `herd init`, records files the session already edited)",
     "guard": "herd guard   (PreToolUse hook: denies edits to secrets, Herd's state and irreversible commands)",
     "triage": 'herd triage "<text>" [--json]   (a risk line, then the route: fix or standard)',
@@ -3974,6 +4067,8 @@ def main(argv):  # noqa: C901
             if (_dir(root, slug) / "pr").exists():  # a PR exists: its description must show the final evidence
                 try:
                     print(f"pr: description updated with the final evidence: {open_pr(root, slug, yes=True)}")
+                except CiBlocked as e:  # the description was updated; only the ready mark is held back
+                    print(f"warning: {e}", file=sys.stderr)
                 except ValueError as e:
                     print(f"warning: the pull request still shows older evidence ({e}); run `herd pr` again",
                           file=sys.stderr)

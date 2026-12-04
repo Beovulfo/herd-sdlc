@@ -67,7 +67,7 @@ Optional, in `herd.toml` at project root. All of them: [Settings](https://github
 | `[floor]` | `high`: `migrations/**`, `auth/**`, `billing/**`, `herd.toml`; `medium`: `api/**`; any other path is medium |
 | `[models]` | `design = "sonnet"`, `build = "haiku"` |
 | `[worktree] required = true` | off |
-| `[pr] open = true` | off; `herd verify` refreshes description; `--draft`, `--milestone NAME` |
+| `[pr] open = true` | off; `herd verify` refreshes description; `--draft`, `--milestone NAME`; ready only when CI is green |
 | `herd init --branch <name>` | branch `herd/<slug>` |
 
 ## Benchmark

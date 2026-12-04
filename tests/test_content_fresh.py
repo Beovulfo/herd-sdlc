@@ -249,7 +249,8 @@ class TestGitCalls(unittest.TestCase):
         p, after = self.calls("status")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(after.count("status"), before.count("status"), (before, after))
-        self.assertEqual(after.count("diff"), 1, after)
+        # one diff for the stale check, one for the added test files since herd init (issue #311)
+        self.assertEqual(after.count("diff"), 2, after)
 
     def test_done_reads_git_status_once_for_freshness(self):
         T.git(self.root, "add", "greet.txt")

@@ -6,7 +6,7 @@ The detail behind the [README](../README.md): the problem, each step of a run, m
 
 Most agent workflows ask people to write long requirement lists, then trust the agent when it says "done". Herd flips that: you give a goal and, if you like, success criteria; the agent returns the code and **evidence** (command output, commit SHA, timestamps). You review evidence, not process.
 
-- **Done means proven.** `herd done` refuses to finish until every check passes, with evidence newer than the last edit and the run rules met. Herd cannot keep a session from ending before `herd done`; `herd status` says what is still open.
+- **Done means proven.** `herd done` refuses to finish until every check passes, with evidence newer than the last edit and the run rules met. Herd cannot keep a session from ending before `herd done`; `herd status` says what is still open. A test file the task added or changed is run by `herd done` on its own (only those files, never the suite): one that fails or runs zero tests is refused, and the refusal names it.
 - **Your words stay yours.** Criteria you write are quoted verbatim and never weakened.
 - **Caveats surface early.** The agent must try to break its own work and log what it finds.
 - **Light.** A small Python CLI on the standard library, no dependencies, plain-text task files.

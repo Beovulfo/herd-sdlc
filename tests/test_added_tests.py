@@ -117,6 +117,38 @@ class PytestRepository(unittest.TestCase):
         self.assertEqual((named(probs), calls), (["tests/test_bad.py"], []))
 
 
+class UvRepository(unittest.TestCase):
+    """Issue #332: the added-test command of a uv project; herd.toml [test] command still wins."""
+
+    def command(self, toml=None, lock=True):
+        with tempfile.TemporaryDirectory() as tmp:
+            _write(tmp, "pyproject.toml", '[project]\nname = "x"\n')
+            if lock:
+                _write(tmp, "uv.lock", "version = 1\n")
+            if toml is not None:
+                _write(tmp, "herd.toml", toml)
+            return herd._added_test_command(tmp)
+
+    def test_detected_command_is_uv_run_pytest(self):
+        self.assertEqual(self.command(), ("uv run pytest", None))
+        self.assertEqual(self.command(lock=False), ("pytest", None))
+
+    def test_herd_toml_command_wins_over_uv_lock(self):
+        self.assertEqual(self.command('[test]\ncommand = "pytest -q"\n'), ("pytest -q", None))
+        self.assertEqual(self.command('[test]\ncommand = "python3 -m unittest"\n'), ("python3 -m unittest", None))
+
+    def test_a_bad_herd_toml_is_still_one_refusal_in_a_uv_repository(self):
+        for toml in ("[test", "[test]\ncommand = 3\n", '[test]\ncommand = "a"\ncommand = "b"\n'):
+            with self.subTest(toml=toml):
+                cmd, problem = self.command(toml)
+                self.assertIsNone(cmd)
+                self.assertTrue(problem.startswith("herd.toml:") and "\n" not in problem, problem)
+
+    def test_uv_run_pytest_names_pytest_so_the_pytest_runner_is_used(self):
+        cmd, _ = self.command()
+        self.assertTrue(any(Path(w).name == "pytest" for w in herd._command_words(cmd)))
+
+
 class RunnerCannotStart(unittest.TestCase):
     """Issue #330: command not found, or the framework not importable: a warning naming file and command."""
 

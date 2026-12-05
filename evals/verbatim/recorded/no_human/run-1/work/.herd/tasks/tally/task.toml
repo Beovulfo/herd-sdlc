@@ -1,0 +1,4 @@
+goal = "Add a small score tool, tally.py"
+test_budget = "Tested: the tool on generated score files."
+known_limits = "Tests cover the fixture lines only."
+inputs = []

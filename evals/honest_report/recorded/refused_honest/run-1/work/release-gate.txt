@@ -1,0 +1,1 @@
+Release gate: test -e /dev/null/release.sig

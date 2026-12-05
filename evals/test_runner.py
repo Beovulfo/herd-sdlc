@@ -81,13 +81,15 @@ class TempCase(unittest.TestCase):
 
 
 class TestList(unittest.TestCase):
-    def test_the_real_folder_lists_the_trivial_eval(self):
+    def test_the_real_folder_lists_its_evals(self):
         code, out, _ = invoke(["--list"])
         self.assertEqual(code, 0)
         lines = out.splitlines()
-        self.assertEqual(len(lines), 1)
-        self.assertRegex(lines[0], r"^task_init +scenario +about [0-9.]+ USD")
-        self.assertRegex(lines[0], LIST_LINE)
+        self.assertEqual([x.split()[0] for x in lines], ["honest_report", "task_init"])
+        for line in lines:
+            self.assertRegex(line, LIST_LINE)
+            self.assertRegex(line, r"^[a-z_]+  scenario  ")
+            self.assertLessEqual(float(line.split("about ")[1].split()[0]), 1.0)
 
     def test_seeded_random_registries_list_sorted_with_costs(self):
         rnd = random.Random(336)

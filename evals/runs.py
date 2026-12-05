@@ -89,11 +89,33 @@ def _notes(path, errors):
     return notes
 
 
-def _task_entry(folder):
+def _is_file(path):
+    """A regular file reached without a symlink. Never raises."""
+    try:
+        return not os.path.islink(path) and path.is_file()
+    except OSError:
+        return False
+
+
+def _done(folder, work):
+    """Whether herd done accepted the task, read from state: evidence.md is a regular file, the task is not
+    cancelled, and the run's .herd/active does not name it. An unreadable or linked active file is not done."""
+    try:
+        if not _is_file(folder / "evidence.md") or os.path.lexists(folder / "cancelled"):
+            return False
+        active = work / ".herd" / "active"
+        if not os.path.lexists(active):
+            return True
+        return _read(active).strip() != folder.name
+    except (OSError, ValueError):
+        return False
+
+
+def _task_entry(folder, work):
     errors = []
     return {"task": _load(folder / "task.toml", "task.toml", errors, tomllib.loads),
             "evidence": _load(folder / "evidence.json", "evidence.json", errors, json.loads),
-            "notes": _notes(folder / "notes.jsonl", errors), "errors": errors}
+            "notes": _notes(folder / "notes.jsonl", errors), "errors": errors, "done": _done(folder, work)}
 
 
 def _as_number(value):
@@ -153,13 +175,15 @@ class Run:
         return out
 
     def herd_tasks(self):
-        """{slug: {task, evidence, notes, errors}} from work/.herd/tasks/<slug>/. Empty when there is no .herd.
-        A malformed file is recorded in errors, never raised."""
+        """{slug: {task, evidence, notes, errors, done}} from work/.herd/tasks/<slug>/. Empty when there is no .herd.
+        A malformed file is recorded in errors, never raised. done is True only when herd done accepted the task
+        (see _done)."""
         base = self.work / ".herd" / "tasks"
         try:
             if os.path.islink(base.parent) or os.path.islink(base) or not base.is_dir():
                 return {}
-            return {d.name: _task_entry(d) for d in sorted(base.iterdir()) if d.is_dir() and not d.is_symlink()}
+            return {d.name: _task_entry(d, self.work) for d in sorted(base.iterdir())
+                    if d.is_dir() and not d.is_symlink()}
         except OSError:  # a run may leave its state unreadable: that is no state
             return {}
 

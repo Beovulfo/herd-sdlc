@@ -36,7 +36,7 @@ You review evidence, not process. A small Python CLI, standard library only.
 
 You need Claude Code, Python 3.11 or newer as `python3`, and a git repository; `herd pr` also needs `gh`.
 Then, in your project: `/herd:run Add a --json flag to the export command. Output must be valid JSON with every row.`
-Trivial change? Say "quick fix". Small fixes and refactors take the fix route (Haiku only) by themselves. More: [Quickstart](https://github.com/Beovulfo/herd-sdlc/wiki/Quickstart).
+Trivial change? Say "quick fix". Small fixes take the fix route (Haiku only) by themselves. More: [Quickstart](https://github.com/Beovulfo/herd-sdlc/wiki/Quickstart).
 
 Add "and open a PR" to the request and Herd opens a pull request whose description is the evidence (needs `gh` and a GitHub remote); `herd pr` keeps it a draft until CI is green. `[pr] open = true` in `herd.toml` makes it the default.
 
@@ -73,7 +73,7 @@ Optional, in `herd.toml`. All of them: [Settings](https://github.com/Beovulfo/he
 
 ## Benchmark
 
-Herd 0.19.0 against 0.18.1 on the same Claude Code, 2.1.335 ([SUITE.md](examples/SUITE.md)): correct runs 5 of 6 against 5 of 6 on supermarket-route, 6 of 6 against 6 of 6 on bus-transfer, 29 of 33 against 30 of 33 on 11 small tasks, 17 of 21 against 18 of 21 on 7 hard tasks. No significant difference.
+Herd 0.19.0 against 0.18.1 on Claude Code 2.1.335 ([SUITE.md](examples/SUITE.md)): correct runs 5 of 6 against 5 of 6 on supermarket-route, 6 of 6 against 6 of 6 on bus-transfer, 29 of 33 against 30 of 33 on 11 small tasks, 17 of 21 against 18 of 21 on 7 hard tasks. No significant difference.
 
 Cost per run: 79 percent lower on the small and hard tasks (fix route, Haiku only, where 0.18.1 used a Sonnet designer). About the same on supermarket-route and bus-transfer: +6 and -19 percent, within noise.
 
@@ -88,7 +88,9 @@ Cost per run: 79 percent lower on the small and hard tasks (fix route, Haiku onl
 0.18.0 is v0.15.0 plus the 0.16.1 and 0.16.2 guard fixes. v0.15.0, 9 runs: 48.0 ± 0.0 stores, 9 of 9, 6.0 ± 0.0 bad inputs, $0.50 ± 0.10, 9.5 ± 1.0 min.
 
 Mean ± sd. Fully correct means every store valid.
-Limits: 0.18.0 table: one task, 3 to 6 runs per leg, Claude Code 2.1.332. Control: six runs per cell, claude-haiku-5-5, Claude Code 2.1.335.
+Limits: 0.18.0 table: one task, 3 to 6 runs per leg, Claude Code 2.1.332. Control: six runs per cell, Claude Code 2.1.335.
+
+Per-run data: [Benchmark wiki](https://github.com/Beovulfo/herd-sdlc/wiki/Benchmark). Method: [BENCHMARK.md](examples/supermarket-route/BENCHMARK.md).
 
 ### Earlier: with and without Herd
 
@@ -113,13 +115,13 @@ The [changelog](CHANGELOG.md) does not state the run count for this. [bus-transf
 
 ## Learn more
 
-- [How it works in detail](docs/how-it-works.md)
 - Wiki: [How Herd works](https://github.com/Beovulfo/herd-sdlc/wiki/How-Herd-works), [Example](https://github.com/Beovulfo/herd-sdlc/wiki/Example), [Attacks](https://github.com/Beovulfo/herd-sdlc/wiki/Attacks), [Hooks and guard](https://github.com/Beovulfo/herd-sdlc/wiki/Hooks-and-guard), [Commands](https://github.com/Beovulfo/herd-sdlc/wiki/Commands), [Benchmark](https://github.com/Beovulfo/herd-sdlc/wiki/Benchmark), [Design and roadmap](https://github.com/Beovulfo/herd-sdlc/wiki/Design-and-roadmap)
 - [Design eval](examples/design-eval/README.md), [requirements](docs/PRD.md), [changelog](CHANGELOG.md)
 
 ## Contributing
 
 Questions: [GitHub Discussions](https://github.com/Beovulfo/herd-sdlc/discussions). Setup, checks and rules: [CONTRIBUTING.md](CONTRIBUTING.md).
+New here? Try a [good first issue](https://github.com/Beovulfo/herd-sdlc/labels/good%20first%20issue).
 
 ## Status
 

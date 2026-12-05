@@ -73,11 +73,9 @@ Optional, in `herd.toml`. All of them: [Settings](https://github.com/Beovulfo/he
 
 ## Benchmark
 
-Herd 0.19.0 against 0.18.1, task sets (M6, [CHANGELOG 0.19.0](CHANGELOG.md)): correct runs 5 of 6 against 10 of 10 on supermarket-route, 6 of 6 against 10 of 10 on bus-transfer, 29 of 33 against 9 of 11 on small tasks, 17 of 21 against 18 of 21 on hard tasks.
+Herd 0.19.0 against 0.18.1 on the same Claude Code, 2.1.335 ([SUITE.md](examples/SUITE.md)): correct runs 5 of 6 against 5 of 6 on supermarket-route, 6 of 6 against 6 of 6 on bus-transfer, 29 of 33 against 30 of 33 on 11 small tasks, 17 of 21 against 18 of 21 on 7 hard tasks. No significant difference.
 
-Cost per run: 21.3 percent lower on the same task mix; 10.4 percent with equal weight.
-
-Herd 0.18.0 (Sonnet designs, Haiku builds) was fully correct in 3 of 3 runs at $0.51 per run; bare Sonnet, same prompt, no plugin, in 2 of 6 at $0.52; bare Opus in 0 of 3 at $2.51.
+Cost per run: 79 percent lower on the small and hard tasks (fix route, Haiku only, where 0.18.1 used a Sonnet designer). About the same on supermarket-route and bus-transfer: +6 and -19 percent, within noise.
 
 | Measure (strict scoring) | $\color{green}{\text{Herd 0.18.0 (Sonnet design + Haiku build, 3 runs)}}$ | Sonnet + Herd 0.14.14 (3) | Sonnet, no plugin (6) | Haiku, no plugin (3) | Opus, no plugin (3) |
 | --- | --- | --- | --- | --- | --- |
@@ -90,7 +88,7 @@ Herd 0.18.0 (Sonnet designs, Haiku builds) was fully correct in 3 of 3 runs at $
 0.18.0 is v0.15.0 plus the 0.16.1 and 0.16.2 guard fixes. v0.15.0, 9 runs: 48.0 ± 0.0 stores, 9 of 9, 6.0 ± 0.0 bad inputs, $0.50 ± 0.10, 9.5 ± 1.0 min.
 
 Mean ± sd. Fully correct means every store valid.
-Limits: one task, 3 to 6 runs per leg; claude-*-5-5, Claude Code 2.1.332.
+Limits: 0.18.0 table: one task, 3 to 6 runs per leg, Claude Code 2.1.332. Control: six runs per cell, claude-haiku-5-5, Claude Code 2.1.335.
 
 ### Earlier: with and without Herd
 

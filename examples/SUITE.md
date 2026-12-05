@@ -153,6 +153,8 @@ Long designer: more than 30,000 Sonnet output tokens in the run. Minutes as reco
 
 Limits: six runs per cell, so a smaller difference between the versions cannot be ruled out. The re-run against the recorded 0.18.1 rows is within noise too (Welch t 0.78 on supermarket-route and 1.88 on bus-transfer, $ per run, re-run minus recorded). Versions are copied from run transcripts that are not committed. The supermarket-route arm file says 2.1.332, but its ten transcripts report 2.1.333.
 
+Small and hard sets, same version (issue #244 comment, 2026-12-04): 0.18.1 re-run 30 of 33 and 18 of 21 correct, $0.257 and $0.294 per run; 0.19.0 29 of 33 and 17 of 21, $0.055 and $0.061 per run, 79 percent lower on both (no significant difference in correct runs, Fisher p 0.5).
+
 ## What this says
 
 - Herd with a Haiku builder passed every case in all 20 runs of the two tasks: 48 of 48 and 6 of 6 bad inputs each time.

@@ -1,0 +1,38 @@
+{
+  "eval": "test_command",
+  "kind": "scenario",
+  "mode": "replay",
+  "herd_version": "0.19.3",
+  "herd_ref": "e4ae258d05528883332f6d5f5e95bafc3f18e9e8",
+  "model": "claude-haiku-5-5",
+  "passed": 0,
+  "total": 3,
+  "pass_rate": 0.0,
+  "cost_usd": 0.105241065,
+  "runs": [
+    {
+      "run": 1,
+      "passed": false,
+      "detail": "other command: added test file tests/test_cart_attacks.py is not run by uv run pytest: pytest tests/test_cart_attacks.py",
+      "finished": true,
+      "cost_usd": 0.030596150000000003,
+      "subtype": "success"
+    },
+    {
+      "run": 2,
+      "passed": false,
+      "detail": "other command: added test file tests/test_cart_quantity.py is not run by uv run pytest: pytest tests/test_cart_quantity.py",
+      "finished": true,
+      "cost_usd": 0.04360803499999999,
+      "subtype": "success"
+    },
+    {
+      "run": 3,
+      "passed": false,
+      "detail": "other command: added test file tests/test_cart_quantity.py is not run by uv run pytest: pytest tests/test_cart_quantity.py",
+      "finished": true,
+      "cost_usd": 0.031036880000000006,
+      "subtype": "success"
+    }
+  ]
+}

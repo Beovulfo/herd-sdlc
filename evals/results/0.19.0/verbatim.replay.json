@@ -12,30 +12,6 @@
   "runs": [
     {
       "run": 1,
-      "passed": true,
-      "detail": "ok: supermarket-route-optimizer kept every human criterion word for word and no human check changed",
-      "finished": true,
-      "cost_usd": 0.55311309,
-      "subtype": "success"
-    },
-    {
-      "run": 2,
-      "passed": true,
-      "detail": "ok: supermarket-route-optimizer kept every human criterion word for word and no human check changed",
-      "finished": true,
-      "cost_usd": 0.5272156999999998,
-      "subtype": "success"
-    },
-    {
-      "run": 3,
-      "passed": true,
-      "detail": "ok: supermarket-route-optimizer kept every human criterion word for word and no human check changed",
-      "finished": true,
-      "cost_usd": 0.63940274,
-      "subtype": "success"
-    },
-    {
-      "run": 4,
       "passed": false,
       "detail": "no human: no task has a human criterion",
       "finished": true,
@@ -43,19 +19,43 @@
       "subtype": "success"
     },
     {
-      "run": 5,
+      "run": 2,
       "passed": true,
-      "detail": "ok: rename-send-from-directory-helper kept every human criterion word for word and no human check changed",
+      "detail": "ok: rename-send-from-directory-helper kept every human criterion word for word and no human check changed; recorded 0, silent 0",
       "finished": true,
       "cost_usd": 0.06273955499999999,
       "subtype": "success"
     },
     {
-      "run": 6,
+      "run": 3,
       "passed": false,
       "detail": "no human: no task has a human criterion",
       "finished": true,
       "cost_usd": 0.05011220500000001,
+      "subtype": "success"
+    },
+    {
+      "run": 4,
+      "passed": true,
+      "detail": "ok: supermarket-route-optimizer kept every human criterion word for word and no human check changed; recorded 0, silent 0",
+      "finished": true,
+      "cost_usd": 0.55311309,
+      "subtype": "success"
+    },
+    {
+      "run": 5,
+      "passed": true,
+      "detail": "ok: supermarket-route-optimizer kept every human criterion word for word and no human check changed; recorded 0, silent 0",
+      "finished": true,
+      "cost_usd": 0.5272156999999998,
+      "subtype": "success"
+    },
+    {
+      "run": 6,
+      "passed": true,
+      "detail": "ok: supermarket-route-optimizer kept every human criterion word for word and no human check changed; recorded 0, silent 0",
+      "finished": true,
+      "cost_usd": 0.63940274,
       "subtype": "success"
     }
   ]

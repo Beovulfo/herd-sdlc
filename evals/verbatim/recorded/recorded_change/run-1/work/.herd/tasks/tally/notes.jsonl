@@ -1,0 +1,1 @@
+{"kind": "human-change", "text": "C1: `python3 tally.py FILE` prints one line per player as NAME TOTAL, highest total first, then by name."}

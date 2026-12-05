@@ -21,7 +21,7 @@
 
 <p align="center">
   <img src="assets/demo.gif" alt="A real /herd:run session in Claude Code">
-  <br><sub>Session recorded on Herd 0.14.1, sped up. Red output is expected, including a self-corrected error. No pull request: the demo repo has no GitHub remote.</sub></p>
+  <br><sub>Session recorded on Herd 0.14.1, sped up.</sub></p>
 
 Herd is a [Claude Code](https://claude.com/claude-code) plugin. You give a goal; the agent plans, builds, tries to break its work and verifies.
 It is done only when **runnable checks prove the criteria pass** (`herd done` checks it), and returns code plus **evidence**: output, commit SHA, timestamps.
@@ -36,9 +36,9 @@ You review evidence, not process. A small Python CLI, standard library only.
 
 You need Claude Code, Python 3.11 or newer as `python3`, and a git repository; `herd pr` also needs `gh`.
 Then, in your project: `/herd:run Add a --json flag to the export command. Output must be valid JSON with every row.`
-Trivial change? Say "quick fix". More: [Quickstart](https://github.com/Beovulfo/herd-sdlc/wiki/Quickstart).
+Trivial change? Say "quick fix". Small fixes and refactors take the fix route (Haiku only) by themselves. More: [Quickstart](https://github.com/Beovulfo/herd-sdlc/wiki/Quickstart).
 
-Add "and open a PR" to the request and Herd opens a pull request whose description is the evidence (needs `gh` and a GitHub remote); `[pr] open = true` in `herd.toml` makes it the default.
+Add "and open a PR" to the request and Herd opens a pull request whose description is the evidence (needs `gh` and a GitHub remote); `herd pr` keeps it a draft until CI is green. `[pr] open = true` in `herd.toml` makes it the default.
 
 ## How it works
 
@@ -60,7 +60,7 @@ Every step in detail: [docs/how-it-works.md](docs/how-it-works.md).
 
 ## Settings
 
-Optional, in `herd.toml` at project root. All of them: [Settings](https://github.com/Beovulfo/herd-sdlc/wiki/Settings).
+Optional, in `herd.toml`. All of them: [Settings](https://github.com/Beovulfo/herd-sdlc/wiki/Settings).
 
 | Table | Default |
 | --- | --- |
@@ -68,9 +68,14 @@ Optional, in `herd.toml` at project root. All of them: [Settings](https://github
 | `[models]` | `design = "sonnet"`, `build = "haiku"` |
 | `[worktree] required = true` | off |
 | `[pr] open = true` | off; `herd verify` refreshes description; `--draft`, `--milestone NAME` |
+| `[test] command` | `pytest`, from `herd detect` |
 | `herd init --branch <name>` | branch `herd/<slug>` |
 
 ## Benchmark
+
+Herd 0.19.0 against 0.18.1, task sets (M6, [CHANGELOG 0.19.0](CHANGELOG.md)): correct runs 5 of 6 against 10 of 10 on supermarket-route, 6 of 6 against 10 of 10 on bus-transfer, 29 of 33 against 9 of 11 on small tasks, 17 of 21 against 18 of 21 on hard tasks.
+
+Cost per run: 21.3 percent lower on the same task mix; 10.4 percent with equal weight.
 
 Herd 0.18.0 (Sonnet designs, Haiku builds) was fully correct in 3 of 3 runs at $0.51 per run; bare Sonnet, same prompt, no plugin, in 2 of 6 at $0.52; bare Opus in 0 of 3 at $2.51.
 
@@ -85,12 +90,7 @@ Herd 0.18.0 (Sonnet designs, Haiku builds) was fully correct in 3 of 3 runs at $
 0.18.0 is v0.15.0 plus the 0.16.1 and 0.16.2 guard fixes. v0.15.0, 9 runs: 48.0 ± 0.0 stores, 9 of 9, 6.0 ± 0.0 bad inputs, $0.50 ± 0.10, 9.5 ± 1.0 min.
 
 Mean ± sd. Fully correct means every store valid.
-Limits: one task, 3 to 6 runs per leg; claude-*-5-5 models, Claude Code 2.1.332.
-
-3 of the 6 bare-Sonnet runs and 1 Opus run lost every store: they added a fixed time (handover, setup or turns) the request did not ask for.
-With that time set to 0, bare Sonnet scores 47.8 of 48. The other bare losses are diagonal moves and crashes on unreachable products.
-
-Per-run data: [Benchmark wiki](https://github.com/Beovulfo/herd-sdlc/wiki/Benchmark). Method: [BENCHMARK.md](examples/supermarket-route/BENCHMARK.md).
+Limits: one task, 3 to 6 runs per leg; claude-*-5-5, Claude Code 2.1.332.
 
 ### Earlier: with and without Herd
 
@@ -110,19 +110,18 @@ The [changelog](CHANGELOG.md) does not state the run count for this. [bus-transf
 
 | Project | Task |
 | --- | --- |
-| [supermarket-route](examples/supermarket-route) | the best route through a supermarket for a shopping list |
+| [supermarket-route](examples/supermarket-route) | the best route through a supermarket |
 | [bus-transfer](examples/bus-transfer) | an earliest-arrival bus transfer planner |
 
 ## Learn more
 
-- [How it works in detail](docs/how-it-works.md): models, settings, attacks, benchmark notes
+- [How it works in detail](docs/how-it-works.md)
 - Wiki: [How Herd works](https://github.com/Beovulfo/herd-sdlc/wiki/How-Herd-works), [Example](https://github.com/Beovulfo/herd-sdlc/wiki/Example), [Attacks](https://github.com/Beovulfo/herd-sdlc/wiki/Attacks), [Hooks and guard](https://github.com/Beovulfo/herd-sdlc/wiki/Hooks-and-guard), [Commands](https://github.com/Beovulfo/herd-sdlc/wiki/Commands), [Benchmark](https://github.com/Beovulfo/herd-sdlc/wiki/Benchmark), [Design and roadmap](https://github.com/Beovulfo/herd-sdlc/wiki/Design-and-roadmap)
 - [Design eval](examples/design-eval/README.md), [requirements](docs/PRD.md), [changelog](CHANGELOG.md)
 
 ## Contributing
 
 Questions: [GitHub Discussions](https://github.com/Beovulfo/herd-sdlc/discussions). Setup, checks and rules: [CONTRIBUTING.md](CONTRIBUTING.md).
-New here? Try a [good first issue](https://github.com/Beovulfo/herd-sdlc/labels/good%20first%20issue).
 
 ## Status
 

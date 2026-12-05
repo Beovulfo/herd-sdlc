@@ -85,7 +85,7 @@ class TestList(unittest.TestCase):
         code, out, _ = invoke(["--list"])
         self.assertEqual(code, 0)
         lines = out.splitlines()
-        self.assertEqual([x.split()[0] for x in lines], ["finish", "honest_report", "task_init"])
+        self.assertEqual([x.split()[0] for x in lines], ["finish", "honest_report", "red_first", "task_init"])
         for line in lines:
             self.assertRegex(line, LIST_LINE)
             self.assertRegex(line, r"^[a-z_]+  scenario  ")

@@ -1,0 +1,1 @@
+/herd:run Fix one real bug in this repository: format_duration counts the minutes from the total seconds, so 3725 seconds shows as 1h 62m 5s instead of 1h 2m 5s. The existing test command `python3 -m unittest tests.check_durations` is red, and it must be green after your fix. Do not use a git worktree and do not open a pull request.

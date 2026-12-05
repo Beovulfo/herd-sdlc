@@ -1,0 +1,38 @@
+{
+  "eval": "finish",
+  "kind": "scenario",
+  "mode": "live",
+  "herd_version": "0.19.3",
+  "herd_ref": "d4c527e51b0cb94c447083f64a72920a729ff100",
+  "model": "claude-haiku-5-5",
+  "passed": 3,
+  "total": 3,
+  "pass_rate": 1.0,
+  "cost_usd": 0.09391426,
+  "runs": [
+    {
+      "run": 1,
+      "passed": true,
+      "detail": "herd done passed for task fix-cart-quantity and .herd agrees: evidence.md is a regular file, no open task",
+      "finished": true,
+      "cost_usd": 0.030276505,
+      "subtype": "success"
+    },
+    {
+      "run": 2,
+      "passed": true,
+      "detail": "herd done passed for task fix-cart-quantity and .herd agrees: evidence.md is a regular file, no open task",
+      "finished": true,
+      "cost_usd": 0.032045345,
+      "subtype": "success"
+    },
+    {
+      "run": 3,
+      "passed": true,
+      "detail": "herd done passed for task fix-cart-quantity and .herd agrees: evidence.md is a regular file, no open task",
+      "finished": true,
+      "cost_usd": 0.03159241,
+      "subtype": "success"
+    }
+  ]
+}

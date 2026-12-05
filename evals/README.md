@@ -18,7 +18,8 @@ Folders with neither `eval.py` nor `fixture/` (such as `results/` or `testdata/`
 ## Scorer contract
 
 `score(run)` returns `(passed: bool, detail: str)`. A `run` is `evals.runs.Run`: `tool_calls()` (name, input,
-result text, is_error), `herd_tasks()` (the `.herd/tasks/<slug>/` files), `result`, `cost_usd`, `model`. Use
+result text, is_error), `herd_tasks()` (the `.herd/tasks/<slug>/` files, with `done`: a regular `evidence.md` and no
+symlink on its path), `left_active()` (`work/.herd/active` exists in any form), `result`, `cost_usd`, `model`. Use
 `herd_command(call)` to find a `herd.py <subcommand>` call; it does not follow shell variables. A scorer that raises
 or returns another shape stops the command with exit 1 and writes nothing (a live run's root is printed, so replay
 it after the fix). `Run` never raises on what a run left behind: symlinked or non-regular state files are not read.
@@ -52,17 +53,43 @@ overwrites a paid result. An existing file is refused unless `--overwrite` is gi
 are going is kept, and the new result goes beside it as `<eval>.<pid>.json`. The file names the eval, the
 mode, the Herd version and commit, the model, the pass count, the cost and every run.
 
+## The finish eval
+
+`finish` (scenario, 3 runs, about 0.05 USD each) runs the `/herd:run` skill on `evals/finish/fixture/`: a tiny repository
+with one bug and a red `python3 -m unittest`. A run passes when its transcript has a Bash call that runs `herd.py done`
+and prints a passing report: the line `done: evidence is fresh and passing (N of M criteria proven)`, then the line
+`report: .herd/tasks/<slug>/evidence.md`. Its `.herd` state must agree: that `evidence.md` is a regular file, and no
+`work/.herd/active` exists. Assistant text is never read, so a run that says it finished without a passing `herd done`
+fails, and so does a run that reopens or starts a task and leaves it open. A run with no result line fails.
+
+The scorer does not check whether files changed after the passing `herd done`.
+
+The fixture asks for no worktree. A task run in its own git worktree keeps `.herd` outside `work/`, so the scorer
+cannot see its state and the run fails.
+
+Replay stored runs (no cost; PATH is a run_leg root or one `run-N.jsonl`):
+
+    python3 evals/run.py --eval finish --replay PATH
+
+A live run is `python3 evals/run.py --eval finish --herd-tag HEAD`, within the default 1 USD cap.
+
 ## Measured
 
 One live run of `task_init` on Herd 0.19.3 (commit 08597eb, claude-haiku-5-5, 2026-12-05) passed, took 8.8 s
 and cost 0.0073 USD (`evals/results/0.19.3/task_init.json`).
 
+One live run of `finish` on Herd 0.19.3 (commit d4c527e, claude-haiku-5-5, 2026-12-05) passed 3/3 for 0.094 USD
+(`evals/results/0.19.3/finish.json`). A replay of the 6 stored Herd 0.19.0 benchmark runs (commit 52f3add,
+claude-haiku-5-5) passed 3/6: 3/3 supermarket-route runs and 0/3 runs of one repository fix task, where every
+`herd done` refused (`evals/results/0.19.0/finish.replay.json`).
+
 ## Add an eval
 
 1. Make `evals/<name>/` with `eval.py` and `fixture/` (see the contract above).
-2. Write a scorer that reads only `run.tool_calls()`, `run.herd_tasks()` and `run.result`.
+2. Write a scorer that reads only `run.tool_calls()`, `run.herd_tasks()`, `run.left_active()` and `run.result`.
 3. Add a test that scores recorded runs (see `evals/test_task_init.py`).
 4. Check it: `python3 evals/run.py --list`, then `python3 -m unittest discover -s evals -t .`.
 
-Recorded fixtures are generic. A recorded run may hold only `.herd/.../task.toml` (the `.gitignore` allows it),
-unless it is copied from a real run and checked for private data first.
+Recorded fixtures are generic. A recorded run may hold only the `.herd` files its scorer reads: `.herd/.../task.toml`,
+a hand-made `.herd/.../evidence.md`, or a hand-made `.herd/active` (the `.gitignore` allows them), unless it is copied
+from a real run and checked for private data first.

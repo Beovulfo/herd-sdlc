@@ -81,13 +81,22 @@ class TempCase(unittest.TestCase):
 
 
 class TestList(unittest.TestCase):
-    def test_the_real_folder_lists_the_trivial_eval(self):
+    def test_the_real_folder_lists_its_evals(self):
         code, out, _ = invoke(["--list"])
         self.assertEqual(code, 0)
         lines = out.splitlines()
-        self.assertEqual(len(lines), 1)
-        self.assertRegex(lines[0], r"^task_init +scenario +about [0-9.]+ USD")
-        self.assertRegex(lines[0], LIST_LINE)
+        self.assertEqual([line.split()[0] for line in lines], ["finish", "task_init"])
+        for line in lines:
+            self.assertRegex(line, LIST_LINE)
+            self.assertIn("  scenario  about ", line)
+
+    def test_the_finish_eval_replays_its_recorded_runs(self):
+        for case, passed in (("done", 1), ("stopped", 0)):
+            with self.subTest(case=case), tempfile.TemporaryDirectory(prefix="herd-eval-list-") as out_dir:
+                code, out, err = invoke(["--eval", "finish", "--replay", str(EVALS / "finish" / "recorded" / case),
+                                         "--results", out_dir])
+                self.assertEqual(code, 0, err)
+                self.assertIn(f"finish: {passed}/1 passed", out)
 
     def test_seeded_random_registries_list_sorted_with_costs(self):
         rnd = random.Random(336)

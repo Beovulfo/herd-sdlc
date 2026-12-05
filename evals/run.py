@@ -234,6 +234,8 @@ def replay_version(found, tag):
 
 
 def replay(ev, ns, env):
+    if ns.dry_run:
+        raise Refused("--dry-run is for live runs: a replay starts nothing")
     if ns.runs is not None:
         raise Refused("--runs cannot be used with --replay: the stored runs are the runs")
     if ns.replay:
@@ -254,7 +256,7 @@ def replay(ev, ns, env):
             raise Refused(f"{run.log} has no result event: the run did not finish")
     rows = [leg_row(num, run, *score(ev, run), True) for (num, _, _), run in zip(found, runs)]
     model = next((r.model for r in runs if r.model), None)
-    return emit(ev, "replay", version, sha, model, rows, slot)
+    return emit(ev, "replay", version, sha, model, rows, slot, ns.overwrite)
 
 
 # Live runs
@@ -281,6 +283,8 @@ def read_prompt(ev):
         raise Refused(f"{path} cannot be read: {e.strerror}") from None
     except ValueError:
         raise Refused(f"{path} is not UTF-8") from None
+    if "\0" in text:
+        raise Refused(f"{path} has a NUL byte")
     if not text.strip():
         raise Refused(f"{path} is empty")
     return text
@@ -416,6 +420,11 @@ def dry_run(leg, prompt, root, n):
     return 0
 
 
+def _interrupt(number, frame):
+    """A killed or hung-up runner stops its runs, the same way as Ctrl-C: they would spend with no deadline."""
+    raise KeyboardInterrupt
+
+
 def launch(ev, ns, env, leg, prompt, root, seed, version_sha, slot, n):
     version, sha = version_sha
     try:
@@ -426,14 +435,17 @@ def launch(ev, ns, env, leg, prompt, root, seed, version_sha, slot, n):
     print(f"root: {root}", flush=True)
     leg_env = {k: v for k, v in env.items() if k not in run_leg.SWITCH_KEYS}
     procs = []
+    previous = {s: signal.signal(s, _interrupt) for s in (signal.SIGTERM, signal.SIGHUP)}
     try:
         start_all(leg, prompt, run_dirs, root, leg_env, procs)
         late = wait_all(procs, ns.timeout)
     finally:
         kill_all(procs)
+        for number, handler in previous.items():
+            signal.signal(number, handler)
     rows = [live_row(ev, i, Run(root / f"run-{i}.jsonl", d / "work"), i in late, ns.timeout)
             for i, d in enumerate(run_dirs, 1)]
-    return emit(ev, "live", version, sha, ns.model, rows, slot)
+    return emit(ev, "live", version, sha, ns.model, rows, slot, ns.overwrite)
 
 
 # Scoring and results
@@ -459,15 +471,31 @@ def result_path(results, version, ev, mode):
     return Path(os.path.realpath(results)) / version / f"{ev.name}{suffix}"
 
 
-def emit(ev, mode, version, sha, model, rows, slot):
+def write_result(slot, text, overwrite):
+    """The file written. Without overwrite, a result that appeared during the runs is kept and this one goes beside it."""
+    slot.parent.mkdir(parents=True, exist_ok=True)
+    tmp = slot.with_name(f".{slot.name}.{os.getpid()}.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    if overwrite:
+        os.replace(tmp, slot)
+        return slot
+    target = slot
+    try:
+        os.link(tmp, target)  # fails when the target exists, unlike a rename
+    except FileExistsError:
+        target = slot.with_name(f"{slot.stem}.{os.getpid()}.json")
+        os.link(tmp, target)
+        print(f"warning: {slot} appeared during the runs; kept it and wrote {target}", file=sys.stderr)
+    tmp.unlink()
+    return target
+
+
+def emit(ev, mode, version, sha, model, rows, slot, overwrite):
     passed = sum(1 for r in rows if r["passed"])
     record = {"eval": ev.name, "kind": ev.kind, "mode": mode, "herd_version": version, "herd_ref": sha,
               "model": model, "passed": passed, "total": len(rows), "pass_rate": passed / len(rows),
               "cost_usd": sum(r["cost_usd"] for r in rows), "runs": rows}
-    slot.parent.mkdir(parents=True, exist_ok=True)
-    tmp = slot.with_name(f".{slot.name}.{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-    os.replace(tmp, slot)
+    slot = write_result(slot, json.dumps(record, indent=2) + "\n", overwrite)
     for r in rows:
         print(f"run-{r['run']}: {'pass' if r['passed'] else 'fail'}  {r['detail']}")
     print(f"{ev.name}: {passed}/{len(rows)} passed")

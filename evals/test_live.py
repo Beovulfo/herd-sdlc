@@ -7,7 +7,9 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -112,6 +114,22 @@ class TestLiveRuns(LiveCase):
         self.assertEqual((run["passed"], run["finished"]), (False, False))
         self.assertIn("timed out", run["detail"])
         pid = int((self.root / "run-1" / "pid.txt").read_text())
+        with self.assertRaises(ProcessLookupError):
+            os.kill(pid, 0)
+
+    def test_a_terminated_runner_kills_its_runs(self):
+        env = {**self.env, "FAKE_CLAUDE": "sleep"}
+        proc = subprocess.Popen([sys.executable, str(ROOT / "evals" / "run.py"), "--eval", "task_init", "--herd-tag",
+                                 "HEAD", "--results", str(self.results), "--root", str(self.root)],
+                                env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(proc.kill)
+        pidfile = self.root / "run-1" / "pid.txt"
+        deadline = time.monotonic() + 10
+        while not (pidfile.exists() and pidfile.read_text().strip()) and time.monotonic() < deadline:
+            time.sleep(0.02)
+        pid = int(pidfile.read_text())
+        proc.terminate()
+        self.assertEqual(proc.wait(timeout=10), 130)
         with self.assertRaises(ProcessLookupError):
             os.kill(pid, 0)
 

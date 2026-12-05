@@ -19,8 +19,9 @@ Folders with neither `eval.py` nor `fixture/` (such as `results/` or `testdata/`
 
 `score(run)` returns `(passed: bool, detail: str)`. A `run` is `evals.runs.Run`: `tool_calls()` (name, input,
 result text, is_error), `herd_tasks()` (the `.herd/tasks/<slug>/` files), `result`, `cost_usd`, `model`. Use
-`herd_command(call)` to find a `herd.py <subcommand>` call. A scorer that raises or returns another shape stops the
-command with exit 1 and writes nothing.
+`herd_command(call)` to find a `herd.py <subcommand>` call; it does not follow shell variables. A scorer that raises
+or returns another shape stops the command with exit 1 and writes nothing (a live run's root is printed, so replay
+it after the fix). `Run` never raises on what a run left behind: symlinked or non-regular state files are not read.
 
 ## Run folder layout
 
@@ -47,7 +48,8 @@ the cap. Each run gets `--max-budget-usd` of the cap divided by the runs. `--lis
 ## Results
 
 `<results>/<version>/<eval>.json` for a live run and `<eval>.replay.json` for a replay, so a free replay never
-overwrites a paid result. An existing file is refused unless `--overwrite` is given. The file names the eval, the
+overwrites a paid result. An existing file is refused unless `--overwrite` is given; one that appears while the runs
+are going is kept, and the new result goes beside it as `<eval>.<pid>.json`. The file names the eval, the
 mode, the Herd version and commit, the model, the pass count, the cost and every run.
 
 ## Add an eval

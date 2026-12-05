@@ -6,14 +6,20 @@ so the wording of the agent cannot change a verdict.
 import json
 import math
 import os
+import re
 import shlex
 import tomllib
 from pathlib import Path
+
+ASSIGNMENT = re.compile(r"[A-Za-z_]\w*=")
+COMMENT_LINE = re.compile(r"(?m)^[ \t]*#.*$")
 
 
 def read_events(path):
     """(events, problem) for a stream-json log: its JSON objects in order, and why the log is not usable (or None).
     Lines are split on \\n only: a JSON string may hold characters such as U+2028."""
+    if not Path(path).is_file():  # a FIFO would hang the read
+        return [], "is not a regular file"
     try:
         text = Path(path).read_bytes().decode("utf-8")
     except (OSError, ValueError):
@@ -24,7 +30,7 @@ def read_events(path):
             continue
         try:
             ev = json.loads(line)
-        except ValueError:
+        except (ValueError, RecursionError):
             return events, f"line {n} is not JSON"
         if not isinstance(ev, dict):
             return events, f"line {n} is not a JSON object"
@@ -46,32 +52,34 @@ def _text(content):
     return ""
 
 
+def _read(path):
+    """The text of a state file of a run. A run writes these, so only a regular file reached without any symlink is
+    read: a link could point outside the run, and a FIFO would hang the scorer."""
+    if os.path.islink(path) or not path.is_file():
+        raise ValueError("is not a regular file")
+    return path.read_bytes().decode("utf-8")
+
+
 def _load(path, label, errors, loads):
     """The parsed file, None when absent or unusable (the reason goes to errors)."""
-    if not path.exists():
+    if not os.path.lexists(path):
         return None
     try:
-        return loads(path.read_bytes().decode("utf-8"))
-    except (OSError, ValueError) as e:
+        return loads(_read(path))
+    except (OSError, ValueError, RecursionError) as e:
         errors.append(f"{label}: {e}")
         return None
 
 
 def _notes(path, errors):
-    if not path.exists():
-        return []
-    try:
-        text = path.read_bytes().decode("utf-8")
-    except (OSError, ValueError) as e:
-        errors.append(f"notes.jsonl: {e}")
-        return []
+    text = _load(path, "notes.jsonl", errors, str) or ""
     notes = []
     for n, line in enumerate(text.split("\n"), 1):
         if not line.strip():
             continue
         try:
             note = json.loads(line)
-        except ValueError:
+        except (ValueError, RecursionError):
             errors.append(f"notes.jsonl line {n} is not JSON")
             continue
         if isinstance(note, dict):
@@ -89,8 +97,13 @@ def _task_entry(folder):
 
 
 def _as_number(value):
-    ok = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
-    return float(value) if ok else 0.0
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return 0.0
+    try:
+        number = float(value)
+    except OverflowError:
+        return 0.0
+    return number if math.isfinite(number) else 0.0
 
 
 class Run:
@@ -143,21 +156,50 @@ class Run:
         """{slug: {task, evidence, notes, errors}} from work/.herd/tasks/<slug>/. Empty when there is no .herd.
         A malformed file is recorded in errors, never raised."""
         base = self.work / ".herd" / "tasks"
-        if not base.is_dir():
+        try:
+            if os.path.islink(base.parent) or os.path.islink(base) or not base.is_dir():
+                return {}
+            return {d.name: _task_entry(d) for d in sorted(base.iterdir()) if d.is_dir() and not d.is_symlink()}
+        except OSError:  # a run may leave its state unreadable: that is no state
             return {}
-        return {d.name: _task_entry(d) for d in sorted(base.iterdir()) if d.is_dir()}
+
+
+def _words(command):
+    """The shell words of a command, with operators such as `;` and `&&` and line ends as words of their own."""
+    command = COMMENT_LINE.sub("", command.replace("\\\n", " "))  # an apostrophe in a comment is no open quote
+    lex = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=True)
+    lex.whitespace_split = True
+    lex.commenters = ""  # its comments run to a line end, and the line ends are now `;`
+    try:
+        return list(lex)
+    except ValueError:
+        return command.split()
+
+
+def _simple_commands(words):
+    part = []
+    for word in [*words, ";"]:
+        if word and set(word) <= set("();&|"):
+            yield part
+            part = []
+        else:
+            part.append(word)
 
 
 def herd_command(call):
-    """The herd subcommand a Bash call runs (`python3 .../herd.py init` gives "init"), or None."""
+    """The herd subcommand a Bash call runs (`python3 .../herd.py init` gives "init"), or None. Python must be the
+    program of a simple command (so `echo python3 herd.py init` is none), and a `--help` call runs no subcommand."""
     if call.get("name") != "Bash" or not isinstance(call.get("input", {}).get("command"), str):
         return None
-    command = call["input"]["command"]
-    try:
-        tokens = shlex.split(command)
-    except ValueError:
-        tokens = command.split()
-    for i in range(1, len(tokens) - 1):
-        if tokens[i].endswith("herd.py") and os.path.basename(tokens[i - 1]).startswith("python"):
-            return tokens[i + 1]
+    for part in _simple_commands(_words(call["input"]["command"])):
+        part = part[:next((i for i, w in enumerate(part) if w.startswith("#")), len(part))]
+        while part and ASSIGNMENT.match(part[0]):
+            part = part[1:]
+        if not part or not os.path.basename(part[0]).startswith("python"):
+            continue
+        rest = part[1:]
+        while rest and rest[0].startswith("-"):
+            rest = rest[1:]
+        if len(rest) > 1 and rest[0].endswith("herd.py") and not {"-h", "--help"} & set(rest):
+            return rest[1]
     return None

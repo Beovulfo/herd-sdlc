@@ -13,7 +13,7 @@ def score(run):
         return False, "no Bash call ran herd.py init"
     if all(c["is_error"] for c in calls):
         return False, "every herd.py init call returned an error"
-    tasks = [slug for slug, entry in run.herd_tasks().items() if entry["task"] is not None]
+    tasks = [slug for slug, entry in run.herd_tasks().items() if (entry["task"] or {}).get("goal")]
     if not tasks:
-        return False, "herd init ran, but work/.herd/tasks/<slug>/task.toml is missing or unreadable"
-    return True, f"herd init ran without error; task {tasks[0]} has a readable task.toml"
+        return False, "herd init ran, but work/.herd/tasks/<slug>/task.toml is missing, unreadable or has no goal"
+    return True, f"herd init ran without error; task {tasks[0]} has a task.toml with a goal"

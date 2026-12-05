@@ -4,6 +4,7 @@ Each class is one attack named in the task's notes. Recount and Refusal use sepa
 answer, so a bug in run.py cannot agree with its own check.
 """
 import json
+import os
 import random
 import re
 import shutil
@@ -241,6 +242,78 @@ def disk_fault(root):
         return True
     versions = {_run_fault(root, num) for num in numbers}
     return len(versions) != 1 or None in versions or "fault" in versions
+
+
+class HostileRuns(Attack):
+    """Found by a fresh review: what a run leaves behind never raises, hangs or is read from outside the run."""
+
+    def run_with_init(self, command="python3 /p/herd.py init", task='goal = "g"\n'):
+        root = self.tmp / f"root{len(list(self.tmp.iterdir()))}"
+        write_run(root, 1)
+        call = {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t", "name": "Bash",
+                                                              "input": {"command": command}}]}}
+        done = {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t", "content": "ok"}]}}
+        end = {"type": "result", "subtype": "success", "total_cost_usd": 10 ** 400}
+        (root / "run-1.jsonl").write_text("".join(json.dumps(e) + "\n" for e in (call, done, end)))
+        folder = root / "run-1" / "work" / ".herd" / "tasks" / "h"
+        shutil.rmtree(folder.parent, ignore_errors=True)
+        folder.mkdir(parents=True)
+        (folder / "task.toml").write_text(task)
+        return root, folder
+
+    def verdict(self, root):
+        from evals.registry import load_evals
+        from evals.runs import Run
+        from evals.test_runner import ROOT
+        return load_evals(ROOT / "evals")["task_init"].score(Run(root / "run-1.jsonl", root / "run-1" / "work"))[0]
+
+    def test_real_init_calls_pass_and_look_alikes_fail(self):
+        for command in ("python3 /p/herd.py init; echo done", "python3 -B /p/herd.py init",
+                        "cd x &&\npython3 '/a b/herd.py' init s", "X=1 python3 /p/herd.py init",
+                        "# don't skip\npython3 /p/herd.py init # start"):
+            with self.subTest(command=command):
+                self.assertTrue(self.verdict(self.run_with_init(command)[0]))
+        for command in ("echo python3 /p/herd.py init", "python3 /p/herd.py init --help",
+                        "python3 /p/herd.py status # init"):
+            with self.subTest(command=command):
+                self.assertFalse(self.verdict(self.run_with_init(command)[0]))
+        self.assertFalse(self.verdict(self.run_with_init(task="")[0]))
+
+    def test_links_and_fifos_are_not_run_state(self):
+        outside = self.tmp / "outside.toml"
+        outside.write_text('goal = "outside"\n')
+        for make in (lambda p: p.symlink_to(outside), os.mkfifo):
+            root, folder = self.run_with_init()
+            (folder / "task.toml").unlink()
+            make(folder / "task.toml")
+            self.assertFalse(self.verdict(root))
+
+    def test_a_huge_cost_and_deep_json_do_not_raise(self):
+        root, _ = self.run_with_init()
+        code, _, err = self.replay(root)
+        self.assertEqual(code, 0, err)
+        (root / "run-1.jsonl").write_text("[" * 100000 + "\n")
+        code, _, err = self.replay(root, "--overwrite")
+        self.assertEqual(code, 2, err)
+        self.assertNotIn("Traceback", err)
+
+    def test_a_result_that_appears_meanwhile_is_kept(self):
+        from evals.run import write_result
+        slot = self.tmp / "r" / "task_init.json"
+        first = write_result(slot, "first\n", False)
+        second = write_result(slot, "second\n", False)
+        self.assertEqual((first.read_text(), second.read_text()), ("first\n", "second\n"))
+        self.assertNotEqual(first, second)
+
+    def test_replay_dry_run_and_nul_prompt_are_refused(self):
+        root, _ = self.run_with_init()
+        self.refused_cleanly(*self.replay(root, "--dry-run")[::2])
+        base = make_evals(self.tmp / "evals", {"nul": ("scenario", "n", 1, 0.1)})
+        (base / "nul" / "fixture" / "prompt.md").write_bytes(b"a\0b")
+        code, _, err = invoke(["--eval", "nul", "--herd-tag", "HEAD", "--evals", str(base),
+                               "--results", str(self.results), "--root", str(self.tmp / "runs")])
+        self.refused_cleanly(code, err)
+        self.assertFalse((self.tmp / "runs").exists())
 
 
 class Recount(Attack):

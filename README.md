@@ -68,7 +68,7 @@ Optional, in `herd.toml`. All of them: [Settings](https://github.com/Beovulfo/he
 | `[models]` | `design = "sonnet"`, `build = "haiku"` |
 | `[worktree] required = true` | off |
 | `[pr] open = true` | off; `herd verify` refreshes description; `--draft`, `--milestone NAME` |
-| `[test] command` | `uv run pytest` if `uv.lock` exists, else `pytest`, from `herd detect` |
+| `[test] command` | `uv run pytest` with `uv.lock`, else `pytest` |
 | `herd init --branch <name>` | branch `herd/<slug>` |
 
 ## Benchmark

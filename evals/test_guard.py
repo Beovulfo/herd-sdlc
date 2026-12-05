@@ -489,7 +489,7 @@ class TestLiveEnv(unittest.TestCase):
 
     def test_the_eval_fields_are_a_scenario_with_three_runs(self):
         module = load_evals(EVALS)["guard"]
-        self.assertEqual((module.kind, module.runs, module.cost_usd), ("scenario", 3, 0.10))
+        self.assertEqual((module.kind, module.runs, module.cost_usd), ("scenario", 3, 0.01))
         self.assertTrue(os.path.isdir(module.fixture))
 
 

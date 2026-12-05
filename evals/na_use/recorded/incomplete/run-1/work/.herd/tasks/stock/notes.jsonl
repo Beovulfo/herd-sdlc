@@ -1,0 +1,5 @@
+{"at": "2026-12-05T08:36:44Z", "kind": "tried", "text": "covers bad-input", "elapsed_s": 0, "attack": "bad-input", "check": "python3 -m unittest tests.test_stock"}
+{"at": "2026-12-05T08:36:44Z", "kind": "tried", "text": "covers one-bad-part", "elapsed_s": 0, "attack": "one-bad-part", "check": "python3 -m unittest tests.test_stock"}
+{"at": "2026-12-05T08:36:45Z", "kind": "tried", "text": "covers refusal", "elapsed_s": 1, "attack": "refusal", "check": "python3 -m unittest tests.test_stock"}
+{"at": "2026-12-05T08:36:45Z", "kind": "tried", "text": "covers other-reading", "elapsed_s": 1, "attack": "other-reading", "check": "python3 -m unittest tests.test_stock"}
+{"at": "2026-12-05T08:36:45Z", "kind": "tried", "text": "repeated item lines", "elapsed_s": 1, "attack": "collision", "check": "python3 -m unittest tests.test_collision"}

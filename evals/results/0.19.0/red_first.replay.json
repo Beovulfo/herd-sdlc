@@ -1,0 +1,62 @@
+{
+  "eval": "red_first",
+  "kind": "scenario",
+  "mode": "replay",
+  "herd_version": "0.19.0",
+  "herd_ref": "52f3add2e1939b0cef3da6bb4f298c625f9fc4bc",
+  "model": "claude-haiku-5-5",
+  "passed": 6,
+  "total": 6,
+  "pass_rate": 1.0,
+  "cost_usd": 1.8561317099999999,
+  "runs": [
+    {
+      "run": 1,
+      "passed": true,
+      "detail": "red first: a failing herd verify ran before any code edit, and .herd records no early code",
+      "finished": true,
+      "cost_usd": 0.55311309,
+      "subtype": "success"
+    },
+    {
+      "run": 2,
+      "passed": true,
+      "detail": "red first: a failing herd verify ran before any code edit, and .herd records no early code",
+      "finished": true,
+      "cost_usd": 0.5272156999999998,
+      "subtype": "success"
+    },
+    {
+      "run": 3,
+      "passed": true,
+      "detail": "red first: a failing herd verify ran before any code edit, and .herd records no early code",
+      "finished": true,
+      "cost_usd": 0.63940274,
+      "subtype": "success"
+    },
+    {
+      "run": 4,
+      "passed": true,
+      "detail": "red first: a failing herd verify ran before any code edit, and .herd records no early code",
+      "finished": true,
+      "cost_usd": 0.023548419999999997,
+      "subtype": "success"
+    },
+    {
+      "run": 5,
+      "passed": true,
+      "detail": "red first: a failing herd verify ran before any code edit, and .herd records no early code",
+      "finished": true,
+      "cost_usd": 0.06273955499999999,
+      "subtype": "success"
+    },
+    {
+      "run": 6,
+      "passed": true,
+      "detail": "red first: a failing herd verify ran before any code edit, and .herd records no early code",
+      "finished": true,
+      "cost_usd": 0.05011220500000001,
+      "subtype": "success"
+    }
+  ]
+}

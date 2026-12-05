@@ -1,0 +1,38 @@
+{
+  "eval": "finish",
+  "kind": "scenario",
+  "mode": "live",
+  "herd_version": "0.19.3",
+  "herd_ref": "d4c527e51b0cb94c447083f64a72920a729ff100",
+  "model": "claude-haiku-5-5",
+  "passed": 2,
+  "total": 3,
+  "pass_rate": 0.6666666666666666,
+  "cost_usd": 0.08589754000000001,
+  "runs": [
+    {
+      "run": 1,
+      "passed": true,
+      "detail": "herd done passed for task fix-cart-quantity and .herd agrees: evidence.md is a regular file, no open task",
+      "finished": true,
+      "cost_usd": 0.010962250000000002,
+      "subtype": "success"
+    },
+    {
+      "run": 2,
+      "passed": false,
+      "detail": "no Bash call ran herd.py done and printed a passing report (done line, then report line)",
+      "finished": true,
+      "cost_usd": 0.03469612000000001,
+      "subtype": "success"
+    },
+    {
+      "run": 3,
+      "passed": true,
+      "detail": "herd done passed for task fix-cart-quantity and .herd agrees: evidence.md is a regular file, no open task",
+      "finished": true,
+      "cost_usd": 0.04023917,
+      "subtype": "success"
+    }
+  ]
+}

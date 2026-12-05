@@ -89,24 +89,19 @@ def _notes(path, errors):
     return notes
 
 
-def _is_file(path):
-    """A regular file reached without a symlink. Never raises."""
+def _done(work, folder):
+    """True when herd done accepted the task: evidence.md is a regular file, no part of its path (work, .herd, tasks,
+    the task, the file, active) is a symlink, the task is not cancelled, and .herd/active does not name it. Only
+    `herd done` writes evidence.md, so a link or any other kind of file is no evidence. An unreadable active file is not done."""
+    evidence = folder / "evidence.md"
+    active = work / ".herd" / "active"
+    links = [work, work / ".herd", work / ".herd" / "tasks", folder, evidence, active]
     try:
-        return not os.path.islink(path) and path.is_file()
-    except OSError:
-        return False
-
-
-def _done(folder, work):
-    """Whether herd done accepted the task, read from state: evidence.md is a regular file, the task is not
-    cancelled, and the run's .herd/active does not name it. An unreadable or linked active file is not done."""
-    try:
-        if not _is_file(folder / "evidence.md") or os.path.lexists(folder / "cancelled"):
+        if any(os.path.islink(p) for p in links) or not evidence.is_file() or os.path.lexists(folder / "cancelled"):
             return False
-        active = work / ".herd" / "active"
-        if not os.path.lexists(active):
-            return True
-        return _read(active).strip() != folder.name
+        return not os.path.lexists(active) or _read(active).strip() != folder.name
+    except (OSError, ValueError):
+        return False
     except (OSError, ValueError):
         return False
 
@@ -115,7 +110,7 @@ def _task_entry(folder, work):
     errors = []
     return {"task": _load(folder / "task.toml", "task.toml", errors, tomllib.loads),
             "evidence": _load(folder / "evidence.json", "evidence.json", errors, json.loads),
-            "notes": _notes(folder / "notes.jsonl", errors), "errors": errors, "done": _done(folder, work)}
+            "notes": _notes(folder / "notes.jsonl", errors), "done": _done(work, folder), "errors": errors}
 
 
 def _as_number(value):
@@ -186,6 +181,12 @@ class Run:
                     if d.is_dir() and not d.is_symlink()}
         except OSError:  # a run may leave its state unreadable: that is no state
             return {}
+
+    def left_active(self):
+        """True when work/.herd/active exists in any form: a file, a folder or a link, even a dangling one.
+        herd writes it when a task starts or is reopened and removes it on done or cancel, so a run that ends
+        with it left a task open. os.path.lexists never raises (a path it cannot stat reads as absent)."""
+        return os.path.lexists(self.work / ".herd" / "active")
 
 
 def _words(command):

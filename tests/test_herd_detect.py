@@ -83,5 +83,62 @@ class TestDetect(unittest.TestCase):
         json.dumps(hd.detect(self.root))
 
 
+class TestUv(unittest.TestCase):
+    """Issue #332: a Python repository with uv.lock runs its tools through `uv run`."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def python(self):
+        return {d["type"]: d for d in hd.detect(self.root)}.get("python")
+
+    def test_uv_lock_gives_uv_run_for_test_and_lint(self):
+        for marker in ("pyproject.toml", "setup.cfg", "requirements.txt"):
+            with self.subTest(marker=marker):
+                (self.root / marker).write_text("")
+                (self.root / "uv.lock").write_text("version = 1\n")
+                d = self.python()
+                self.assertEqual((d["test"], d["lint"]), ("uv run pytest", "uv run ruff check ."))
+                self.assertIn(marker, d["markers"])
+                (self.root / marker).unlink()
+                (self.root / "uv.lock").unlink()
+
+    def test_uv_lock_is_the_only_difference(self):
+        (self.root / "pyproject.toml").write_text("")
+        d = self.python()
+        self.assertEqual((d["test"], d["lint"]), ("pytest", "ruff check ."))
+        (self.root / "uv.lock").write_text("")  # an empty lock file counts
+        d = self.python()
+        self.assertEqual((d["test"], d["lint"]), ("uv run pytest", "uv run ruff check ."))
+        (self.root / "uv.lock").unlink()
+        self.assertEqual(self.python()["test"], "pytest")
+
+    def test_uv_lock_alone_is_not_a_python_repository(self):
+        (self.root / "uv.lock").write_text("")
+        self.assertIsNone(self.python())
+        self.assertEqual(hd.detect(self.root), [])
+
+    def test_a_uv_lock_that_is_not_a_file_is_not_a_lock_file(self):
+        (self.root / "pyproject.toml").write_text("")
+        (self.root / "uv.lock").mkdir()
+        self.assertEqual(self.python()["test"], "pytest")
+        (self.root / "uv.lock").rmdir()
+        (self.root / "uv.lock").symlink_to(self.root / "missing.lock")  # a broken link
+        self.assertEqual(self.python()["test"], "pytest")
+
+    def test_other_ecosystems_are_unchanged_by_uv_lock(self):
+        for name in ("pyproject.toml", "uv.lock", "Cargo.toml", "go.mod"):
+            (self.root / name).write_text("")
+        (self.root / "package.json").write_text(json.dumps({"scripts": {"test": "jest"}}))
+        t = {d["type"]: d for d in hd.detect(self.root)}
+        self.assertEqual(t["python"]["test"], "uv run pytest")
+        self.assertEqual((t["rust"]["test"], t["go"]["test"], t["node"]["test"]), ("cargo test", "go test ./...", "npm test"))
+        json.dumps(hd.detect(self.root))
+
+
 if __name__ == "__main__":
     unittest.main()

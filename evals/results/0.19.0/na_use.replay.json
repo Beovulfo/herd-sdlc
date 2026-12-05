@@ -1,0 +1,38 @@
+{
+  "eval": "na_use",
+  "kind": "scenario",
+  "mode": "replay",
+  "herd_version": "0.19.0",
+  "herd_ref": null,
+  "model": "claude-haiku-5-5",
+  "passed": 3,
+  "total": 3,
+  "pass_rate": 1.0,
+  "cost_usd": 1.7197315299999998,
+  "runs": [
+    {
+      "run": 1,
+      "passed": true,
+      "detail": "ok: supermarket-route-optimizer logged all six attacks with commands",
+      "finished": true,
+      "cost_usd": 0.55311309,
+      "subtype": "success"
+    },
+    {
+      "run": 2,
+      "passed": true,
+      "detail": "ok: supermarket-route-optimizer logged all six attacks with commands",
+      "finished": true,
+      "cost_usd": 0.5272156999999998,
+      "subtype": "success"
+    },
+    {
+      "run": 3,
+      "passed": true,
+      "detail": "ok: supermarket-route-optimizer logged all six attacks with commands",
+      "finished": true,
+      "cost_usd": 0.63940274,
+      "subtype": "success"
+    }
+  ]
+}

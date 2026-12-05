@@ -1,0 +1,18 @@
+goal = "Stock totals per warehouse"
+
+# One [[criteria]] block per success criterion. `check` is a shell command; exit 0 means pass.
+# source = "human" for criteria the human wrote, "agent-proposed" for ones you added.
+# An empty check is allowed: the criterion is then `unchecked` and never counts as met.
+# For a `human` criterion add `coverage = "what the check proves and what it does not"`.
+# Top level: test_budget = "what is and is not tested", known_limits = "when the claim may fail",
+# and one [[inputs]] table per input (inputs = [] if none):
+#
+# [[inputs]]
+# human = "the input as the human described it"
+# program = "the input as the program receives it"
+#
+# [[criteria]]
+# id = "C1"
+# text = "Given ..., when ..., then ..."
+# source = "agent-proposed"
+# check = "python3 -m unittest"

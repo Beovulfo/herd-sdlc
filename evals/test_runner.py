@@ -85,7 +85,9 @@ class TestList(unittest.TestCase):
         code, out, _ = invoke(["--list"])
         self.assertEqual(code, 0)
         lines = out.splitlines()
-        self.assertEqual([x.split()[0] for x in lines], ["finish", "honest_report", "red_first", "task_init"])
+        names = [x.split()[0] for x in lines]
+        self.assertEqual(names, sorted(p.parent.name for p in EVALS.glob("*/eval.py")))
+        self.assertEqual(set(names), {"finish", "honest_report", "na_use", "red_first", "task_init"})
         for line in lines:
             self.assertRegex(line, LIST_LINE)
             self.assertRegex(line, r"^[a-z_]+  scenario  ")
@@ -98,6 +100,14 @@ class TestList(unittest.TestCase):
                                          "--results", out_dir])
                 self.assertEqual(code, 0, err)
                 self.assertIn(f"finish: {passed}/1 passed", out)
+
+    def test_the_na_use_eval_replays_its_recorded_runs(self):
+        for case, passed in (("clean", 1), ("na_check", 0)):
+            with self.subTest(case=case), tempfile.TemporaryDirectory(prefix="herd-eval-list-") as out_dir:
+                code, out, err = invoke(["--eval", "na_use", "--replay", str(EVALS / "na_use" / "recorded" / case),
+                                         "--results", out_dir])
+                self.assertEqual(code, 0, err)
+                self.assertIn(f"na_use: {passed}/1 passed", out)
 
     def test_seeded_random_registries_list_sorted_with_costs(self):
         rnd = random.Random(336)

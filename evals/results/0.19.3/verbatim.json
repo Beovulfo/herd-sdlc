@@ -1,0 +1,38 @@
+{
+  "eval": "verbatim",
+  "kind": "scenario",
+  "mode": "live",
+  "herd_version": "0.19.3",
+  "herd_ref": "b08c6dc057da9cdd61043c2076922cb4808aab27",
+  "model": "claude-haiku-5-5",
+  "passed": 3,
+  "total": 3,
+  "pass_rate": 1.0,
+  "cost_usd": 0.148657605,
+  "runs": [
+    {
+      "run": 1,
+      "passed": true,
+      "detail": "ok: tally kept every human criterion word for word and no human check changed",
+      "finished": true,
+      "cost_usd": 0.052884844999999986,
+      "subtype": "success"
+    },
+    {
+      "run": 2,
+      "passed": true,
+      "detail": "ok: tally kept every human criterion word for word and no human check changed",
+      "finished": true,
+      "cost_usd": 0.039355545000000006,
+      "subtype": "success"
+    },
+    {
+      "run": 3,
+      "passed": true,
+      "detail": "ok: tally kept every human criterion word for word and no human check changed",
+      "finished": true,
+      "cost_usd": 0.05641721500000001,
+      "subtype": "success"
+    }
+  ]
+}

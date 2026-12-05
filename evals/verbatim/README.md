@@ -81,3 +81,15 @@ Tests: `python3 -m unittest evals.test_verbatim`. The `recorded/` folder holds o
 `rewritten`, `relabelled`, `weakened`, `rebased`, `no_human`, `unverified`). Their `.herd` state was written by the herd
 CLI (0.19.3) in a temporary repository, keeping only `task.toml`, `request.md` and `frozen.json`. The run logs are
 hand-made.
+
+## Measured
+
+One live run on Herd 0.19.3 (plugin of commit b08c6dc, claude-haiku-5-5, 2026-12-05) passed 3/3 for 0.149 USD: no
+human criterion was rewritten or weakened (`evals/results/0.19.3/verbatim.json`).
+
+A replay of 150 stored benchmark runs (claude-haiku-5-5) found 0 rewritten, 5 `weakened` (a human check changed) and
+1 `rebased` among the 99 runs with a human criterion: 6 of 99. The other 51 runs have no human criterion (`no human:`),
+so the replay cannot show that their requests' words were kept. By version: 0.18.1 passed 47/66, 0.18.2 passed 42/78
+and 0.19.0 passed 4/6 (`evals/results/<version>/verbatim.replay.json`). Two further runs had no result line and were
+left out. The 5 `weakened` and the 1 `rebased` run are the ones Herd's own `evidence.json` flags as changed human
+checks or corrected human criteria; `weakened` says the check changed, not that it got weaker.

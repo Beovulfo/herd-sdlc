@@ -172,6 +172,13 @@ Commands:
     python3 evals/red_first_example.py LOGFILE                # score one stream-json log with a clean .herd record
     python3 -m unittest evals.test_red_first                  # the scorer's tests on recorded and generated runs
 
+Measured on 2026-12-05. Replay first (0 USD) over the stored benchmark runs (claude-haiku-5-5; 2 unfinished runs left
+out): Herd 0.18.1 had 8 late red of 66 runs (12%), 0.18.2 had 3 of 78 (4%) plus 1 `no state`, 0.19.0 had 0 of 6
+(`evals/results/<version>/red_first.replay.json`). 10 of the 11 late red runs wrote a probe script under pytest's
+`testing/` folder first; the other made a git stash. The stored runs are build and repository fix tasks, not this
+fixture. Then one live run on Herd 0.19.3 (commit e4ae258): 3 of 3 red first, 0.081 USD in all
+(`evals/results/0.19.3/red_first.json`).
+
 ## Add an eval
 
 1. Make `evals/<name>/` with `eval.py` and `fixture/` (see the contract above).

@@ -89,11 +89,22 @@ def _notes(path, errors):
     return notes
 
 
-def _task_entry(folder):
+def _done(work, folder):
+    """True when evidence.md is a regular file and no part of its path (work, .herd, tasks, the task) is a symlink.
+    Only `herd done` writes it, so a link or any other kind of file is no evidence."""
+    evidence = folder / "evidence.md"
+    links = [work, work / ".herd", work / ".herd" / "tasks", folder, evidence]
+    try:
+        return not any(os.path.islink(p) for p in links) and evidence.is_file()
+    except (OSError, ValueError):
+        return False
+
+
+def _task_entry(folder, work):
     errors = []
     return {"task": _load(folder / "task.toml", "task.toml", errors, tomllib.loads),
             "evidence": _load(folder / "evidence.json", "evidence.json", errors, json.loads),
-            "notes": _notes(folder / "notes.jsonl", errors), "errors": errors}
+            "notes": _notes(folder / "notes.jsonl", errors), "done": _done(work, folder), "errors": errors}
 
 
 def _as_number(value):
@@ -153,15 +164,23 @@ class Run:
         return out
 
     def herd_tasks(self):
-        """{slug: {task, evidence, notes, errors}} from work/.herd/tasks/<slug>/. Empty when there is no .herd.
-        A malformed file is recorded in errors, never raised."""
+        """{slug: {task, evidence, notes, done, errors}} from work/.herd/tasks/<slug>/. Empty when there is no .herd.
+        `done` is True when evidence.md is a regular file with no symlink on its path. A malformed file is recorded
+        in errors, never raised."""
         base = self.work / ".herd" / "tasks"
         try:
             if os.path.islink(base.parent) or os.path.islink(base) or not base.is_dir():
                 return {}
-            return {d.name: _task_entry(d) for d in sorted(base.iterdir()) if d.is_dir() and not d.is_symlink()}
+            return {d.name: _task_entry(d, self.work) for d in sorted(base.iterdir())
+                    if d.is_dir() and not d.is_symlink()}
         except OSError:  # a run may leave its state unreadable: that is no state
             return {}
+
+    def left_active(self):
+        """True when work/.herd/active exists in any form: a file, a folder or a link, even a dangling one.
+        herd writes it when a task starts or is reopened and removes it on done or cancel, so a run that ends
+        with it left a task open. os.path.lexists never raises (a path it cannot stat reads as absent)."""
+        return os.path.lexists(self.work / ".herd" / "active")
 
 
 def _words(command):

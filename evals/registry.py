@@ -1,4 +1,4 @@
-"""The eval registry: one folder per eval under evals/, holding eval.py and fixture/.
+"""Eval discovery: one folder per eval under evals/, holding eval.py and fixture/. No list to edit.
 
 A folder with neither is not an eval (results, testdata, __pycache__). A broken eval folder refuses the whole
 registry with one message naming it.
@@ -87,4 +87,6 @@ def load_evals(evals_dir):
         if hasattr(mod, "live_env") and not callable(live_env):
             raise RegistryError(f"{folder}/eval.py: live_env must be a function live_env(env, tmp) -> env")
         out[folder.name] = Eval(folder.name, folder, kind, desc, runs, cost, score, live_env)
+    if not out:
+        raise RegistryError(f"{base} holds no eval folder (evals/<name>/eval.py with fixture/)")
     return out

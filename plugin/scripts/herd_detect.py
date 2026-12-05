@@ -38,6 +38,8 @@ FIXED = [
     ("rust", ("Cargo.toml",), {"test": "cargo test", "lint": "cargo clippy -- -D warnings"}),
     ("go", ("go.mod",), {"test": "go test ./...", "lint": "go vet ./..."}),
 ]
+# Issue #332: a Python repository with a uv.lock file runs its tools through uv.
+UV_PYTHON = {"test": "uv run pytest", "lint": "uv run ruff check ."}
 
 
 def detect(root):
@@ -47,6 +49,8 @@ def detect(root):
     for kind, markers, cmds in FIXED:
         found = [m for m in markers if (root / m).exists()]
         if found:
+            if kind == "python" and (root / "uv.lock").is_file():
+                cmds = UV_PYTHON
             out.append({"type": kind, "markers": found, **cmds})
     if (root / "package.json").exists():
         out.append({"type": "node", "markers": ["package.json"], **_node(root)})

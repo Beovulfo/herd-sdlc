@@ -68,7 +68,7 @@ Optional, in `herd.toml`. All of them: [Settings](https://github.com/Beovulfo/he
 | `[models]` | `design = "sonnet"`, `build = "haiku"` |
 | `[worktree] required = true` | off |
 | `[pr] open = true` | off; `herd verify` refreshes description; `--draft`, `--milestone NAME` |
-| `[test] command` | `pytest`, from `herd detect` |
+| `[test] command` | `uv run pytest` with `uv.lock`, else `pytest` |
 | `herd init --branch <name>` | branch `herd/<slug>` |
 
 ## Benchmark
@@ -125,7 +125,7 @@ New here? Try a [good first issue](https://github.com/Beovulfo/herd-sdlc/labels/
 
 ## Status
 
-Version 0.19.3 ([changelog](CHANGELOG.md)). The local autopilot works; CI tests Python 3.11, 3.12 and 3.13.
+Version 0.19.4 ([changelog](CHANGELOG.md)). The local autopilot works; CI tests Python 3.11, 3.12 and 3.13.
 Not yet done: many live runs across project types, and issue-to-pull-request automation on GitHub.
 Checks run as shell commands with your permissions: read a task file as you read code.
 

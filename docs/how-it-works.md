@@ -74,7 +74,7 @@ All optional, in `herd.toml` at the project root. Without it, Herd uses these de
 | `[models]` | `design = "sonnet"`, `build = "haiku"` | Which model designs and which builds ([Models](#models)) |
 | `[worktree] required = true` | off | Every task starts in its own git worktree |
 | `[pr] open = true` | off | Herd may push the task branch and open its pull request |
-| `[test] command` | off: the python test command of `herd detect` | The command that runs an added or changed test file in `herd done`; pytest when a word of it is `pytest` (e.g. `uv run pytest`) |
+| `[test] command` | off: the python test command of `herd detect` (`uv run pytest` with a `uv.lock`, else `pytest`) | The command that runs an added or changed test file in `herd done`; pytest when a word of it is `pytest` (e.g. `uv run pytest`) |
 
 All settings: [Settings](https://github.com/Beovulfo/herd-sdlc/wiki/Settings).
 

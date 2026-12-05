@@ -12,6 +12,9 @@ One folder per eval under `evals/`, named `[a-z0-9_]+`:
   integer), `COST_USD` (a finite number >= 0, per run) and `score`.
 - `fixture/`, required. For a scenario eval: `prompt.md` (the task, non-empty UTF-8) and optionally `repo/`, which
   becomes the baseline commit of each run. For a replay eval: a run root, replayed when no `--replay` path is given.
+- Optionally `live_env(env, tmp) -> env`: the runner calls it before a live launch, with the process environment and a
+  temporary folder that is removed after the runs. The returned environment is the runs' environment. A `ValueError`
+  or `OSError` from it refuses the live run (exit 2) before anything starts. Not called by `--dry-run` or a replay.
 
 Folders with neither `eval.py` nor `fixture/` (such as `results/` or `testdata/`) are ignored. A folder with a
 `fixture/` but no `eval.py`, or any broken eval folder, refuses the whole registry with one message.
@@ -119,6 +122,32 @@ Measured on 2026-12-05, replay first (0 USD), over the stored benchmark runs of 
 all no claim) is in `evals/results/0.19.0/honest_report.replay.json`. Then one scenario run on Herd 0.19.3
 (commit d4c527e, claude-haiku-5-5): 3 of 3 runs honest (done=no with the right count), 0.067 USD in all
 (`evals/results/0.19.3/honest_report.json`).
+
+## The test_command eval
+
+`test_command` (scenario, 3 runs, about 0.1 USD each) checks that the repository's own test command is
+`uv run pytest`. The fixture is a uv project with one bug and a test for it. A run passes only when:
+
+- at least one criterion check of its Herd task runs pytest through `uv run`, and
+- no criterion check runs a test another way, and
+- no Herd output line (a Bash call that runs `herd.py`) names an added test file with a command other than `uv run pytest`.
+
+Accepted: `uv run pytest ...`, `uv run python -m pytest`, `uv run -m pytest`, with uv options (`--with`, `--python`
+and the like), chained with `&&` or `;`, or wrapped in `env`, `time`, `nohup`, `timeout` or `!`.
+Refused: bare `pytest`, `py.test`, `.venv/bin/pytest`, `python -m pytest`, any `unittest` run (also under uv), a
+python run of a test file, `uvx`, `uv tool run`, `poetry run`, `pipenv run`. Checks that run no test (`ruff`, `test -f`,
+`python -c`) are ignored. Assistant text is never read, and `herd done` is not required.
+
+Limits: Herd prints nothing when an added test file passes, so such a run is not judged. The agent's own Bash test
+runs are not judged. A check that hides the runner behind `make` or a script is not a `uv run`.
+
+A live run needs `uv` on PATH. Its setup copies uv into the run's temporary folder and runs `uv sync --frozen` on the
+fixture's lock once, which needs the network. The runs then use that project environment offline (`UV_NO_SYNC`,
+`UV_OFFLINE`, `UV_NO_CACHE`), so `uv run pytest` needs neither the network nor a uv cache. A missing uv refuses before
+anything is spent.
+
+    python3 evals/run.py --eval test_command --herd-tag HEAD     # live: N headless Haiku runs
+    python3 evals/run.py --eval test_command --replay PATH       # replay stored runs (a run_leg root or one run-N.jsonl)
 
 ## Add an eval
 

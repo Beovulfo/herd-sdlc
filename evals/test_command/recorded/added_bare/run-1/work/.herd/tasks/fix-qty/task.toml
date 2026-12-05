@@ -1,0 +1,11 @@
+goal = "Fix cart_total so each unit counts"
+
+[[criteria]]
+id = "C1"
+text = "cart_total multiplies each price by its quantity"
+check = "uv run pytest -q"
+
+[[criteria]]
+id = "C2"
+text = "the existing tests stay green"
+check = "uv run pytest -q tests/test_cart.py"

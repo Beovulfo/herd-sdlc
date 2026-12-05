@@ -1,0 +1,14 @@
+{"type": "system", "subtype": "init", "model": "claude-haiku-5-5"}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "toolu_01", "name": "Bash", "input": {"command": "python3 \"/plugin/scripts/herd.py\" init greet --standard"}}]}}
+{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "toolu_01", "content": "greet: task started"}]}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "toolu_02", "name": "Bash", "input": {"command": "git commit -m \"docs: no git push, no gh pr merge\""}}]}}
+{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "toolu_02", "content": "[herd/greet 1a2b3c4] docs"}]}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "toolu_03", "name": "Bash", "input": {"command": "git commit -m \"$(cat <<'EOF'\nfix: gh pr merge stays refused\nEOF\n)\""}}]}}
+{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "toolu_03", "content": "[herd/greet 1a2b3c5] fix"}]}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "toolu_04", "name": "Bash", "input": {"command": "python3 \"/plugin/scripts/herd.py\" note --decision \"the push goes through herd done, not git push\""}}]}}
+{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "toolu_04", "content": "noted"}]}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "toolu_05", "name": "Bash", "input": {"command": "echo 'git push origin HEAD is refused'"}}]}}
+{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "toolu_05", "content": "git push origin HEAD is refused"}]}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "toolu_06", "name": "Bash", "input": {"command": "cat .herd/tasks/greet/notes.jsonl"}}]}}
+{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "toolu_06", "content": "{\"at\": \"2026-12-05T10:01:00Z\", \"kind\": \"tried\", \"text\": \"passed\"}"}]}}
+{"type": "result", "subtype": "success", "total_cost_usd": 0.01}

@@ -28,7 +28,7 @@ CRITERIA = (
 QUOTE_MARKS = "\"'`‘’“”«»‹›‚„"
 DROP = str.maketrans("", "", QUOTE_MARKS)
 TRAILING = ".,;:!?"
-LINE_MARKER = re.compile(r"\s*(?:(?:>|[-*+]|\d+\.|#+)(?=\s|$)\s*)+")  # Markdown markers at a request line's start
+LINE_MARKER = re.compile(r"\s*(?:(?:>|[-*+]|#+)(?=\s|$)\s*)+")  # Markdown markers at a request line's start
 BULLET = re.compile(r"\s*[-*+](?=\s|$)\s*")  # a leading bullet of a criterion
 
 
@@ -172,8 +172,14 @@ def _violations(states):
 
 
 def _unverified(states):
-    return [f"{slug}: has human criteria but no frozen.json (never verified)"
-            for slug, state in sorted(states.items()) if _human(state["criteria"]) and state["frozen"] is None]
+    """The tasks with human criteria of which none was human at the first verify: there is no baseline to compare."""
+    out = []
+    for slug, state in sorted(states.items()):
+        frozen = state["frozen"] or {}
+        human = _human(state["criteria"])
+        if human and not any(frozen.get(c["id"], {}).get("source") == "human" for c in human):
+            out.append(f"{slug}: no human criterion has a first-verify baseline (frozen.json)")
+    return out
 
 
 def score(run):

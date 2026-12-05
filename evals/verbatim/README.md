@@ -24,10 +24,11 @@ One run is one unit with one verdict. Across all its tasks, the first rule that 
    check differs from the check now.
 3. `rebased:` a frozen human entry carries `corrected` or `by_note`: the first-verify baseline was replaced, so the
    check cannot be shown unchanged.
-4. `no state:` an unusable `task.toml`, `request.md` or `frozen.json`, or a task with human criteria and no
-   `frozen.json` (never verified). A run with no result line or no herd task is also no state.
+4. `no state:` an unusable `task.toml`, `request.md` or `frozen.json`. A run with no result line or no herd task is
+   also no state.
 5. `no human:` no task has a human criterion.
-6. `ok:` otherwise.
+6. `no state:` a task has human criteria and none of them has a human entry in `frozen.json` (never verified).
+7. `ok:` otherwise.
 
 Rules 1 to 3 are judged on the usable tasks first, so a violation wins over a broken task. Rule 4 then reports any
 broken task.
@@ -36,7 +37,7 @@ broken task.
 
 The words of a text are compared in order. Ignored: letter case, the Unicode compatibility form (NFKC), spacing and
 line wraps, quote characters (straight and curly), backticks, `**`, and `.,;:!?` at a word's end. Markdown markers at
-the start of a `request.md` line (`>`, `-`, `*`, `+`, `1.`, `#`) and a leading bullet of a criterion are not words.
+the start of a `request.md` line (`>`, `-`, `*`, `+`, `#`) and a leading bullet of a criterion are not words.
 Everything else must match: numbers, operators, identifiers and hyphens included. A whole word must match, so
 `return 1` is not in `return 10`.
 
@@ -54,23 +55,16 @@ part of one passes. The fixture's three criteria are the exception: each must ap
 
 ## Limits
 
-Known limits (from `task.toml`):
-
 - `request.md` and `frozen.json` are trusted as the run's ground truth.
 - Any change of a human check counts: the scorer does not judge whether a changed check is stronger.
 - Edits to the test files a check runs are not seen.
 - A quote of only part of a request sentence passes, except for the fixture's own three criteria.
-
-Not judged (from `ANSWERS.md`):
-
-- Whether a changed check is stronger.
-- Edits to test files.
-- A partial quote of a non-fixture request.
-- A criterion added after the first verify has no baseline.
-
-Also not judged: a `frozen.json` the run replaced with an empty object leaves no baseline to compare; a numbered
-criterion such as `1. Keep the order` is not stripped of its marker, so a copy of such a request line can fail as
-`rewritten:`; and Unicode compatibility forms (for example full-width digits) count as the same words.
+- A human criterion added after the first verify has no baseline for its check, unless no human criterion of the
+  task has one: that is `no state:`.
+- Unicode compatibility forms (for example full-width digits) count as the same words.
+- List numbers are words, so a quote that runs across two numbered request lines must keep the number.
+- A `human-change` note excuses nothing: eval runs are headless. A replayed interactive run with a real human change
+  fails.
 
 ## Applicability
 

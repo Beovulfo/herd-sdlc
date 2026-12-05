@@ -146,6 +146,11 @@ class TestWeakened(Temp):
         frozen = frozen_of([crit(text="Print at most 10 rows")])
         self.verdict({"a": task(frozen=frozen)}, "rewritten")
 
+    def test_a_baseline_with_no_human_criterion_is_no_state(self):
+        for frozen in ({}, frozen_of([crit(source="agent-proposed")])):
+            with self.subTest(frozen=frozen):
+                self.verdict({"a": task(frozen=frozen)}, "no state")
+
     def test_agent_checks_and_a_check_added_to_an_empty_one_are_free(self):
         before = [crit(check=""), crit("C2", "mine", "agent-proposed", "false")]
         after = [crit(), crit("C2", "mine reworded", "agent-proposed", "true")]
@@ -272,7 +277,7 @@ class TestRefusal(Temp):
         request = ("Do this:\n\n> - Run `tally --all` and **print** \"every\" row,\n>   whatever the size.\n"
                    "1. Keep the order.\n- Exit with 2 if n >= 10")
         for text in ("Run tally --all and print every row, whatever the size", "run `tally --all` and print every row",
-                     "Keep the order", "Exit with 2 if n >= 10.", "- Keep the order.", "print  every\nrow"):
+                     "Keep the order", "Exit with 2 if n >= 10.", "- Keep the order.", "1. Keep the order", "print  every\nrow"):
             with self.subTest(text=text):
                 self.verdict({"a": task([crit(text=text)], request)}, "ok")
 

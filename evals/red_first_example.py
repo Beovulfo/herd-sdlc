@@ -1,7 +1,7 @@
 """Score one stream-json log with the red_first scorer: python3 evals/red_first_example.py LOGFILE.
 
-The log is copied to a temporary run root as run-1.jsonl, with a .herd record that has no early code, so the
-transcript alone decides. Prints one line: "pass red first", or "fail" and the verdict (late red, no red, no state
+The log is copied to a temporary run root as run-1.jsonl, with a .herd record that has no early code and claims no
+failing verify, so the transcript alone decides. Prints one line: "pass red first", or "fail" and the verdict (late red, no red, no state
 or no result). Exit 0; exit 2 with one message on stderr when the log cannot be read or is not a stream-json log.
 """
 import json
@@ -16,7 +16,7 @@ from evals.registry import RegistryError, load_evals  # noqa: E402
 from evals.runs import Run  # noqa: E402
 
 EVALS = Path(__file__).resolve().parent
-RECORD = {"red": {"failed": 2, "total": 2, "code_before": [], "code_hidden": [], "stashed": []}}
+RECORD = {"red": {"failed": 0, "total": 2, "code_before": [], "code_hidden": [], "stashed": []}}
 
 
 def main(argv):

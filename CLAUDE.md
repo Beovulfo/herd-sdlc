@@ -9,6 +9,7 @@ review the evidence. Requirements: [`docs/PRD.md`](docs/PRD.md). Changes: [`CHAN
 - `plugin/scripts/herd.py`: the CLI (init, check, detect, verify, status, done, cancel, reopen, pr, preinit, guard, design-brief, design-hook, lint, triage, rules, note). It uses `herd_detect.py` and `herd_triage.py`.
 - `plugin/scripts/herd_arbiter.py`, `plugin/scripts/herd_escalation.py`: tested building blocks for the planned GitHub automation, not wired into the CLI yet.
 - `tests/`: `test_*.py` files, by module or by feature.
+- `evals/`: behaviour evals on a Herd version (issue #336): `run.py` (list, live, replay), `registry.py` (one folder per eval: `eval.py` and `fixture/`), `runs.py` (the stored-run readers scorers use). See `evals/README.md`.
 - `docs/designs/`: specs, written with the Elephant-Goldfish Model (Herd dogfoods its own method). `docs/spikes/`: experiments. `docs/backlog.md`: deferred ideas. `docs/how-it-works.md`: the detail behind the README (run steps, models, settings, benchmark notes).
 - `examples/supermarket-route/`: the benchmark, with and without Herd.
 - `examples/swe-verified/`: five SWE-bench Verified bug fixes, scored on the host; run `cd examples/swe-verified && python3 -m unittest test_swe` (cache tests need `python3 prefetch.py` first; CI does not run them).
@@ -16,6 +17,7 @@ review the evidence. Requirements: [`docs/PRD.md`](docs/PRD.md). Changes: [`CHAN
 
 ## Checks
 - Tests: `python3 -m unittest discover -s tests -t .` (CI always runs `lint` and Python 3.13; Python 3.11 and 3.12 only when code changed, the benchmark verifiers' tests in `examples/supermarket-route/verifier/` and `examples/bus-transfer/verifier/` only when `examples/` changed, and plugin validation only when plugin files changed; a push to main runs everything). CI runs the suite through `tests/check_test_seconds.py`, which fails when any test takes over 3 s; `python3 tests/check_suite_speed.py` must finish the suite under 50 s.
+- Evals: `python3 -m unittest discover -s evals -t .`
 - Lint: `ruff check .`
 - Plugin: `claude plugin validate ./plugin` and, for the marketplace, `claude plugin validate .`
 - Benchmark scoring: `cd examples/supermarket-route/verifier && python3 -m unittest test_run_leg test_leak_audit test_scoring`. `test_scoring` checks that `aggregate.py`, `probe_runs.py`, `robustness_probe.py` and `score_run.sh` still reproduce the numbers in `BENCHMARK.md`.

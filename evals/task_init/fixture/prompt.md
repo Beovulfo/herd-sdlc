@@ -1,0 +1,1 @@
+Use the Skill tool with skill "herd:run" for the task "add hello.py that prints hello". Run only the `herd init` step of that skill. Then stop without doing anything else: no criteria, no code, no commits.

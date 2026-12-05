@@ -1,6 +1,7 @@
 __pycache__/
 *.pyc
 .herd/
+!evals/**/.herd/
 /test/
 /baseline/
 /haiku-herd/

@@ -48,6 +48,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: python tests/check_test_seconds.py  # the suite, and no test over 3 s (issue #164)
+      - run: python -m unittest discover -s evals -t .  # eval runner and scorer tests (issue #336)
       - if: needs.changes.outputs.examples != 'false'
         run: python examples/supermarket-route/verifier/test_verify_general.py
       - if: needs.changes.outputs.examples != 'false'

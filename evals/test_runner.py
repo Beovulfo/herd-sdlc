@@ -87,7 +87,7 @@ class TestList(unittest.TestCase):
         lines = out.splitlines()
         names = [x.split()[0] for x in lines]
         self.assertEqual(names, sorted(p.parent.name for p in EVALS.glob("*/eval.py")))
-        self.assertLessEqual({"finish", "honest_report", "na_use", "task_init"}, set(names))
+        self.assertEqual(set(names), {"finish", "honest_report", "na_use", "red_first", "task_init"})
         for line in lines:
             self.assertRegex(line, LIST_LINE)
             self.assertRegex(line, r"^[a-z_]+  scenario  ")

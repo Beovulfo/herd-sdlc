@@ -158,8 +158,8 @@ class TestLiveRefusals(LiveCase):
         self.assertFalse((self.root.parent / "runs" / "run-1").exists())
 
     def test_over_budget_starts_nothing(self):
-        code, _, err = self.live("--runs", "4", "--max-usd", "1")
-        self.assert_refused(code, err, "1.20 USD")
+        code, _, err = self.live("--runs", "21", "--max-usd", "1")
+        self.assert_refused(code, err, "1.05 USD")
         self.assertIn("over --max-usd 1", err)
 
     def test_an_existing_result_is_refused_before_anything_starts(self):

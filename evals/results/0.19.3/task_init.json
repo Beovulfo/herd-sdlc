@@ -1,0 +1,22 @@
+{
+  "eval": "task_init",
+  "kind": "scenario",
+  "mode": "live",
+  "herd_version": "0.19.3",
+  "herd_ref": "08597eb25803528204decb187ae728ecc0c9823d",
+  "model": "claude-haiku-5-5",
+  "passed": 1,
+  "total": 1,
+  "pass_rate": 1.0,
+  "cost_usd": 0.0072796300000000005,
+  "runs": [
+    {
+      "run": 1,
+      "passed": true,
+      "detail": "herd init ran without error; task hello-py has a task.toml with a goal",
+      "finished": true,
+      "cost_usd": 0.0072796300000000005,
+      "subtype": "success"
+    }
+  ]
+}

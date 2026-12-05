@@ -375,8 +375,8 @@ class Refusal(Attack):
             shutil.rmtree(root)
 
     def test_over_budget_is_refused_by_plain_arithmetic(self):
-        runs = 5
-        self.assertGreater(runs * 0.30, 1.0)
+        runs = 25
+        self.assertGreater(runs * 0.05, 1.0)
         code, _, err = invoke(["--eval", "task_init", "--herd-tag", "HEAD", "--runs", str(runs), "--dry-run",
                                "--results", str(self.results), "--root", str(self.tmp / "runs")])
         self.assertEqual(code, 2, err)

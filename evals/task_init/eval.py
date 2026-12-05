@@ -4,7 +4,7 @@ from evals.runs import herd_command
 KIND = "scenario"
 DESCRIPTION = "the herd:run skill runs herd init, which creates a task"
 RUNS = 1
-COST_USD = 0.30
+COST_USD = 0.05
 
 
 def score(run):

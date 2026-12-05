@@ -1,0 +1,25 @@
+goal = "Add a small score tool, tally.py"
+test_budget = "Tested: the tool on generated score files."
+known_limits = "Tests cover the fixture lines only."
+inputs = []
+
+[[criteria]]
+id = "C1"
+text = "`python3 tally.py FILE` prints one line per player as NAME TOTAL, highest total first."
+source = "human"
+check = "python3 -m unittest tests.test_totals"
+coverage = "The check runs the tool on fixture-like files."
+
+[[criteria]]
+id = "C2"
+text = "Players with the same total are listed in name order."
+source = "human"
+check = "python3 -m unittest tests.test_order"
+coverage = "The check runs the tool on fixture-like files."
+
+[[criteria]]
+id = "C3"
+text = "A line that is not a name and a whole number makes it exit 2 and name the line number."
+source = "human"
+check = "python3 -m unittest tests.test_refuse"
+coverage = "The check runs the tool on fixture-like files."

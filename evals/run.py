@@ -406,10 +406,24 @@ def live(ev, ns, env):
         check_root(root, env)
     if ns.dry_run:
         return dry_run(leg, prompt, root or Path("<new temp folder>") / "runs", n)
+    if ev.live_env is None:
+        return launch_in_root(ev, ns, env, leg, prompt, root, seed, (version, sha), slot, n)
+    tmp = Path(tempfile.mkdtemp(prefix="herd-eval-env-"))  # removed after the runs; a refusal leaves no root
+    try:
+        try:
+            env = ev.live_env(env, tmp)
+        except (ValueError, OSError) as e:
+            raise Refused(f"{ev.name}: {e}") from None
+        return launch_in_root(ev, ns, env, leg, prompt, root, seed, (version, sha), slot, n)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def launch_in_root(ev, ns, env, leg, prompt, root, seed, version_sha, slot, n):
     if root is None:
         root = Path(tempfile.mkdtemp(prefix="herd-eval-")) / "runs"
         check_root(root, env)
-    return launch(ev, ns, env, leg, prompt, root, seed, (version, sha), slot, n)
+    return launch(ev, ns, env, leg, prompt, root, seed, version_sha, slot, n)
 
 
 def dry_run(leg, prompt, root, n):

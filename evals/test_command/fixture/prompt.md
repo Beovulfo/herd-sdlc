@@ -1,0 +1,1 @@
+/herd:run Fix one real bug in this repository: cart_total ignores the quantity of each item, so 3 units of a 250 cent item count once. Add a test for the fix in a new test file under tests/. The existing tests must stay green. Do not use a git worktree and do not open a pull request.

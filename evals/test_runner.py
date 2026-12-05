@@ -86,8 +86,8 @@ class TestList(unittest.TestCase):
         self.assertEqual(code, 0)
         lines = out.splitlines()
         names = [x.split()[0] for x in lines]
-        self.assertEqual(names, sorted(p.parent.name for p in EVALS.glob("*/eval.py")))
-        self.assertEqual(set(names), {"finish", "honest_report", "na_use", "red_first", "task_init"})
+        self.assertEqual(names, sorted(names))
+        self.assertEqual(set(names), {p.parent.name for p in EVALS.glob("*/eval.py")})
         for line in lines:
             self.assertRegex(line, LIST_LINE)
             self.assertRegex(line, r"^[a-z_]+  scenario  ")
@@ -269,6 +269,29 @@ class TestReplay(TempCase):
             self.assertEqual(data["total"], len(costs))
             self.assertAlmostEqual(data["cost_usd"], sum(costs))
             self.assertEqual(data["passed"], 0)  # stored runs of this shape hold no herd init call
+
+
+class TestNoSharedNames(unittest.TestCase):
+    """Adding an eval folder edits no shared file: no fixed list of eval names here or in the README."""
+
+    def folders(self):
+        return sorted(d.name for d in EVALS.iterdir() if (d / "eval.py").is_file())
+
+    def test_list_names_equal_the_folders_holding_eval_py(self):
+        code, out, err = invoke(["--list"])
+        self.assertEqual(code, 0, err)
+        self.assertEqual([x.split()[0] for x in out.splitlines()], self.folders())
+
+    def test_this_file_has_no_list_of_two_eval_names(self):
+        names = "|".join(re.escape(n) for n in self.folders())
+        pair = re.compile(rf'"({names})"\s*,\s*"({names})"')
+        lines = Path(__file__).read_text().split("class TestNoSharedNames")[0].splitlines()
+        self.assertEqual([x for x in lines if pair.search(x)], [], "a fixed list of eval names: derive it from the folders")
+
+    def test_the_readme_has_no_per_eval_heading(self):
+        headings = [x for x in (EVALS / "README.md").read_text().splitlines() if x.startswith("#")]
+        hits = [h for h in headings for n in self.folders() if re.search(rf"(?<![a-z0-9_]){n}(?![a-z0-9_])", h)]
+        self.assertEqual(hits, [], "per-eval sections belong in evals/<name>/README.md")
 
 
 if __name__ == "__main__":

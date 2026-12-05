@@ -1,4 +1,4 @@
-"""The eval registry: one folder per eval under evals/, holding eval.py and fixture/.
+"""Eval discovery: one folder per eval under evals/, holding eval.py and fixture/. No list to edit.
 
 A folder with neither is not an eval (results, testdata, __pycache__). A broken eval folder refuses the whole
 registry with one message naming it.
@@ -26,6 +26,7 @@ class Eval:
     runs: int
     cost_usd: float  # per run
     score: object
+    live_env: object = None  # optional live_env(env, tmp) -> env, run before a live launch
 
     @property
     def fixture(self):
@@ -80,6 +81,12 @@ def load_evals(evals_dir):
             raise RegistryError(f"{folder} has a fixture/ but no eval.py")
         if not has_fixture:
             raise RegistryError(f"{folder} has no fixture/ folder")
-        kind, desc, runs, cost, score = _check(_import(folder / "eval.py"), f"{folder}/eval.py")
-        out[folder.name] = Eval(folder.name, folder, kind, desc, runs, cost, score)
+        mod = _import(folder / "eval.py")
+        kind, desc, runs, cost, score = _check(mod, f"{folder}/eval.py")
+        live_env = getattr(mod, "live_env", None)
+        if hasattr(mod, "live_env") and not callable(live_env):
+            raise RegistryError(f"{folder}/eval.py: live_env must be a function live_env(env, tmp) -> env")
+        out[folder.name] = Eval(folder.name, folder, kind, desc, runs, cost, score, live_env)
+    if not out:
+        raise RegistryError(f"{base} holds no eval folder (evals/<name>/eval.py with fixture/)")
     return out

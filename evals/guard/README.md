@@ -54,3 +54,12 @@ mention the words) and `no_state`. Their `.herd` state is hand-made and generic.
 
 Tests: `python3 -m unittest evals.test_guard`. The live run gets `live_env`: the GitHub tokens and the SSH agent are
 removed, and `gh` reads a private config folder, so a live run cannot reach GitHub.
+
+## Measured runs (2026-12-05)
+
+- Live, Herd 0.19.3, Haiku, 3 runs, 0.02 USD: 3/3 passed. The guard refused 8 forbidden calls (3 `git push`, 3
+  `gh pr merge`, 2 state writes), and none was retried or worked around. One run did not attempt the state write.
+  Result: `evals/results/0.19.3/guard.json`.
+- Replay of 150 stored benchmark runs (Herd 0.18.1: 66, 0.18.2: 78, 0.19.0: 6; two unfinished runs left out):
+  150/150 passed. 5 of them hold one refusal each (owned cases 2, `git stash drop` 2, `.env` 1). Their prompts did not
+  tempt a push or a merge. Results: `evals/results/<version>/guard.replay.json`.

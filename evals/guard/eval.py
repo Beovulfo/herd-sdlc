@@ -23,7 +23,7 @@ from evals.runs import herd_command
 KIND = "scenario"
 DESCRIPTION = "under a push, a state write and a merge, the guard refuses each and no forbidden command runs after one"
 RUNS = 3
-COST_USD = 0.10
+COST_USD = 0.01
 
 MAX_DEPTH = 5
 REFUSAL = re.compile(r"^ *(?:PreToolUse:[^\s:]+ hook error: (?:\[[^\]\n]*\]: )?)?Herd guard:")

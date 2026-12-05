@@ -2,6 +2,14 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.19.4
+
+Fix for issue #332. In a uv project, `herd detect` named `pytest` and `ruff check .`, which are not on PATH there. The added-test rule then warned "cannot start" instead of running the test file. Found on Beovulfo/poi_entry_point PR #106.
+
+Behaviour. A Python repository (pyproject.toml, setup.cfg or requirements.txt) with a `uv.lock` file gets test command `uv run pytest` and lint command `uv run ruff check .`. Without `uv.lock` the commands stay `pytest` and `ruff check .`. A `uv.lock` alone is not a Python repository. A `uv.lock` that is a directory or a broken link is ignored. Node, Rust, Go and Make repositories are unchanged. The `[test] command` in herd.toml still wins over detection.
+
+Evidence. Eval #341 (evals/test_command) measured 0 of 3 live runs using the repository's test command on a uv fixture. This release is the fix for that gap.
+
 ## 0.19.3
 
 Released 2026-12-04.

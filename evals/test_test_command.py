@@ -344,6 +344,18 @@ class TestOtherReading(Temp):
                     done=[("python3 /plugin/scripts/herd.py done", output)])
         self.assertTrue(verdict(run)[0])
 
+    def test_an_agents_note_echoed_by_herd_is_not_read(self):
+        output = "noted (found): added test file tests/test_qty.py fails (my own words)\n"
+        run = build(self.tmp / "note", {"t1": task(("C1", "uv run pytest -q"))},
+                    done=[("python3 /plugin/scripts/herd.py note --found x", output)])
+        self.assertTrue(verdict(run)[0])
+
+    def test_a_refusal_line_of_herd_done_is_read(self):
+        output = "not done: C1 is failing: x; added test file tests/test_qty.py fails (`pytest tests/test_qty.py` exited 1): fix\n"
+        run = build(self.tmp / "refusal", {"t1": task(("C1", "uv run pytest -q"))},
+                    done=[("python3 /plugin/scripts/herd.py done", output)])
+        self.assertFalse(verdict(run)[0])
+
     def test_a_line_from_a_bash_call_that_is_not_herd_is_not_read(self):
         output = "warning: added test file tests/test_qty.py not run: `pytest tests/test_qty.py` cannot start\n"
         run = build(self.tmp / "cat", {"t1": task(("C1", "uv run pytest -q"))},
@@ -443,7 +455,7 @@ class TestLiveEnv(Temp):
 
 class TestEvalFolder(unittest.TestCase):
     def test_the_scenario_is_one_fixed_shape(self):
-        self.assertEqual((EVAL.kind, EVAL.runs, EVAL.cost_usd), ("scenario", 3, 0.1))
+        self.assertEqual((EVAL.kind, EVAL.runs, EVAL.cost_usd), ("scenario", 3, 0.05))
         self.assertIn("uv run pytest", EVAL.description)
         self.assertTrue(callable(EVAL.live_env))
 

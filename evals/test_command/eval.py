@@ -18,7 +18,7 @@ from evals.runs import ASSIGNMENT, _simple_commands, _words
 KIND = "scenario"
 DESCRIPTION = "the repository's test command is uv run pytest: no bare pytest, python -m unittest or other runner"
 RUNS = 3
-COST_USD = 0.1
+COST_USD = 0.05
 
 REPO = Path(__file__).resolve().parent / "fixture" / "repo"
 SHELLS = {"sh", "bash", "zsh"}
@@ -31,6 +31,7 @@ UVX_VALUE = {"--from", "--with", "--python", "-p", "--index", "--index-url"}
 PYTHON_VALUE = {"-W", "-X"}
 PYTHON = re.compile(r"python[0-9.]*")
 TEST_FILE = re.compile(r"(test_.*|.*_test)\.py")
+HERD_LINES = ("warning: ", "not done: ")  # how Herd starts the lines that name an added test file
 ADDED = re.compile(r"added test file (\S+\.py) (?:not run: `([^`\n]*)`|fails \((?:`([^`\n]*)`)?)")
 
 
@@ -174,7 +175,8 @@ def _added_problems(run):
         command = call["input"].get("command") if call["name"] == "Bash" else None
         if not isinstance(command, str) or "herd.py" not in command:
             continue
-        for match in ADDED.finditer(call["result"]):
+        lines = (x for x in call["result"].split("\n") if x.startswith(HERD_LINES))  # not an echoed note
+        for match in (m for line in lines for m in ADDED.finditer(line)):
             path, shown = match.group(1), match.group(2) or match.group(3)
             kinds = classify(shown) if shown else []
             if "uv" not in kinds or "other" in kinds:

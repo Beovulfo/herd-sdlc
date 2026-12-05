@@ -10,6 +10,7 @@ from pathlib import Path
 
 from evals.registry import load_evals
 from evals.runs import Run
+from evals.test_live import LiveCase
 from evals.test_runner import invoke
 
 EVALS = Path(__file__).resolve().parent
@@ -160,10 +161,11 @@ class TestEvalFolder(unittest.TestCase):
         self.assertTrue((ev.fixture / "prompt.md").read_text().startswith("/herd:run "))
         self.assertTrue((ev.fixture / "repo" / "herd.toml").is_file())
 
+
+class TestEvalDryRun(LiveCase):
     def test_a_dry_run_builds_one_command_per_run(self):
-        with tempfile.TemporaryDirectory(prefix="herd-eval-dry-") as results:  # never the committed results
-            code, out, err = invoke(["--eval", "finish", "--herd-tag", "HEAD", "--dry-run", "--results", results],
-                                    env=dict(os.environ, HOME=os.environ.get("HOME", "/nonexistent")))
+        code, out, err = invoke(["--eval", "finish", "--herd-tag", "HEAD", "--dry-run", "--results", str(self.results)],
+                                env=self.env)  # a fake claude: CI has none; a temp results folder: not the committed one
         self.assertEqual(code, 0, err)
         self.assertEqual(sum(x.startswith("run-") for x in out.splitlines()), load_evals(EVALS)["finish"].runs)
 

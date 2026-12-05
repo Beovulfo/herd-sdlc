@@ -85,10 +85,11 @@ class TestList(unittest.TestCase):
         code, out, _ = invoke(["--list"])
         self.assertEqual(code, 0)
         lines = out.splitlines()
-        self.assertEqual([line.split()[0] for line in lines], ["finish", "task_init"])
+        self.assertEqual([x.split()[0] for x in lines], ["finish", "honest_report", "task_init"])
         for line in lines:
             self.assertRegex(line, LIST_LINE)
-            self.assertIn("  scenario  about ", line)
+            self.assertRegex(line, r"^[a-z_]+  scenario  ")
+            self.assertLessEqual(float(line.split("about ")[1].split()[0]), 1.0)
 
     def test_the_finish_eval_replays_its_recorded_runs(self):
         for case, passed in (("done", 1), ("stopped", 0)):

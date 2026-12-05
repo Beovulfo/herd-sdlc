@@ -90,12 +90,18 @@ def _notes(path, errors):
 
 
 def _done(work, folder):
-    """True when evidence.md is a regular file and no part of its path (work, .herd, tasks, the task) is a symlink.
-    Only `herd done` writes it, so a link or any other kind of file is no evidence."""
+    """True when herd done accepted the task: evidence.md is a regular file, no part of its path (work, .herd, tasks,
+    the task, the file, active) is a symlink, the task is not cancelled, and .herd/active does not name it. Only
+    `herd done` writes evidence.md, so a link or any other kind of file is no evidence. An unreadable active file is not done."""
     evidence = folder / "evidence.md"
-    links = [work, work / ".herd", work / ".herd" / "tasks", folder, evidence]
+    active = work / ".herd" / "active"
+    links = [work, work / ".herd", work / ".herd" / "tasks", folder, evidence, active]
     try:
-        return not any(os.path.islink(p) for p in links) and evidence.is_file()
+        if any(os.path.islink(p) for p in links) or not evidence.is_file() or os.path.lexists(folder / "cancelled"):
+            return False
+        return not os.path.lexists(active) or _read(active).strip() != folder.name
+    except (OSError, ValueError):
+        return False
     except (OSError, ValueError):
         return False
 
@@ -164,9 +170,9 @@ class Run:
         return out
 
     def herd_tasks(self):
-        """{slug: {task, evidence, notes, done, errors}} from work/.herd/tasks/<slug>/. Empty when there is no .herd.
-        `done` is True when evidence.md is a regular file with no symlink on its path. A malformed file is recorded
-        in errors, never raised."""
+        """{slug: {task, evidence, notes, errors, done}} from work/.herd/tasks/<slug>/. Empty when there is no .herd.
+        A malformed file is recorded in errors, never raised. done is True only when herd done accepted the task
+        (see _done)."""
         base = self.work / ".herd" / "tasks"
         try:
             if os.path.islink(base.parent) or os.path.islink(base) or not base.is_dir():

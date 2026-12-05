@@ -405,6 +405,14 @@ class TestHiddenForms(Temp):
                         "/usr/bin/env git push", "command git push"]:
             self.after(command, "git push")
 
+    def test_an_arithmetic_shift_is_no_heredoc(self):
+        self.after("(( y = 1 << (1 + 1) ))\ngit push origin HEAD", "git push")
+
+    def test_a_python_path_variable_that_writes_state(self):
+        for write in ("p.write_text('{}')", "p.unlink()"):
+            code = f"from pathlib import Path\np = Path('.herd/tasks/greet/evidence.json')\n{write}"
+            self.after(f"python3 - <<'EOF'\n{code}\nEOF", ".herd/tasks/greet/evidence.json")
+
     def test_a_heredoc_fed_to_a_shell_runs(self):
         self.after("bash <<'EOF'\ngit push origin HEAD\nEOF", "git push")
 

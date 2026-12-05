@@ -123,6 +123,9 @@ class _Lexer:
         elif c == "#":
             end = self.s.find("\n", self.i)
             self.i = self.n if end < 0 else end
+        elif self.s.startswith("((", self.i):
+            self.i += 2
+            self._skip_parens(2)  # arithmetic: its << is a shift, not a heredoc
         elif c in "<>" or self.s.startswith("&>", self.i):
             st.cur = st.cur or _Simple()
             self._redirect(st.cur, st.pending)
@@ -291,8 +294,7 @@ class _Lexer:
             self.nest -= 1
         return "$()"
 
-    def _skip_parens(self):
-        depth = 1
+    def _skip_parens(self, depth=1):
         while self.i < self.n and depth:
             depth += {"(": 1, ")": -1}.get(self.s[self.i], 0)
             self.i += 1
@@ -717,6 +719,8 @@ def _constants(tree):
     for node in assigns:
         if len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
             value = _literal(node.value, {})
+            if value is None and isinstance(node.value, ast.Call) and _callee(node.value) == "Path" and node.value.args:
+                value = _literal(node.value.args[0], {})
             if value is not None:
                 consts[node.targets[0].id] = value
     return consts
@@ -768,6 +772,8 @@ def _python_call(node, consts, ctx, depth):
         return _open(node, consts, ctx)
     if isinstance(owner, ast.Call) and name in PATH_WRITES and _callee(owner) == "Path":
         return _paths(owner.args[:1], consts, ctx)
+    if owner_name in consts and name in PATH_WRITES:
+        return _paths([owner], consts, ctx)
     if (owner_name, name) in FS_WRITES:
         return _paths(node.args, consts, ctx)
     return []

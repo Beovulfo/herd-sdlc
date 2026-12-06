@@ -18,6 +18,19 @@ class TestLayout(unittest.TestCase):
         self.assertEqual([p["source"] for p in m["plugins"]], ["./plugin"])
         self.assertTrue((PLUGIN / ".claude-plugin" / "plugin.json").is_file())
 
+    def test_codex_marketplace_source(self):
+        marketplace = json.loads((ROOT / ".agents/plugins/marketplace.json").read_text())
+        entry, = marketplace["plugins"]
+        package = ROOT / entry["source"]["path"]
+        self.assertEqual(package, PLUGIN)
+        codex = json.loads((package / ".codex-plugin/plugin.json").read_text())
+        claude = json.loads((package / ".claude-plugin/plugin.json").read_text())
+        self.assertEqual(entry["name"], codex["name"])
+        self.assertEqual(codex["version"], claude["version"])
+        self.assertTrue((package / codex["hooks"]).is_file())
+        self.assertEqual({p.parent.name for p in (package / codex["skills"]).glob("*/SKILL.md")},
+                         {"run", "criteria", "evidence"})
+
     @unittest.skipUnless(shutil.which("claude"), "the claude CLI is not installed (CI runners lack it)")
     def test_install_has_no_examples(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -51,7 +64,7 @@ class TestLayout(unittest.TestCase):
         self.assertEqual(v, top and top.group(1))  # the newest changelog entry names the plugin's version
         self.assertIn("## 0.12.2", cl)
         self.assertEqual(sorted(p.name for p in PLUGIN.iterdir() if p.name != ".DS_Store"),
-                         [".claude-plugin", "LICENSE", "NOTICE", "agents", "assets", "hooks", "scripts", "skills"])
+                         [".claude-plugin", ".codex-plugin", "LICENSE", "NOTICE", "agents", "assets", "hooks", "scripts", "skills"])
 
 
 if __name__ == "__main__":

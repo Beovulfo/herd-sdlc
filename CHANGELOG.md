@@ -2,6 +2,12 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.20.0
+
+Added a Codex marketplace and plugin manifest for Herd's run, criteria and evidence skills. Codex uses
+the current session for design and build, records the request passed with `--request`, and keeps the
+second-look answers and runnable evidence gates. Its hooks cover shell commands and `apply_patch`.
+
 ## 0.19.4
 
 Fix for issue #332. In a uv project, `herd detect` named `pytest` and `ruff check .`, which are not on PATH there. The added-test rule then warned "cannot start" instead of running the test file. Found on Beovulfo/poi_entry_point PR #106.

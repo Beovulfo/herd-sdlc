@@ -164,6 +164,36 @@ class DiffLimit(FixBase):
         herd.verify(self.root, "t1")
         self.assertIn("151 added lines", " ".join(self.fix_problems()))
 
+    def test_generated_images_do_not_use_the_fix_code_budget(self):
+        self.first_verify()
+        images = self.root / "docs/frontage"
+        images.mkdir(parents=True)
+        for i in range(30):
+            (images / f"proof{i}.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        self.grow(2, 1)  # Only two actual code files were modified.
+        evidence = herd.verify(self.root, "t1")
+        self.assertEqual(self.fix_problems(), [])
+        self.assertFalse(any("fix route" in warning for warning in evidence["warnings"]))
+
+    def test_image_types_and_untracked_binary_files_are_not_code(self):
+        self.first_verify()
+        for extension in ("png", "jpg", "jpeg", "gif", "svg", "pdf", "webp"):
+            (self.root / f"generated.{extension}").write_bytes(b"sample")
+        (self.root / "generated.dat").write_bytes(b"\x01\x00\x02")
+        self.grow(2, 1)
+        herd.verify(self.root, "t1")
+        self.assertEqual(self.fix_problems(), [])
+
+    def test_data_files_in_docs_are_not_counted_even_if_text(self):
+        self.first_verify()
+        docs = self.root / "docs"
+        docs.mkdir(exist_ok=True)
+        for i in range(12):
+            (docs / f"proof{i}.json").write_text('{"a": 1}\n')
+        self.grow(2, 1)
+        herd.verify(self.root, "t1")
+        self.assertEqual(self.fix_problems(), [])
+
     def test_tests_and_docs_do_not_count(self):
         self.first_verify()
         (self.root / "tests").mkdir()

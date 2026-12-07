@@ -1530,12 +1530,35 @@ def task_changes(root, start, changed):
                                          if f not in pre or (pre[f] is not None and pre[f] != _file_sha(root, f))]
 
 
+# Generated assets should not make a small source fix exceed the fix-route limit.
+FIX_NONCODE_EXT = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".pdf",
+                   ".webp", ".bmp", ".ico", ".tif", ".tiff", ".avif")
+
+
+def is_fix_code(path, root):
+    """Code for the fix-route budget, excluding docs and binary assets.
+
+    This is narrower than is_code(): its existing red-first semantics stay unchanged.
+    Unreadable files count conservatively rather than silently bypassing the limit.
+    """
+    if not is_code(path, root):
+        return False
+    parts = Path(path).parts
+    if (parts and parts[0].lower() == "docs") or Path(path).suffix.lower() in FIX_NONCODE_EXT:
+        return False
+    try:
+        with (Path(root) / path).open("rb") as stream:
+            return b"\x00" not in stream.read(8192)
+    except OSError:
+        return True
+
+
 def fix_size(root, start, mine):
-    """Code files and added lines since `herd init`, by git; an untracked code file counts its lines. None when `mine`
+    """Source-code files and added lines since `herd init`, excluding docs and binary assets. None when `mine`
     is None (no commit at init). Never low: a file dirty at init that changes again counts all its lines."""
     if mine is None:
         return None
-    code = [f for f in mine if is_code(f, root)]
+    code = [f for f in mine if is_fix_code(f, root)]
     added = {}
     for line in _git(root, "diff", "--numstat", start["head"], "--", *code).decode().splitlines() if code else []:
         n, _, path = line.split("\t", 2)

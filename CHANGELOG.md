@@ -2,6 +2,12 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.19.5
+
+- Fix #349: Generated images (including SVG and PDF), binary assets, and data files under
+  `docs/` do not count against fix-route source-file and added-line limits. Code files
+  still count; red-first checks keep their existing classification.
+
 ## 0.19.4
 
 Fix for issue #332. In a uv project, `herd detect` named `pytest` and `ruff check .`, which are not on PATH there. The added-test rule then warned "cannot start" instead of running the test file. Found on Beovulfo/poi_entry_point PR #106.

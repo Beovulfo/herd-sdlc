@@ -682,7 +682,8 @@ def init_task(root, slug, goal, quick_check=None, request=None, seen_in=None, fi
     head = _git(root, "rev-parse", "HEAD").decode().strip() or None  # red first: what changed since here
     # ponytail: hashes every uncommitted file once at init (about 1 s per 20k small files); a git stat cache if slower
     changed = changed_since(root, head) or []
-    edits = _take_preinit(root, slug, changed)  # what this session edited before init is the agent's
+    record = _preinit_path(seen_in or root, slug, codex=codex)
+    edits = _take_preinit(root, record, changed)  # what this session edited before init is the agent's
     dirty = {f: _file_sha(root, f) for f in changed if f not in edits}  # already there: not the agent's,
     # a fix task keeps its route in start.json: load_task applies it, so editing task.toml cannot leave the fix route
     kept = ({"route": "fix", "standard_models": standard} if fix else {}) | ({"route_line": line} if line else {})
@@ -1242,10 +1243,15 @@ PREINIT_MAX_AGE = 600  # seconds: the hook runs right before `herd init`; an old
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 
 
-def _preinit_path(root, slug):
-    """The hook's record for one task, inside .git (shared by worktrees, never committed)."""
+def _preinit_path(root, slug, *, codex=False):
+    """The hook's transient record for one task."""
+    if not SLUG.fullmatch(slug):
+        return None
+    if codex:
+        # Codex workspace-write lets the hook write Git metadata, but init cannot remove it.
+        return Path(root) / ".herd" / "preinit" / f"{slug}.json"
     common = _git(root, "rev-parse", "--git-common-dir").decode().strip()
-    return (Path(root) / common).resolve() / f"herd-preinit-{slug}.json" if common and SLUG.fullmatch(slug) else None
+    return (Path(root) / common).resolve() / f"herd-preinit-{slug}.json" if common else None
 
 
 def _init_target(command, cwd):
@@ -1320,16 +1326,17 @@ def preinit(hook):
     files = set()
     if log.is_file():
         files = _codex_edited_files(log) if codex else _edited_files(log)
-    record = _preinit_path(where, slug)
+    record = _preinit_path(find_root(where) if codex else where, slug, codex=codex)
     if record:
+        if codex:
+            record.parent.mkdir(parents=True, exist_ok=True)
         record.write_text(json.dumps({"at": datetime.now(timezone.utc).timestamp(),
                                       "files": sorted(str((cwd / f).resolve()) for f in files)}))
 
 
-def _take_preinit(root, slug, changed):
+def _take_preinit(root, target, changed):
     """The hook's record for this task, consumed: the changed paths, relative to root, the session edited before
     init."""
-    target = _preinit_path(root, slug)
     if not target or not target.exists():
         return []
     rec = _state(target, {})
@@ -4049,8 +4056,14 @@ def main(argv):  # noqa: C901
             source = init_task(root, args[0], args[1], quick_check=quick, request=request, fix_check=fix, route=route)
             if source:
                 print(f"request: from {source}")
-            if _git(root, "rev-parse", "--git-dir"):  # Herd state never shows in `git status` or `git add -A`
-                _ignore_locally(root, [".herd/"])
+            if _git(root, "rev-parse", "--git-dir") and not _git(root, "check-ignore", "--", ".herd/"):
+                try:
+                    _ignore_locally(root, [".herd/"])
+                except PermissionError:
+                    if os.environ.get("HERD_HOST") != "codex":
+                        raise
+                    print("warning: could not add .herd/ to Git's local exclude file; stage only task files",
+                          file=sys.stderr)
             base, warn = task_branch(root, args[0], branch)
             if base:
                 print(f"switched to new branch {branch or 'herd/' + args[0]}, cut from {base}")

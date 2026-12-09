@@ -6,3 +6,6 @@ substituting that path literally. Keep the tool's working directory set to the p
 
 For the run skill, design and build in this session. Keep the second-look answers and every evidence step.
 The run skill's Claude Code model routing does not apply. Run checks in the project or task worktree.
+
+If Codex blocks a required Git write, use its normal approval flow for that operation.
+If init warns that it could not create the branch, create the printed branch before building.

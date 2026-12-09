@@ -1,4 +1,6 @@
 """Codex hook payloads and the persisted single-session workflow."""
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -6,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from scripts import herd
 from tests.test_herd_cli import committed_repo
@@ -36,7 +39,11 @@ class TestCodexPlugin(unittest.TestCase):
             "cwd": str(self.root), "tool_name": "Bash", "transcript_path": str(self.log),
             "tool_input": {"command": f'python3 "{herd.__file__}" init demo "Build a demo"'},
         })
+        record = self.root / ".herd" / "preinit" / "demo.json"
+        self.assertTrue(record.is_file())
+        self.assertFalse((self.root / ".git" / "herd-preinit-demo.json").exists())
         self.run_herd("init", "demo", "Build a demo", "--standard", "--request", "Build a demo exactly.")
+        self.assertFalse(record.exists())
         task = self.root / ".herd/tasks/demo"
         start = json.loads((task / "start.json").read_text())
         self.assertIn("app.py", start["agent_edits"])
@@ -46,6 +53,14 @@ class TestCodexPlugin(unittest.TestCase):
         (task / "ANSWERS.md").write_text("Design answers.\n")
         self.assertEqual(herd.design_problems(self.root, "demo"), [])
         self.assertIn("model attribution unavailable", herd.design_line(self.root, "demo"))
+
+    def test_codex_init_continues_when_git_exclude_is_read_only(self):
+        warnings = io.StringIO()
+        with (contextlib.chdir(self.root), contextlib.redirect_stderr(warnings), patch.dict(os.environ, HERD_HOST="codex"),
+              patch.object(herd, "_ignore_locally", side_effect=PermissionError)):
+            self.assertEqual(herd.main(["init", "demo", "Build a demo"]), 0)
+        self.assertIn("could not add .herd/ to Git's local exclude file", warnings.getvalue())
+        self.assertEqual((self.root / ".herd" / "active").read_text().strip(), "demo")
 
     def test_patch_guard_checks_move_destination(self):
         self.run_herd("init", "demo", "Build a demo")

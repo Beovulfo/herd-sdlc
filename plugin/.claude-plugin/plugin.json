@@ -1,6 +1,5 @@
 {
   "name": "herd",
-  "displayName": "Herd",
   "version": "0.20.0",
   "description": "Autopilot SDLC harness: hand an agent a goal with success criteria, and it works until runnable checks prove the criteria pass.",
   "author": {
@@ -15,6 +14,5 @@
     "evidence",
     "success-criteria",
     "agents"
-  ],
-  "icon": "./assets/icon.png"
+  ]
 }

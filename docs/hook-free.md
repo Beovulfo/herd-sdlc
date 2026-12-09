@@ -22,7 +22,9 @@ plugin through the repository marketplaces.
   Select the verified publisher, complete the listing and review details, and submit for review.
   Publish the approved version from that dashboard. See the [submission guide](https://developers.openai.com/plugins/deploy/submission).
 - **Claude Code.** Use the [Claude directory management portal](https://claude.ai/directory/manage)
-  to submit the Claude Code package for review. See the [community marketplace](https://github.com/anthropics/claude-plugins-community)
+  to submit the Claude Code package for review. Give it the plugin path `claude-hook-free`: the
+  committed folder, rebuilt with `python3 scripts/package_hook_free.py --folder claude-hook-free`
+  after any change under `plugin/` (a test fails when it is stale). See the [community marketplace](https://github.com/anthropics/claude-plugins-community)
   for the official submission link.
 
 Use the same release version on both listings and rebuild from the corresponding Git tag for

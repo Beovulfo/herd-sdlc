@@ -9,7 +9,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from scripts import herd
-from scripts.package_hook_free import build
+from scripts.package_hook_free import build, build_folder
 from tests.test_herd_cli import committed_repo
 
 REQUEST = "Change the app text to new."
@@ -33,6 +33,46 @@ ATTACK_NOTES = {
     "refusal": "The text file has no input to refuse.",
     "other-reading": "The request specifies one exact replacement string.",
 }
+ROOT = Path(__file__).resolve().parents[1]
+FOLDER = ROOT / "claude-hook-free"
+
+
+def tree(folder):
+    return {p.relative_to(folder).as_posix(): p.read_bytes() for p in sorted(folder.rglob("*"))
+            if p.is_file()}
+
+
+class TestHookFreeFolder(unittest.TestCase):
+    def test_committed_folder_equals_fresh_build(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fresh = tree(build_folder(Path(tmp) / "claude-hook-free"))
+        self.assertEqual(tree(FOLDER), fresh, "rerun: python3 scripts/package_hook_free.py --folder claude-hook-free")
+
+    def test_folder_matches_claude_zip_plus_readme(self):
+        with tempfile.TemporaryDirectory() as tmp, ZipFile(build(Path(tmp), "claude")) as archive:
+            zipped = {name: archive.read(name) for name in archive.namelist()}
+        folder = tree(FOLDER)
+        self.assertEqual(set(folder) - set(zipped), {"README.md"})
+        self.assertTrue(all(folder[name] == data for name, data in zipped.items()))
+        self.assertIn("scripts/hook-free", folder)
+
+    def test_directory_rules(self):
+        manifest = json.loads((FOLDER / ".claude-plugin/plugin.json").read_text())
+        for key in ("name", "description", "author", "version"):
+            self.assertTrue(manifest.get(key), key)
+        self.assertTrue((FOLDER / "LICENSE").is_file())
+        for path in FOLDER.rglob("*"):
+            self.assertFalse(path.is_symlink(), path)
+            self.assertNotIn(path.name, (".DS_Store", "__pycache__"))
+            if path.is_file():
+                self.assertLessEqual(path.stat().st_size, 5 * 1024 * 1024, path)
+        readme = (FOLDER / "README.md").read_text()
+        self.assertGreaterEqual(len(readme.split()), 40)
+        for word in ("python3", "scripts/herd.py", "git", "check commands", "gh", "herd pr", "Nothing", "no hooks"):
+            self.assertIn(word, readme)
+
+    def test_docs_name_the_portal_path(self):
+        self.assertIn("claude-hook-free", (ROOT / "docs/hook-free.md").read_text())
 
 
 class TestHookFreePackage(unittest.TestCase):

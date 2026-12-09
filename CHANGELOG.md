@@ -2,6 +2,14 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.21.1
+
+Added the committed folder `claude-hook-free/`, the hook-free Claude Code package for the Claude
+directory portal (plugin path `claude-hook-free`). `python3 scripts/package_hook_free.py --folder
+claude-hook-free` writes the same files as the Claude ZIP plus a `README.md` that says what the
+plugin runs, what it sends and that it has no hooks. `tests.test_hook_free_package` fails when the
+folder differs from a fresh build, so rebuild it after any change under `plugin/`.
+
 ## 0.21.0
 
 Added a release build for hook-free Codex and Claude Code packages. Both run design and build in

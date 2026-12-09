@@ -6,7 +6,9 @@ All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`
 
 Added a release build for hook-free Codex and Claude Code packages. Both run design and build in
 one session, take the verbatim request through `--request`, and preserve the design-answer and
-evidence gates. The repository marketplaces continue to install the full plugin with its hooks.
+evidence gates. The Claude Code package always uses Sonnet for both, with no model split: tasks record
+`sonnet` for design and build, and `herd status` says the session must run on Sonnet (by instruction only,
+since Herd cannot see the model without hooks). The repository marketplaces continue to install the full plugin with its hooks.
 
 ## 0.20.0
 

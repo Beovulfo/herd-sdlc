@@ -16,7 +16,7 @@ Reference files hold the detail of a step. When a step names one, open it and re
 
 Run `herd init` yourself (step 1), then `herd status`: it prints `Design:` and `Build:` lines (before init, `no active task`). The quick route has no design steps.
 
-If the installed package contains `scripts/hook-free`, start with the verbatim `--request` before editing. Design and build here. Keep the second look and all evidence steps for the selected route. Run any needed lint as a check and respect the project's protected files.
+If the installed package contains `scripts/hook-free`, start with the verbatim `--request` before editing. Design and build here. In the Claude Code hook-free package (`HERD_HOST` is not `codex`), design and build run in one Sonnet session with no model split: `herd status` says so, and Herd cannot check the model. Keep the second look and all evidence steps for the selected route. Run any needed lint as a check and respect the project's protected files.
 
 
 - `Design: here`: do them yourself.

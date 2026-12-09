@@ -316,6 +316,9 @@ DESIGN_BRIEF = ("Challenge your own understanding of the request and its busines
                 " When the request describes output in steps, events, lines, records or state, say in a criterion text, not only in `coverage`, what one of them is, and name every case or input that must produce it.")
 
 
+HOOK_FREE_MODELS = {"design": "sonnet", "build": "sonnet"}  # the hook-free Claude package: no split
+
+
 def read_models(root):
     """herd.toml `[models]` over the defaults. A broken file or value is refused: a silent default would run the
     wrong model."""
@@ -589,6 +592,9 @@ def routing(root, slug=None):
     start = (_state(_dir(root, slug) / "start.json", {}) if slug else
              {"host": os.environ.get("HERD_HOST"), "hook_free": _hook_free_package()})
     if session := _same_session(start):
+        if start.get("hook_free") is True and start.get("host") != "codex":
+            return [f"{label}: here, in {session}, which must run on Sonnet (Herd cannot see its model)"
+                    for label in ("Design", "Build")]
         return [f"Design: here, in {session}", f"Build: here, in {session}"]
     log = _seen_session(root) or start.get("session")
     seen = log_models(log)[-1:] if log else []
@@ -688,6 +694,8 @@ def init_task(root, slug, goal, quick_check=None, request=None, seen_in=None, fi
                          f"or start this one in its own worktree with --worktree")
     standard = read_models(root)  # refused before anything is written
     models = FIX_MODELS | explicit_models(root) if fix else standard
+    if hook_free and not codex:  # the hook-free Claude package: one Sonnet session, no model split
+        models = HOOK_FREE_MODELS
     d.mkdir(parents=True)
     (d / "task.toml").write_text(text)
     (d / "started").write_text(now() + "\n")

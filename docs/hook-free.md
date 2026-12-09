@@ -9,7 +9,10 @@ python3 scripts/package_hook_free.py dist
 The two ZIPs contain the same skills and Python CLI. Each has its host's manifest and a
 `scripts/hook-free` marker. The marker makes new tasks use the current session for design and
 build and take the original request from `--request`. Standard tasks still require the second-look
-answers, and `herd done` still requires fresh, passing evidence. Start Herd before editing.
+answers, and `herd done` still requires fresh, passing evidence. The Claude Code package runs design
+and build in one Sonnet session with no model split: new tasks record `sonnet` for both, and
+`herd status` says the session must run on Sonnet. Herd cannot see the session model without hooks,
+so this is by instruction only. Codex tasks are unchanged. Start Herd before editing.
 Automatic edit blocking, pre-init patch tracking, and lint after edits are available in the full
 plugin through the repository marketplaces.
 

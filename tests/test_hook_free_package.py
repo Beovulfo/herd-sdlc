@@ -79,6 +79,14 @@ class TestHookFreePackage(unittest.TestCase):
             task = project / ".herd/tasks/smoke"
             start = json.loads((task / "start.json").read_text())
             self.assertTrue(start["hook_free"])
+            status = call("status")
+            if host == "codex":
+                self.assertNotIn("Sonnet", status)
+                self.assertNotEqual(start["models"], {"design": "sonnet", "build": "sonnet"})
+            else:
+                self.assertEqual(start["models"], {"design": "sonnet", "build": "sonnet"})
+                self.assertIn("Design: here, in this session, which must run on Sonnet", status)
+                self.assertIn("Build: here, in this session, which must run on Sonnet", status)
             self.assertNotIn("session", start)
             self.assertEqual((task / "request.md").read_text(), REQUEST)
             # Reopen through the full CLI to exercise persisted mode, even outside the package.

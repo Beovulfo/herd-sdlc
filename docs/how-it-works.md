@@ -64,6 +64,8 @@ build = "haiku"     # the code
 
 Each takes a tier (`haiku`, `sonnet`, `opus`) or a model name, and matches any model id that contains it. The values are read at `herd init`. `herd status` prints both and says what runs in your session and what in a subagent. When your session's model is the `design` model, it designs itself. `herd done` refuses a design that was not made on the `design` model.
 
+The split is for the full plugin on Claude Code. Codex (full or hook-free) designs and builds in the current session: there is no model split, and the model is not checked. The hook-free Claude Code edition runs design and build in one Sonnet session: new tasks record `sonnet` for both, and `[models]` is ignored. Herd cannot see the session model without hooks, so that rule is by instruction only; `herd status` says the session must run on Sonnet. The fix route runs on Haiku for both, unless an explicit `[models]` key in `herd.toml` says otherwise.
+
 ## Settings
 
 All optional, in `herd.toml` at the project root. Without it, Herd uses these defaults.
@@ -71,7 +73,7 @@ All optional, in `herd.toml` at the project root. Without it, Herd uses these de
 | Table | Default | What it does |
 | --- | --- | --- |
 | `[floor]` | `high`: `migrations/**`, `auth/**`, `billing/**`, `herd.toml`; `medium`: `api/**`; any other path is medium | Risk floor by path; a high floor means one approval question and no quick route |
-| `[models]` | `design = "sonnet"`, `build = "haiku"` | Which model designs and which builds ([Models](#models)) |
+| `[models]` | `design = "sonnet"`, `build = "haiku"` | Which model designs and which builds on the full plugin ([Models](#models)) |
 | `[worktree] required = true` | off | Every task starts in its own git worktree |
 | `[pr] open = true` | off | Herd may push the task branch and open its pull request |
 | `[test] command` | off: the python test command of `herd detect` (`uv run pytest` with a `uv.lock`, else `pytest`) | The command that runs an added or changed test file in `herd done`; pytest when a word of it is `pytest` (e.g. `uv run pytest`) |
@@ -118,7 +120,7 @@ Limits: mutmut runs, for each mutant, only the tests that called the mutated fun
 
 ## Benchmark notes
 
-The latest release is Herd 0.18.0 (Sonnet designs, Haiku 5.5 builds). On supermarket-route, with strict scoring on 48 stores and the 6-case robustness probe, over 3 runs: 48.0 ± 0.0 valid stores, 3 of 3 runs fully correct, 6.0 ± 0.0 bad inputs handled, $0.51 ± 0.05 per run, 9.3 ± 0.3 active minutes; leak audits clean. See the [README Benchmark table](../README.md#benchmark). The text after this paragraph is about earlier rounds.
+The latest benchmarked release is Herd 0.19.0, compared against 0.18.1 ([SUITE.md](../examples/SUITE.md)): no significant difference in correct runs. The rest of this section is about earlier rounds. In the 0.18.0 round (Sonnet designs, Haiku 5.5 builds), on supermarket-route, with strict scoring on 48 stores and the 6-case robustness probe, over 3 runs: 48.0 ± 0.0 valid stores, 3 of 3 runs fully correct, 6.0 ± 0.0 bad inputs handled, $0.51 ± 0.05 per run, 9.3 ± 0.3 active minutes; leak audits clean. See the [README Benchmark table](../README.md#benchmark).
 
 The task is a route optimizer for picking a shopping list in a supermarket, run with Claude Sonnet 5.5 and Claude Haiku 5.5, 6 runs each. The 0.3.1 round, including both no plugin columns, used emulated sessions; the 0.12.1 arm used real headless sessions, so the two differ in method.
 

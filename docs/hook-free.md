@@ -13,8 +13,9 @@ answers, and `herd done` still requires fresh, passing evidence. The Claude Code
 and build in one Sonnet session with no model split: new tasks record `sonnet` for both, and
 `herd status` says the session must run on Sonnet. Herd cannot see the session model without hooks,
 so this is by instruction only. Codex tasks are unchanged. Start Herd before editing.
-Automatic edit blocking, pre-init patch tracking, and lint after edits are available in the full
-plugin through the repository marketplaces.
+Hook-free editions have no hooks: no guard, no preinit and no lint hook, and no design hook. Automatic
+edit blocking, pre-init patch tracking, and lint after edits are available in the full plugin through
+the repository marketplaces.
 
 ## Submit to the public directories
 
@@ -29,3 +30,7 @@ plugin through the repository marketplaces.
 
 Use the same release version on both listings and rebuild from the corresponding Git tag for
 updates. Use one edition per host in a session so the same Herd skill is installed only once.
+
+## Directory status
+
+The Claude portal reads the repository folder `claude-hook-free`, not a ZIP. Its validation at main@bc5bd4c blocks `scripts/herd.py`, because scripts are accepted only from Verified organizations. It also flags a credential use and a too-complex script. So the Anthropic directory listing waits on organization verification. OpenAI submission needs organization verification too (Individual or Business).

@@ -23,9 +23,8 @@
   <img src="assets/demo.gif" alt="A real /herd:run session in Claude Code">
   <br><sub>Session recorded on Herd 0.14.1, sped up.</sub></p>
 
-Herd is a plugin for [Claude Code](https://claude.com/claude-code) and [Codex](docs/codex.md). Give it a goal. Herd plans, builds and verifies the result.
-It is done only when **runnable checks prove the criteria pass** (`herd done` checks it), and returns code plus **evidence**: output, commit SHA, timestamps.
-You review evidence, not process. A small Python CLI, standard library only.
+Herd is a plugin for [Claude Code](https://claude.com/claude-code) and [Codex](docs/codex.md). It is done only when **runnable checks prove the criteria pass** (`herd done`), and returns code plus **evidence**: output, commit SHA, timestamps.
+A small Python CLI, standard library only.
 
 ## Quickstart
 
@@ -34,9 +33,10 @@ You review evidence, not process. A small Python CLI, standard library only.
 /plugin install herd@herd-sdlc
 ```
 
-You need Claude Code, Python 3.11 or newer as `python3`, and a git repository; `herd pr` also needs `gh`.
-Then, in your project: `/herd:run Add a --json flag to the export command. Output must be valid JSON with every row.`
-Trivial change? Say "quick fix". Small fixes take the fix route (Haiku only) by themselves. More: [Quickstart](https://github.com/Beovulfo/herd-sdlc/wiki/Quickstart).
+That is the default: the full plugin, with hooks. On Codex, run `codex plugin marketplace add Beovulfo/herd-sdlc`, then `codex plugin add herd@herd-sdlc`, and trust its hooks via `/hooks` ([Codex](docs/codex.md)).
+[Hook-free editions](docs/hook-free.md) exist, without the guard hooks.
+
+You need Claude Code or Codex, Python 3.11 or newer as `python3`, and a git repository; `herd pr` also needs `gh`. In Claude Code: `/herd:run Add a --json flag to the export command. Output must be valid JSON with every row.` Trivial change? Say "quick fix". More: [Quickstart](https://github.com/Beovulfo/herd-sdlc/wiki/Quickstart).
 
 Add "and open a PR" to the request and Herd opens a pull request whose description is the evidence (needs `gh` and a GitHub remote); `herd pr` keeps it a draft until CI is green. `[pr] open = true` in `herd.toml` makes it the default.
 
@@ -55,17 +55,16 @@ flowchart LR
 ```
 
 A check is a shell command: exit 0 means pass. Your criteria are quoted verbatim and never weakened.
-Hand-solved cases (`--cases`, changed with `--owned-changed`) check whole output.
-Every step in detail: [docs/how-it-works.md](docs/how-it-works.md).
+Every step: [docs/how-it-works.md](docs/how-it-works.md).
 
 ## Settings
 
-Optional, in `herd.toml`. All of them: [Settings](https://github.com/Beovulfo/herd-sdlc/wiki/Settings).
+Optional, in `herd.toml`: [all settings](https://github.com/Beovulfo/herd-sdlc/wiki/Settings).
 
 | Table | Default |
 | --- | --- |
 | `[floor]` | `high`: `migrations/**`, `auth/**`, `billing/**`, `herd.toml`; `medium`: `api/**`; any other path is medium |
-| `[models]` | `design = "sonnet"`, `build = "haiku"` |
+| `[models]` | Full plugin on Claude Code: `design = "sonnet"`, `build = "haiku"`; fix route: haiku for both. Hook-free Claude: sonnet for both. Codex: its session |
 | `[worktree] required = true` | off |
 | `[pr] open = true` | off; `herd verify` refreshes description; `--draft`, `--milestone NAME` |
 | `[test] command` | `uv run pytest` with `uv.lock`, else `pytest` |
@@ -75,7 +74,7 @@ Optional, in `herd.toml`. All of them: [Settings](https://github.com/Beovulfo/he
 
 Herd 0.19.0 against 0.18.1 on Claude Code 2.1.335 ([SUITE.md](examples/SUITE.md)): correct runs 5 of 6 against 5 of 6 on supermarket-route, 6 of 6 against 6 of 6 on bus-transfer, 29 of 33 against 30 of 33 on 11 small tasks, 17 of 21 against 18 of 21 on 7 hard tasks. No significant difference.
 
-Cost per run: 79 percent lower on the small and hard tasks (fix route, Haiku only, where 0.18.1 used a Sonnet designer). About the same on supermarket-route and bus-transfer: +6 and -19 percent, within noise.
+Cost per run: 79 percent lower on the small and hard tasks (fix route, Haiku only; 0.18.1 used a Sonnet designer). About the same on supermarket-route and bus-transfer: +6 and -19 percent, within noise.
 
 | Measure (strict scoring) | $\color{green}{\text{Herd 0.18.0 (Sonnet design + Haiku build, 3 runs)}}$ | Sonnet + Herd 0.14.14 (3) | Sonnet, no plugin (6) | Haiku, no plugin (3) | Opus, no plugin (3) |
 | --- | --- | --- | --- | --- | --- |
@@ -87,14 +86,14 @@ Cost per run: 79 percent lower on the small and hard tasks (fix route, Haiku onl
 
 0.18.0 is v0.15.0 plus the 0.16.1 and 0.16.2 guard fixes. v0.15.0, 9 runs: 48.0 ± 0.0 stores, 9 of 9, 6.0 ± 0.0 bad inputs, $0.50 ± 0.10, 9.5 ± 1.0 min.
 
-Mean ± sd. Fully correct means every store valid.
+Mean ± sd. Fully correct: every store valid.
 Limits: 0.18.0 table: one task, 3 to 6 runs per leg, Claude Code 2.1.332. Control: six runs per cell, Claude Code 2.1.335.
 
 Per-run data: [Benchmark wiki](https://github.com/Beovulfo/herd-sdlc/wiki/Benchmark). Method: [BENCHMARK.md](examples/supermarket-route/BENCHMARK.md).
 
 ### Earlier: with and without Herd
 
-A supermarket route optimizer, 6 runs per arm, mean ± sd. Method and limits: [BENCHMARK.md](examples/supermarket-route/BENCHMARK.md).
+A supermarket route optimizer, 6 runs per arm, mean ± sd.
 
 | Measure | Sonnet + Herd 0.3.1 | Sonnet, no plugin | Haiku + Herd 0.12.1 (real hooks) | Haiku, no plugin |
 | --- | --- | --- | --- | --- |
@@ -102,9 +101,9 @@ A supermarket route optimizer, 6 runs per arm, mean ± sd. Method and limits: [B
 | Bad inputs handled, of 6 | 6.0 ± 0.0 | 3.5 ± 0.5 | 6.0 ± 0.0 | 4.3 ± 2.0 |
 | Cost per run (USD) | 0.61 ± 0.09 | 0.29 ± 0.03 | 0.35 ± 0.13 | 0.04 ± 0.02 |
 
-The 0.3.1 and no plugin columns used emulated sessions, the 0.12.1 arm real headless ones: the method differs.
+The 0.3.1 and no-plugin columns used emulated sessions; the 0.12.1 arm, real headless ones: the method differs.
 In 0.14.0, a Sonnet design with a Haiku build scored 39.3 of 40 stores (tiers S, M, L), against 38.0 for Haiku alone.
-The [changelog](CHANGELOG.md) does not state the run count for this. [bus-transfer](examples/bus-transfer) has no recorded legs yet.
+The [changelog](CHANGELOG.md) gives no run count. [bus-transfer](examples/bus-transfer) has no recorded legs yet.
 
 ## Use cases
 
@@ -125,7 +124,7 @@ New here? Try a [good first issue](https://github.com/Beovulfo/herd-sdlc/labels/
 
 ## Status
 
-Version 0.21.1 ([changelog](CHANGELOG.md)). The local autopilot works; CI tests Python 3.11–3.13. [Marketplace packages](docs/hook-free.md).
+Version 0.21.1 ([changelog](CHANGELOG.md)). The local autopilot works; CI tests Python 3.11–3.13.
 Not yet done: many live runs across project types, and issue-to-pull-request automation on GitHub.
 Checks run as shell commands with your permissions: read a task file as you read code.
 

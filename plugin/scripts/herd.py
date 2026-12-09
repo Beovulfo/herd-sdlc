@@ -1572,6 +1572,12 @@ BUILT_DIRS = {"__pycache__", "node_modules", ".pytest_cache", ".mypy_cache", ".r
 # build/, dist/ and target/ can be (cmd/dist/main.go), and real build output is normally gitignored
 
 
+def uncommitted(snap):
+    """True when the checkout has work to commit: a change other than untracked build output (issue #366)."""
+    return bool(snap and any(e[0] != "??" or not (e[4].lower().endswith(BUILT_EXT) or BUILT_DIRS & set(Path(e[4]).parts))
+                             for e in snap["entries"]))
+
+
 def is_code(path, root=None):
     """A changed path that counts as code for red first: not Herd's own state, docs, config, tests or build
     output; a file without an extension only with a shebang."""
@@ -2169,7 +2175,7 @@ def verify(root, slug, refreeze=True):  # noqa: C901
     checks_s = _elapsed(checks_began)
     snap = git_state(root, fresh=True)  # the one git read of this verify, after the checks changed files
     head = (snap or {}).get("oid") or "none"
-    dirty = bool(snap and snap["entries"])
+    dirty = uncommitted(snap)
     d = _dir(root, slug)
     if (d / "started").exists() and not (d / "start.json").exists():  # a task from before Herd 0.4.0, or deleted:
         req = d / "request.md"  # red first cannot be checked (herd done wants a --late-red reason), the risk is
@@ -2746,7 +2752,7 @@ def _stale(root, slug, ev):
 def refresh_head(root, slug, ev):
     """Evidence that is still fresh after a commit names the final commit: keep the verified one as verified_head."""
     snap = git_state(root)
-    head, dirty = (snap or {}).get("oid") or "none", bool(snap and snap["entries"])
+    head, dirty = (snap or {}).get("oid") or "none", uncommitted(snap)
     if head != ev["head"] or dirty != bool(ev.get("dirty")):
         ev = dict(ev, verified_head=ev.get("verified_head", ev["head"]), head=head, dirty=dirty)
         (_dir(root, slug) / "evidence.json").write_text(json.dumps(ev, indent=2))

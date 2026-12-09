@@ -240,6 +240,50 @@ class TestVerify(Base):
         self.assertIn("never counted as met", text)
 
 
+class TestBuiltOutput(Base):
+    """Issue #366: untracked build output a check leaves behind (BUILT_DIRS, BUILT_EXT) is not uncommitted work."""
+
+    def verify_after_import(self):
+        """A repository with no .gitignore and all work committed; the check imports a module, so __pycache__/ appears."""
+        (self.root / "mod.py").write_text("X = 1\n")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", "mod")
+        check = "env -u PYTHONDONTWRITEBYTECODE python3 -c 'import mod'"
+        self.task(TASK.replace('check = "test -f greet.txt"', f'check = "{check}"'))
+        return herd.verify(self.root, "t1")
+
+    def test_built_output_is_not_dirty(self):
+        ev = self.verify_after_import()
+        self.assertEqual(ev["results"][0]["status"], "passing")
+        self.assertTrue((self.root / "__pycache__").is_dir())  # the check did leave build output
+        self.assertFalse(ev["dirty"])
+        saved = json.loads((self.root / ".herd/tasks/t1/evidence.json").read_text())
+        self.assertFalse(saved["dirty"])
+        self.assertIn("; committed on ", herd.final_report(self.root, "t1", ev, [])[0])
+
+    def test_built_output_refresh_head_stays_clean(self):
+        ev = herd.refresh_head(self.root, "t1", self.verify_after_import())
+        self.assertFalse(ev["dirty"])
+
+    def test_built_output_untracked_source_is_dirty(self):
+        self.verify_after_import()
+        (self.root / "new.py").write_text("Y = 2\n")
+        ev = herd.verify(self.root, "t1")
+        self.assertTrue(ev["dirty"])
+        self.assertIn("; not committed, on ", herd.final_report(self.root, "t1", ev, [])[0])
+
+    def test_built_output_modified_tracked_file_is_dirty(self):
+        self.verify_after_import()
+        (self.root / "mod.py").write_text("X = 2\n")
+        self.assertTrue(herd.verify(self.root, "t1")["dirty"])
+
+    def test_built_output_with_untracked_source_beside_it_is_dirty(self):
+        self.verify_after_import()
+        (self.root / "pkg").mkdir()
+        (self.root / "pkg" / "a.py").write_text("Z = 3\n")
+        self.assertTrue(herd.verify(self.root, "t1")["dirty"])
+
+
 class TestHygiene(Base):
     def warn(self, check):
         return herd.check_warnings({"criteria": [{"id": "C1", "check": check}]})

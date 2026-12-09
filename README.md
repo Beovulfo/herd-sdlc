@@ -125,9 +125,7 @@ New here? Try a [good first issue](https://github.com/Beovulfo/herd-sdlc/labels/
 
 ## Status
 
-The [hook-free release packages](docs/hook-free.md) use the same skills and evidence CLI on both hosts.
-
-Version 0.21.0 ([changelog](CHANGELOG.md)). The local autopilot works; CI tests Python 3.11, 3.12 and 3.13.
+Version 0.21.0 ([changelog](CHANGELOG.md)). The local autopilot works; CI tests Python 3.11–3.13. [Marketplace packages](docs/hook-free.md).
 Not yet done: many live runs across project types, and issue-to-pull-request automation on GitHub.
 Checks run as shell commands with your permissions: read a task file as you read code.
 

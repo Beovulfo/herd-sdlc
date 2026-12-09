@@ -2,6 +2,12 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.21.0
+
+Added a release build for hook-free Codex and Claude Code packages. Both run design and build in
+one session, take the verbatim request through `--request`, and preserve the design-answer and
+evidence gates. The repository marketplaces continue to install the full plugin with its hooks.
+
 ## 0.20.0
 
 Added a Codex marketplace and plugin manifest for Herd's run, criteria and evidence skills. Codex uses

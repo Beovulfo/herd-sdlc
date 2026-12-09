@@ -529,12 +529,25 @@ def _standard(root, slug):
     return _route_of(root, slug) != "quick" and task_models(root, slug) is not None
 
 
+def _hook_free_package():
+    return Path(__file__).with_name("hook-free").is_file()
+
+
+def _same_session(start):
+    """Use the mode recorded at init, including Codex tasks created before hook-free packaging."""
+    if start.get("host") == "codex":
+        return "the Codex session"
+    if start.get("hook_free") is True:
+        return "this session"
+    return None
+
+
 def design_problems(root, slug):
     """Why the design does not count. A designer that ran decides; without one, the main session's own design."""
     if not _standard(root, slug):
         return []
     d = _dir(root, slug)
-    if _state(d / "start.json", {}).get("host") == "codex":
+    if _same_session(_state(d / "start.json", {})):
         return [] if has_answers(root, slug) or not rule_on("answers-missing") else [
             f"ANSWERS.md is missing or empty in {d}: answer `herd design-brief` there"]
     model = task_models(root, slug)["design"]
@@ -559,8 +572,8 @@ def design_line(root, slug):
     if not _standard(root, slug):
         return None
     asked, path = task_models(root, slug)["design"], _dir(root, slug) / "design.json"
-    if _state(path.parent / "start.json", {}).get("host") == "codex":
-        return "Design: Codex session (model attribution unavailable)" if has_answers(root, slug) else None
+    if session := _same_session(_state(path.parent / "start.json", {})):
+        return f"Design: {session.removeprefix('the ')} (model attribution unavailable)" if has_answers(root, slug) else None
     if not path.exists():
         model = own_design(root, slug)
         return f"Design: {model}, in the main session ({asked} asked)" if model else None
@@ -573,9 +586,10 @@ def design_line(root, slug):
 def routing(root, slug=None):
     """What `herd status` says: the two models, and whether to design and build here or in a subagent."""
     models = (task_models(root, slug) if slug else None) or read_models(root)
-    start = _state(_dir(root, slug) / "start.json", {}) if slug else {}
-    if start.get("host") == "codex" or (slug is None and os.environ.get("HERD_HOST") == "codex"):
-        return ["Design: here, in the Codex session", "Build: here, in the Codex session"]
+    start = (_state(_dir(root, slug) / "start.json", {}) if slug else
+             {"host": os.environ.get("HERD_HOST"), "hook_free": _hook_free_package()})
+    if session := _same_session(start):
+        return [f"Design: here, in {session}", f"Build: here, in {session}"]
     log = _seen_session(root) or start.get("session")
     seen = log_models(log)[-1:] if log else []
     source = ("(converted from the fix route)" if start.get("converted") else
@@ -658,8 +672,9 @@ def init_task(root, slug, goal, quick_check=None, request=None, seen_in=None, fi
     if route == "standard" and (quick_check is not None or fix_check is not None):
         raise ValueError("--standard is the override of the route: it cannot be given with --quick or --fix")
     codex = os.environ.get("HERD_HOST") == "codex"
-    session = None if codex else _seen_session(seen_in or root)
-    logged = None if codex else _session_request(seen_in or root)
+    hook_free = _hook_free_package()
+    session = None if codex or hook_free else _seen_session(seen_in or root)
+    logged = None if codex or hook_free else _session_request(seen_in or root)
     claimed = request
     source = "the session log" if logged is not None else "--request" if request is not None else None
     request = logged if logged is not None else request
@@ -682,7 +697,7 @@ def init_task(root, slug, goal, quick_check=None, request=None, seen_in=None, fi
     head = _git(root, "rev-parse", "HEAD").decode().strip() or None  # red first: what changed since here
     # ponytail: hashes every uncommitted file once at init (about 1 s per 20k small files); a git stat cache if slower
     changed = changed_since(root, head) or []
-    record = _preinit_path(seen_in or root, slug, codex=codex)
+    record = None if hook_free else _preinit_path(seen_in or root, slug, codex=codex)
     edits = _take_preinit(root, record, changed)  # what this session edited before init is the agent's
     dirty = {f: _file_sha(root, f) for f in changed if f not in edits}  # already there: not the agent's,
     # a fix task keeps its route in start.json: load_task applies it, so editing task.toml cannot leave the fix route
@@ -690,6 +705,7 @@ def init_task(root, slug, goal, quick_check=None, request=None, seen_in=None, fi
     (d / "start.json").write_text(json.dumps({"head": head, "risk": risk, "dirty": dirty,  # while unchanged
                                               "stashes": _stash_shas(root), "models": models, "owned": 1}
                                              | ({"host": "codex"} if codex else {})
+                                             | ({"hook_free": True} if hook_free else {})
                                              | ({"session": session} if session else {})
                                              | ({"agent_edits": edits} if edits else {}) | kept)
                                   + "\n")
@@ -755,8 +771,8 @@ def reopen_task(root, slug, standard=False):
     if start is None:
         raise ValueError(f"start.json of task {slug} is missing or unreadable: start a new task with `herd init`")
     toml = _to_standard(root, slug, start) if standard else None  # refused before anything is written
-    codex = start.get("host") == "codex"
-    session = None if codex else _seen_session(root)
+    same_session = _same_session(start)
+    session = None if same_session else _seen_session(root)
     new = bool(session) and not _owned_by(start, session)
     if new:
         kept = start.get("sessions") if isinstance(start.get("sessions"), list) else []
@@ -766,7 +782,7 @@ def reopen_task(root, slug, standard=False):
     (Path(root) / ".herd" / "active").write_text(slug + "\n")
     if standard:
         (d / "task.toml").write_text(toml)
-        roles = ("design and build in the Codex session" if codex else
+        roles = (f"design and build in {same_session}" if same_session else
                  f"design {start['models']['design']}, build {start['models']['build']}")
         add_note(root, slug, "decision", "herd reopen --standard turned the fix task into a standard task: no diff limit; "
                  + roles)
@@ -3958,7 +3974,8 @@ def _init_says(root, slug, quick, fix):
         print(line)
     if start.get("route") == "fix":
         c1 = (f"write C1's check in .herd/tasks/{slug}/task.toml, which" if fix is None else "C1 is the check, which")
-        roles = "design and build in the Codex session" if start.get("host") == "codex" else "Haiku for design and build"
+        session = _same_session(start)
+        roles = f"design and build in {session}" if session else "Haiku for design and build"
         print(f"created fix task {slug} ({roles}): {c1} must fail at the first verify; add C2 for "
               "the tests of the module you change; run `herd status` and follow its Design and Build lines. Bigger "
               f"than a fix: `herd reopen --standard {slug}`")
@@ -4060,7 +4077,7 @@ def main(argv):  # noqa: C901
                 try:
                     _ignore_locally(root, [".herd/"])
                 except PermissionError:
-                    if os.environ.get("HERD_HOST") != "codex":
+                    if os.environ.get("HERD_HOST") != "codex" and not _hook_free_package():
                         raise
                     print("warning: could not add .herd/ to Git's local exclude file; stage only task files",
                           file=sys.stderr)
@@ -4246,7 +4263,8 @@ def main(argv):  # noqa: C901
                       "the diff limit no longer applies, and the route line of task.toml says standard (the evidence is "
                       "stale until the next verify). Run `herd status`, then `herd verify`")
             else:
-                print(f"reopened {slug}" + ("" if session or os.environ.get("HERD_HOST") == "codex" else " (this session's log is not known: the design hook "
+                same_session = _same_session(_state(_dir(root, slug) / "start.json", {}))
+                print(f"reopened {slug}" + ("" if session or same_session else " (this session's log is not known: the design hook "
                       "may not count it)") + ": make your changes, then `herd verify` and `herd done`")
         elif cmd == "preinit":  # PreToolUse hook on Bash: must never break or slow the session
             try:

@@ -16,9 +16,9 @@ evidence passes.
 ## What it runs
 
 - `python3` runs `scripts/herd.py`, the Herd command line, from this plugin.
-- `git` reads and commits the project's own changes.
+- `git` reads and commits the project's own changes. `herd pr` also pushes the task branch with `git`.
 - The project's own check commands run, as the criteria name them.
-- `gh` runs only for `herd pr`, when you ask for a pull request.
+- `gh` runs only for `herd pr`, when you ask for a pull request: it opens or updates the pull request.
 
 ## What it sends
 

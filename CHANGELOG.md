@@ -10,6 +10,8 @@ evidence gates. The Claude Code package always uses Sonnet for both, with no mod
 `sonnet` for design and build, and `herd status` says the session must run on Sonnet (by instruction only,
 since Herd cannot see the model without hooks). The repository marketplaces continue to install the full plugin with its hooks.
 
+Fix for issue #366. Untracked build output that a check leaves behind (`__pycache__/`, `*.pyc` and the other BUILT_DIRS and BUILT_EXT entries) no longer makes `evidence.json` "dirty" or the `herd done` report say the work is uncommitted.
+
 ## 0.20.0
 
 Added a Codex marketplace and plugin manifest for Herd's run, criteria and evidence skills. Codex uses

@@ -36,7 +36,7 @@ A small Python CLI, standard library only.
 That is the default: the full plugin, with hooks. On Codex, run `codex plugin marketplace add Beovulfo/herd-sdlc`, then `codex plugin add herd@herd-sdlc`, and trust its hooks via `/hooks` ([Codex](docs/codex.md)).
 [Hook-free editions](docs/hook-free.md) exist, without the guard hooks.
 
-You need Claude Code or Codex, Python 3.11 or newer as `python3`, and a git repository; `herd pr` also needs `gh`. In Claude Code: `/herd:run Add a --json flag to the export command. Output must be valid JSON with every row.` Trivial change? Say "quick fix". More: [Quickstart](https://github.com/Beovulfo/herd-sdlc/wiki/Quickstart).
+You need Claude Code or Codex, Python 3.11 or newer as `python3`, and a git repository; `herd pr` also needs `gh`. In Claude Code: `/herd:run Add a --json flag to the export command. Output must be valid JSON with every row.` More: [Quickstart](https://github.com/Beovulfo/herd-sdlc/wiki/Quickstart).
 
 Add "and open a PR" to the request and Herd opens a pull request whose description is the evidence (needs `gh` and a GitHub remote); `herd pr` keeps it a draft until CI is green. `[pr] open = true` in `herd.toml` makes it the default.
 
@@ -55,6 +55,7 @@ flowchart LR
 ```
 
 A check is a shell command: exit 0 means pass. Your criteria are quoted verbatim and never weakened.
+Hand-solved cases (`--cases`, changed with `--owned-changed`) check whole output.
 Every step: [docs/how-it-works.md](docs/how-it-works.md).
 
 ## Settings
@@ -124,7 +125,7 @@ New here? Try a [good first issue](https://github.com/Beovulfo/herd-sdlc/labels/
 
 ## Status
 
-Version 0.21.1 ([changelog](CHANGELOG.md)). The local autopilot works; CI tests Python 3.11–3.13.
+Version 0.21.1 ([changelog](CHANGELOG.md)). CI tests Python 3.11–3.13.
 Not yet done: many live runs across project types, and issue-to-pull-request automation on GitHub.
 Checks run as shell commands with your permissions: read a task file as you read code.
 

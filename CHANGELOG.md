@@ -10,6 +10,8 @@ claude-hook-free` writes the same files as the Claude ZIP plus a `README.md` tha
 plugin runs, what it sends and that it has no hooks. `tests.test_hook_free_package` fails when the
 folder differs from a fresh build, so rebuild it after any change under `plugin/`.
 
+Known limits: the Anthropic directory refuses the folder until the organization is Verified.
+
 ## 0.21.0
 
 Added a release build for hook-free Codex and Claude Code packages. Both run design and build in
@@ -20,11 +22,15 @@ since Herd cannot see the model without hooks). The repository marketplaces cont
 
 Fix for issue #366. Untracked build output that a check leaves behind (`__pycache__/`, `*.pyc` and the other BUILT_DIRS and BUILT_EXT entries) no longer makes `evidence.json` "dirty" or the `herd done` report say the work is uncommitted.
 
+Known limits: hook-free editions have no guard, preinit or lint hooks, and the model is by instruction only.
+
 ## 0.20.0
 
 Added a Codex marketplace and plugin manifest for Herd's run, criteria and evidence skills. Codex uses
 the current session for design and build, records the request passed with `--request`, and keeps the
 second-look answers and runnable evidence gates. Its hooks cover shell commands and `apply_patch`.
+
+Known limits: Codex hooks need trust via /hooks (as in docs/codex.md), and there is no model split.
 
 ## 0.19.4
 

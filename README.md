@@ -23,7 +23,7 @@
   <img src="assets/demo.gif" alt="A real /herd:run session in Claude Code">
   <br><sub>Session recorded on Herd 0.14.1, sped up.</sub></p>
 
-Herd is a [Claude Code](https://claude.com/claude-code) plugin. You give a goal; the agent plans, builds, tries to break its work and verifies.
+Herd is a plugin for [Claude Code](https://claude.com/claude-code) and [Codex](docs/codex.md). Give it a goal. Herd plans, builds and verifies the result.
 It is done only when **runnable checks prove the criteria pass** (`herd done` checks it), and returns code plus **evidence**: output, commit SHA, timestamps.
 You review evidence, not process. A small Python CLI, standard library only.
 
@@ -125,7 +125,7 @@ New here? Try a [good first issue](https://github.com/Beovulfo/herd-sdlc/labels/
 
 ## Status
 
-Version 0.19.4 ([changelog](CHANGELOG.md)). The local autopilot works; CI tests Python 3.11, 3.12 and 3.13.
+Version 0.20.0 ([changelog](CHANGELOG.md)). The local autopilot works; CI tests Python 3.11, 3.12 and 3.13.
 Not yet done: many live runs across project types, and issue-to-pull-request automation on GitHub.
 Checks run as shell commands with your permissions: read a task file as you read code.
 

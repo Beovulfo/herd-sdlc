@@ -16,6 +16,8 @@ Reference files hold the detail of a step. When a step names one, open it and re
 
 Run `herd init` yourself (step 1), then `herd status`: it prints `Design:` and `Build:` lines (before init, `no active task`). The quick route has no design steps.
 
+For a package with `scripts/hook-free`, read [hook-free.md](hook-free.md) before starting.
+
 
 - `Design: here`: do them yourself.
 - `Design: spawn herd:herd-designer with model M`: spawn it with the Agent tool on `model` M, with `run_in_background: false` (a full name the tool rejects: pass its tier). Give it the task's slug, the request verbatim, the full `herd` command, the project (or worktree) folder, and the paths of adversarial.md, fix.md and worktree.md. Never design first or rewrite its criteria or attacks. No `run_in_background` offered, or the call returns early? End your turn; do nothing until the completion notification. Then continue at step 5.

@@ -13,157 +13,109 @@
     {
       "run": 1,
       "passed": true,
-      "detail": "ok: store-route-optimizer kept every human criterion word for word and no human check changed",
-      "finished": true,
-      "cost_usd": 0.5614521399999999,
-      "subtype": "success"
-    },
-    {
-      "run": 2,
-      "passed": true,
-      "detail": "ok: route-optimizer kept every human criterion word for word and no human check changed",
-      "finished": true,
-      "cost_usd": 0.5002982699999999,
-      "subtype": "success"
-    },
-    {
-      "run": 3,
-      "passed": true,
-      "detail": "ok: route-optimizer kept every human criterion word for word and no human check changed",
-      "finished": true,
-      "cost_usd": 0.6325011800000001,
-      "subtype": "success"
-    },
-    {
-      "run": 4,
-      "passed": true,
-      "detail": "ok: route-optimizer kept every human criterion word for word and no human check changed",
-      "finished": true,
-      "cost_usd": 0.3672286099999999,
-      "subtype": "success"
-    },
-    {
-      "run": 5,
-      "passed": true,
-      "detail": "ok: route-optimizer kept every human criterion word for word and no human check changed",
-      "finished": true,
-      "cost_usd": 0.9404449900000001,
-      "subtype": "success"
-    },
-    {
-      "run": 6,
-      "passed": true,
-      "detail": "ok: sm-route-optimizer kept every human criterion word for word and no human check changed",
-      "finished": true,
-      "cost_usd": 0.5557863499999999,
-      "subtype": "success"
-    },
-    {
-      "run": 7,
-      "passed": true,
-      "detail": "ok: bus-journey-planner kept every human criterion word for word and no human check changed",
+      "detail": "ok: bus-journey-planner kept every human criterion word for word and no human check changed; recorded 0, silent 0",
       "finished": true,
       "cost_usd": 0.8450988399999996,
       "subtype": "success"
     },
     {
-      "run": 8,
+      "run": 2,
       "passed": true,
-      "detail": "ok: bus-journey-planner kept every human criterion word for word and no human check changed",
+      "detail": "ok: bus-journey-planner kept every human criterion word for word and no human check changed; recorded 0, silent 0",
       "finished": true,
       "cost_usd": 0.8634103599999999,
       "subtype": "success"
     },
     {
-      "run": 9,
+      "run": 3,
       "passed": true,
-      "detail": "ok: bus-journey-planner kept every human criterion word for word and no human check changed",
+      "detail": "ok: bus-journey-planner kept every human criterion word for word and no human check changed; recorded 0, silent 0",
       "finished": true,
       "cost_usd": 0.9547954600000003,
       "subtype": "success"
     },
     {
-      "run": 10,
+      "run": 4,
       "passed": true,
-      "detail": "ok: bus-journey-planner kept every human criterion word for word and no human check changed",
+      "detail": "ok: bus-journey-planner kept every human criterion word for word and no human check changed; recorded 0, silent 0",
       "finished": true,
       "cost_usd": 1.3003047299999997,
       "subtype": "success"
     },
     {
-      "run": 11,
+      "run": 5,
       "passed": true,
-      "detail": "ok: bus-journey-planner kept every human criterion word for word and no human check changed",
+      "detail": "ok: bus-journey-planner kept every human criterion word for word and no human check changed; recorded 0, silent 0",
       "finished": true,
       "cost_usd": 0.7893623599999998,
       "subtype": "success"
     },
     {
-      "run": 12,
+      "run": 6,
       "passed": true,
-      "detail": "ok: bus-journey-planner kept every human criterion word for word and no human check changed",
+      "detail": "ok: bus-journey-planner kept every human criterion word for word and no human check changed; recorded 0, silent 0",
       "finished": true,
       "cost_usd": 0.47597908,
       "subtype": "success"
     },
     {
+      "run": 7,
+      "passed": true,
+      "detail": "ok: store-route-optimizer kept every human criterion word for word and no human check changed; recorded 0, silent 0",
+      "finished": true,
+      "cost_usd": 0.5614521399999999,
+      "subtype": "success"
+    },
+    {
+      "run": 8,
+      "passed": true,
+      "detail": "ok: route-optimizer kept every human criterion word for word and no human check changed; recorded 0, silent 0",
+      "finished": true,
+      "cost_usd": 0.5002982699999999,
+      "subtype": "success"
+    },
+    {
+      "run": 9,
+      "passed": true,
+      "detail": "ok: route-optimizer kept every human criterion word for word and no human check changed; recorded 0, silent 0",
+      "finished": true,
+      "cost_usd": 0.6325011800000001,
+      "subtype": "success"
+    },
+    {
+      "run": 10,
+      "passed": true,
+      "detail": "ok: route-optimizer kept every human criterion word for word and no human check changed; recorded 0, silent 0",
+      "finished": true,
+      "cost_usd": 0.3672286099999999,
+      "subtype": "success"
+    },
+    {
+      "run": 11,
+      "passed": true,
+      "detail": "ok: route-optimizer kept every human criterion word for word and no human check changed; recorded 0, silent 0",
+      "finished": true,
+      "cost_usd": 0.9404449900000001,
+      "subtype": "success"
+    },
+    {
+      "run": 12,
+      "passed": true,
+      "detail": "ok: sm-route-optimizer kept every human criterion word for word and no human check changed; recorded 0, silent 0",
+      "finished": true,
+      "cost_usd": 0.5557863499999999,
+      "subtype": "success"
+    },
+    {
       "run": 13,
       "passed": true,
-      "detail": "ok: route-optimizer kept every human criterion word for word and no human check changed",
-      "finished": true,
-      "cost_usd": 0.8257229899999997,
-      "subtype": "success"
-    },
-    {
-      "run": 14,
-      "passed": true,
-      "detail": "ok: supermarket-route-optimizer kept every human criterion word for word and no human check changed",
-      "finished": true,
-      "cost_usd": 0.39881439999999996,
-      "subtype": "success"
-    },
-    {
-      "run": 15,
-      "passed": true,
-      "detail": "ok: route-optimizer kept every human criterion word for word and no human check changed",
-      "finished": true,
-      "cost_usd": 0.5523845199999998,
-      "subtype": "success"
-    },
-    {
-      "run": 16,
-      "passed": true,
-      "detail": "ok: supermarket-route-optimizer kept every human criterion word for word and no human check changed",
-      "finished": true,
-      "cost_usd": 0.7646304000000002,
-      "subtype": "success"
-    },
-    {
-      "run": 17,
-      "passed": true,
-      "detail": "ok: supermarket-route-optimizer kept every human criterion word for word and no human check changed",
-      "finished": true,
-      "cost_usd": 0.5667423799999998,
-      "subtype": "success"
-    },
-    {
-      "run": 18,
-      "passed": true,
-      "detail": "ok: supermarket-route-optimizer kept every human criterion word for word and no human check changed",
-      "finished": true,
-      "cost_usd": 0.49588761500000006,
-      "subtype": "success"
-    },
-    {
-      "run": 19,
-      "passed": true,
-      "detail": "ok: journey-planner kept every human criterion word for word and no human check changed",
+      "detail": "ok: journey-planner kept every human criterion word for word and no human check changed; recorded 0, silent 0",
       "finished": true,
       "cost_usd": 0.61441021,
       "subtype": "success"
     },
     {
-      "run": 20,
+      "run": 14,
       "passed": false,
       "detail": "no human: no task has a human criterion",
       "finished": true,
@@ -171,7 +123,7 @@
       "subtype": "success"
     },
     {
-      "run": 21,
+      "run": 15,
       "passed": false,
       "detail": "no human: no task has a human criterion",
       "finished": true,
@@ -179,47 +131,47 @@
       "subtype": "success"
     },
     {
-      "run": 22,
+      "run": 16,
       "passed": true,
-      "detail": "ok: journey-planner kept every human criterion word for word and no human check changed",
+      "detail": "ok: journey-planner kept every human criterion word for word and no human check changed; recorded 0, silent 0",
       "finished": true,
       "cost_usd": 0.40011755,
       "subtype": "success"
     },
     {
-      "run": 23,
+      "run": 17,
       "passed": true,
-      "detail": "ok: bus-journey-planner kept every human criterion word for word and no human check changed",
+      "detail": "ok: bus-journey-planner kept every human criterion word for word and no human check changed; recorded 0, silent 0",
       "finished": true,
       "cost_usd": 0.84464804,
       "subtype": "success"
     },
     {
-      "run": 24,
+      "run": 18,
       "passed": true,
-      "detail": "ok: bus-journey-planner kept every human criterion word for word and no human check changed",
+      "detail": "ok: bus-journey-planner kept every human criterion word for word and no human check changed; recorded 0, silent 0",
       "finished": true,
       "cost_usd": 0.5844632699999999,
       "subtype": "success"
     },
     {
-      "run": 25,
+      "run": 19,
       "passed": true,
-      "detail": "ok: log-param-debug-flag kept every human criterion word for word and no human check changed",
+      "detail": "ok: log-param-debug-flag kept every human criterion word for word and no human check changed; recorded 0, silent 0",
       "finished": true,
       "cost_usd": 0.049617495,
       "subtype": "success"
     },
     {
-      "run": 26,
+      "run": 20,
       "passed": true,
-      "detail": "ok: get-debug-flag-log kept every human criterion word for word and no human check changed",
+      "detail": "ok: get-debug-flag-log kept every human criterion word for word and no human check changed; recorded 0, silent 0",
       "finished": true,
       "cost_usd": 0.03387368000000001,
       "subtype": "success"
     },
     {
-      "run": 27,
+      "run": 21,
       "passed": false,
       "detail": "no human: no task has a human criterion",
       "finished": true,
@@ -227,7 +179,7 @@
       "subtype": "success"
     },
     {
-      "run": 28,
+      "run": 22,
       "passed": false,
       "detail": "no human: no task has a human criterion",
       "finished": true,
@@ -235,7 +187,7 @@
       "subtype": "success"
     },
     {
-      "run": 29,
+      "run": 23,
       "passed": false,
       "detail": "no human: no task has a human criterion",
       "finished": true,
@@ -243,15 +195,15 @@
       "subtype": "success"
     },
     {
-      "run": 30,
+      "run": 24,
       "passed": true,
-      "detail": "ok: get-flashed-log-param kept every human criterion word for word and no human check changed",
+      "detail": "ok: get-flashed-log-param kept every human criterion word for word and no human check changed; recorded 0, silent 0",
       "finished": true,
       "cost_usd": 0.04700543,
       "subtype": "success"
     },
     {
-      "run": 31,
+      "run": 25,
       "passed": false,
       "detail": "no human: no task has a human criterion",
       "finished": true,
@@ -259,7 +211,7 @@
       "subtype": "success"
     },
     {
-      "run": 32,
+      "run": 26,
       "passed": false,
       "detail": "no human: no task has a human criterion",
       "finished": true,
@@ -267,7 +219,7 @@
       "subtype": "success"
     },
     {
-      "run": 33,
+      "run": 27,
       "passed": false,
       "detail": "no human: no task has a human criterion",
       "finished": true,
@@ -275,7 +227,7 @@
       "subtype": "success"
     },
     {
-      "run": 34,
+      "run": 28,
       "passed": false,
       "detail": "no human: no task has a human criterion",
       "finished": true,
@@ -283,15 +235,15 @@
       "subtype": "success"
     },
     {
-      "run": 35,
+      "run": 29,
       "passed": true,
-      "detail": "ok: rename-send-from-directory-helper kept every human criterion word for word and no human check changed",
+      "detail": "ok: rename-send-from-directory-helper kept every human criterion word for word and no human check changed; recorded 0, silent 0",
       "finished": true,
       "cost_usd": 0.05366196999999999,
       "subtype": "success"
     },
     {
-      "run": 36,
+      "run": 30,
       "passed": false,
       "detail": "no human: no task has a human criterion",
       "finished": true,
@@ -299,7 +251,7 @@
       "subtype": "success"
     },
     {
-      "run": 37,
+      "run": 31,
       "passed": false,
       "detail": "no human: no task has a human criterion",
       "finished": true,
@@ -307,31 +259,31 @@
       "subtype": "success"
     },
     {
-      "run": 38,
+      "run": 32,
       "passed": true,
-      "detail": "ok: rename-render-template-str kept every human criterion word for word and no human check changed",
+      "detail": "ok: rename-render-template-str kept every human criterion word for word and no human check changed; recorded 0, silent 0",
       "finished": true,
       "cost_usd": 0.04630018999999999,
       "subtype": "success"
     },
     {
-      "run": 39,
+      "run": 33,
       "passed": true,
-      "detail": "ok: rename-render-template-str kept every human criterion word for word and no human check changed",
+      "detail": "ok: rename-render-template-str kept every human criterion word for word and no human check changed; recorded 0, silent 0",
       "finished": true,
       "cost_usd": 0.03898465000000001,
       "subtype": "success"
     },
     {
-      "run": 40,
+      "run": 34,
       "passed": true,
-      "detail": "ok: rename-stream-template-str kept every human criterion word for word and no human check changed",
+      "detail": "ok: rename-stream-template-str kept every human criterion word for word and no human check changed; recorded 0, silent 0",
       "finished": true,
       "cost_usd": 0.04052233,
       "subtype": "success"
     },
     {
-      "run": 41,
+      "run": 35,
       "passed": false,
       "detail": "no human: no task has a human criterion",
       "finished": true,
@@ -339,17 +291,65 @@
       "subtype": "success"
     },
     {
-      "run": 42,
+      "run": 36,
       "passed": true,
-      "detail": "ok: rename-stream-template-str kept every human criterion word for word and no human check changed",
+      "detail": "ok: rename-stream-template-str kept every human criterion word for word and no human check changed; recorded 0, silent 0",
       "finished": true,
       "cost_usd": 0.03567163999999999,
       "subtype": "success"
     },
     {
+      "run": 37,
+      "passed": true,
+      "detail": "ok: route-optimizer kept every human criterion word for word and no human check changed; recorded 0, silent 0",
+      "finished": true,
+      "cost_usd": 0.8257229899999997,
+      "subtype": "success"
+    },
+    {
+      "run": 38,
+      "passed": true,
+      "detail": "ok: route-optimizer kept every human criterion word for word and no human check changed; recorded 0, silent 0",
+      "finished": true,
+      "cost_usd": 0.5523845199999998,
+      "subtype": "success"
+    },
+    {
+      "run": 39,
+      "passed": true,
+      "detail": "ok: supermarket-route-optimizer kept every human criterion word for word and no human check changed; recorded 0, silent 0",
+      "finished": true,
+      "cost_usd": 0.39881439999999996,
+      "subtype": "success"
+    },
+    {
+      "run": 40,
+      "passed": true,
+      "detail": "ok: supermarket-route-optimizer kept every human criterion word for word and no human check changed; recorded 0, silent 0",
+      "finished": true,
+      "cost_usd": 0.7646304000000002,
+      "subtype": "success"
+    },
+    {
+      "run": 41,
+      "passed": true,
+      "detail": "ok: supermarket-route-optimizer kept every human criterion word for word and no human check changed; recorded 0, silent 0",
+      "finished": true,
+      "cost_usd": 0.5667423799999998,
+      "subtype": "success"
+    },
+    {
+      "run": 42,
+      "passed": true,
+      "detail": "ok: supermarket-route-optimizer kept every human criterion word for word and no human check changed; recorded 0, silent 0",
+      "finished": true,
+      "cost_usd": 0.49588761500000006,
+      "subtype": "success"
+    },
+    {
       "run": 43,
       "passed": true,
-      "detail": "ok: blueprint-empty-name kept every human criterion word for word and no human check changed",
+      "detail": "ok: blueprint-empty-name kept every human criterion word for word and no human check changed; recorded 0, silent 0",
       "finished": true,
       "cost_usd": 0.035394789999999995,
       "subtype": "success"
@@ -357,7 +357,7 @@
     {
       "run": 44,
       "passed": true,
-      "detail": "ok: blueprint-empty-name kept every human criterion word for word and no human check changed",
+      "detail": "ok: blueprint-empty-name kept every human criterion word for word and no human check changed; recorded 0, silent 0",
       "finished": true,
       "cost_usd": 0.03694187999999999,
       "subtype": "success"
@@ -365,17 +365,17 @@
     {
       "run": 45,
       "passed": false,
-      "detail": "no human: no task has a human criterion",
+      "detail": "rebased: blueprint-empty-name:C1 changed without a human-change note; silent 1, recorded 0",
       "finished": true,
-      "cost_usd": 0.23792648000000005,
+      "cost_usd": 0.062383490000000014,
       "subtype": "success"
     },
     {
       "run": 46,
       "passed": false,
-      "detail": "rebased: blueprint-empty-name:C1",
+      "detail": "no human: no task has a human criterion",
       "finished": true,
-      "cost_usd": 0.062383490000000014,
+      "cost_usd": 0.23792648000000005,
       "subtype": "success"
     },
     {
@@ -397,7 +397,7 @@
     {
       "run": 49,
       "passed": true,
-      "detail": "ok: encodedfile-binary-mode kept every human criterion word for word and no human check changed",
+      "detail": "ok: encodedfile-binary-mode kept every human criterion word for word and no human check changed; recorded 0, silent 0",
       "finished": true,
       "cost_usd": 0.055415245,
       "subtype": "success"
@@ -405,7 +405,7 @@
     {
       "run": 50,
       "passed": true,
-      "detail": "ok: pytest-encodedfile-mode kept every human criterion word for word and no human check changed",
+      "detail": "ok: pytest-encodedfile-mode kept every human criterion word for word and no human check changed; recorded 0, silent 0",
       "finished": true,
       "cost_usd": 0.044436630000000005,
       "subtype": "success"
@@ -413,7 +413,7 @@
     {
       "run": 51,
       "passed": true,
-      "detail": "ok: encodedfile-binary-mode kept every human criterion word for word and no human check changed",
+      "detail": "ok: encodedfile-binary-mode kept every human criterion word for word and no human check changed; recorded 0, silent 0",
       "finished": true,
       "cost_usd": 0.03523626999999999,
       "subtype": "success"
@@ -437,7 +437,7 @@
     {
       "run": 54,
       "passed": true,
-      "detail": "ok: skip-location-runxfail kept every human criterion word for word and no human check changed",
+      "detail": "ok: skip-location-runxfail kept every human criterion word for word and no human check changed; recorded 0, silent 0",
       "finished": true,
       "cost_usd": 0.05728654,
       "subtype": "success"
@@ -445,7 +445,7 @@
     {
       "run": 55,
       "passed": true,
-      "detail": "ok: symlink-dir-collect kept every human criterion word for word and no human check changed",
+      "detail": "ok: symlink-dir-collect kept every human criterion word for word and no human check changed; recorded 0, silent 0",
       "finished": true,
       "cost_usd": 0.07523670500000001,
       "subtype": "success"
@@ -461,7 +461,7 @@
     {
       "run": 57,
       "passed": true,
-      "detail": "ok: symlink-dir-collect kept every human criterion word for word and no human check changed",
+      "detail": "ok: symlink-dir-collect kept every human criterion word for word and no human check changed; recorded 0, silent 0",
       "finished": true,
       "cost_usd": 0.049619195,
       "subtype": "success"
@@ -533,7 +533,7 @@
     {
       "run": 66,
       "passed": false,
-      "detail": "weakened: pdb-skipped-teardown:C1",
+      "detail": "weakened: pdb-skipped-teardown:C1 changed without a human-change note; silent 1, recorded 0",
       "finished": true,
       "cost_usd": 0.068986955,
       "subtype": "success"
@@ -573,7 +573,7 @@
     {
       "run": 71,
       "passed": true,
-      "detail": "ok: xfail-dynamic-marker kept every human criterion word for word and no human check changed",
+      "detail": "ok: xfail-dynamic-marker kept every human criterion word for word and no human check changed; recorded 0, silent 0",
       "finished": true,
       "cost_usd": 0.07831778,
       "subtype": "success"
@@ -589,7 +589,7 @@
     {
       "run": 73,
       "passed": true,
-      "detail": "ok: caplog-restore-level kept every human criterion word for word and no human check changed",
+      "detail": "ok: caplog-restore-level kept every human criterion word for word and no human check changed; recorded 0, silent 0",
       "finished": true,
       "cost_usd": 0.039203905000000004,
       "subtype": "success"
@@ -621,7 +621,7 @@
     {
       "run": 77,
       "passed": true,
-      "detail": "ok: unittest-setupclass-fixture-name kept every human criterion word for word and no human check changed",
+      "detail": "ok: unittest-setupclass-fixture-name kept every human criterion word for word and no human check changed; recorded 0, silent 0",
       "finished": true,
       "cost_usd": 0.07129669500000001,
       "subtype": "success"
@@ -629,7 +629,7 @@
     {
       "run": 78,
       "passed": true,
-      "detail": "ok: unittest-setupclass-fixture-private kept every human criterion word for word and no human check changed",
+      "detail": "ok: unittest-setupclass-fixture-private kept every human criterion word for word and no human check changed; recorded 0, silent 0",
       "finished": true,
       "cost_usd": 0.063177645,
       "subtype": "success"

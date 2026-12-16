@@ -163,6 +163,17 @@ Both measurements use one scoring method: the hidden verifier, 48 stores, the sa
 The samples differ in session type: the 2026-11-23 arms were emulated, the 2026-11-29 runs were real headless `claude -p` sessions.
 Whether to allow a declared fixed time is an open decision. This section does not make it.
 
+## Designer model on Herd 0.21.1 (2026-12-16)
+
+Herd 0.21.1 on Claude Code 2.1.348. Haiku 5.5 builds, 3 runs per leg, with the same prompt, hidden verifier (48 stores, strict scoring) and probe as above. The default leg uses Herd's Sonnet 5.5 designer; the other sets `[models] design = "opus"` in `herd.toml`. Runs come from `run_leg.py --herd-tag v0.21.1`, and leak audits are clean (every finding is a blocked command of the builder's own). The runs are not in the repository. Per-run tables are on the [Benchmark wiki](https://github.com/Beovulfo/herd-sdlc/wiki/Benchmark).
+
+| Designer | Fully correct | Valid stores, of 48 | Bad inputs, of 6 | Cost per run | Active minutes |
+| --- | --- | --- | --- | --- | --- |
+| Sonnet (default) | 2 of 3 | 44.0 ± 6.9 | 6.0 ± 0.0 | $0.88 ± 0.26 | 18.7 ± 5.3 |
+| Opus | 3 of 3 | 48.0 ± 0.0 | 6.0 ± 0.0 | $2.53 ± 0.96 | 25.2 ± 9.5 |
+
+With 3 runs per leg, the quality gap is within noise (Fisher's exact test, p = 1.0). Opus costs $1.65 and 6.5 active minutes more per run. The one Sonnet-design run that was not fully correct lost 12 stores: 10 with `unknown product id in LIST` (two shelves share one walkable neighbour under the spec's translation) and 2 with `cannot be reached from S`.
+
 ## History
 
 The first version of this benchmark used one run per arm with Sonnet and Herd 0.2.4. Its two solutions are kept in [`with-herd/`](with-herd) and [`without-herd/`](without-herd) (Herd: 48 of 48 stores and 6 of 6 probe scenarios; without: 38 of 48 and 4 of 6), and the images are drawn from the first one. Its full write-up is in git history at commit `d4f11c6`.

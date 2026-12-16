@@ -77,15 +77,6 @@ Herd 0.19.0 against 0.18.1 on Claude Code 2.1.335 ([SUITE.md](examples/SUITE.md)
 
 Cost per run: 79 percent lower on the small and hard tasks (fix route, Haiku only; 0.18.1 used a Sonnet designer). About the same on supermarket-route and bus-transfer: +6 and -19 percent, within noise.
 
-Herd 0.21.1 on Claude Code 2.1.348, supermarket-route, Haiku builds, 3 runs per leg ([Benchmark wiki](https://github.com/Beovulfo/herd-sdlc/wiki/Benchmark)):
-
-| Designer | Fully correct | Valid stores, of 48 | Bad inputs, of 6 | Cost per run | Active minutes |
-| --- | --- | --- | --- | --- | --- |
-| Sonnet (default) | 2 of 3 | 44.0 ± 6.9 | 6.0 ± 0.0 | $0.88 ± 0.26 | 18.7 ± 5.3 |
-| Opus (`[models] design = "opus"`) | 3 of 3 | 48.0 ± 0.0 | 6.0 ± 0.0 | $2.53 ± 0.96 | 25.2 ± 9.5 |
-
-With 3 runs per leg the quality gap is within noise (Fisher's exact test, p = 1.0). Opus costs $1.65 and 6.5 minutes more per run.
-
 | Measure (strict scoring) | $\color{green}{\text{Herd 0.18.0 (Sonnet design + Haiku build, 3 runs)}}$ | Sonnet + Herd 0.14.14 (3) | Sonnet, no plugin (6) | Haiku, no plugin (3) | Opus, no plugin (3) |
 | --- | --- | --- | --- | --- | --- |
 | Valid stores, of 48 | $\color{green}{\text{48.0 ± 0.0}}$ | 48.0 ± 0.0 | 23.8 ± 26.1 | 21.7 ± 16.6 | 7.7 ± 6.6 |

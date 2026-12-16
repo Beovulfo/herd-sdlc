@@ -2,6 +2,25 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.21.3
+
+`herd done` refuses when the request lists a success criterion that no human criterion quotes (rule
+`request-criterion-missing`, group human-criteria). Until now Herd checked that each human criterion quoted the
+request, but not that every criterion the request listed was there: an agent could drop one and still finish.
+Found while reviewing eval instance herd-118-verify-red-exit (PR 373). That run itself kept all three criteria;
+its hidden test failed on wording the request never stated, a dataset flaw fixed in the eval.
+
+Behaviour. Herd reads the list items under a `Success criteria` or `Acceptance criteria` heading of `request.md`
+(a Markdown heading, a bold line or a line ending in a colon; numbered items, checkboxes and wrapped lines
+included). An item is covered when a `human` criterion's text is a verbatim quote of part of it, as the existing
+quote rule compares text. An agent-proposed criterion does not cover it. The human's escape is a
+`herd note --human-change` note that quotes the item. `herd check` and `herd verify` warn first; the evidence keeps
+the list as `request_uncovered`, and the report and PR body show it. A request without such a list, or no recorded
+request, changes nothing. Every route applies it; the fix skill says to add the human criteria, the quick skill
+says such a request is not trivial.
+
+Known limits: a short quote of part of an item counts as covering it; the check's strength is not judged.
+
 ## 0.21.2
 
 Fix for issue #349 (contributed by swarnitkumar in PR #363). The fix-route limit of 5 code files and

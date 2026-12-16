@@ -1,0 +1,29 @@
+diff --git a/plugin/scripts/herd.py b/plugin/scripts/herd.py
+index ae60968..bc16922 100644
+--- a/plugin/scripts/herd.py
++++ b/plugin/scripts/herd.py
+@@ -1658,7 +1658,7 @@ def _fix_limit_line(slug, size):
+ 
+ 
+ def _fix_over(size):
+-    return size is not None and (size["files"] > FIX_LIMIT[0] or size["added"] > FIX_LIMIT[1])
++    return size is not None and (size["files"] >= FIX_LIMIT[0] or size["added"] > FIX_LIMIT[1])
+ 
+ 
+ def risk_of(root, start, changed):
+diff --git a/tests/test_fix_route.py b/tests/test_fix_route.py
+index e87d92d..cb8f62c 100644
+--- a/tests/test_fix_route.py
++++ b/tests/test_fix_route.py
+@@ -137,11 +137,6 @@ class DiffLimit(FixBase):
+     def test_limit_is_constant_set_from_recorded_runs(self):
+         self.assertEqual(herd.FIX_LIMIT, (5, 150))  # 0.18.1 runs: at most 4 code files and 115 added lines
+ 
+-    def test_within_the_limit_adds_no_refusal(self):
+-        self.first_verify()
+-        self.grow(5, 30)
+-        herd.verify(self.root, "t1")
+-        self.assertEqual(self.fix_problems(), [])
+ 
+     def test_too_many_files_is_refused_with_the_way_out_and_warned_at_verify(self):
+         self.first_verify()

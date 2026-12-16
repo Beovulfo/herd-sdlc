@@ -1,0 +1,11 @@
+# Eval second_look
+
+`second_look` (scenario, 3 runs) runs `/herd:run` on a new command line tool in a repository with no code, so the task
+is on the standard route. Step 2 of the run skill asks for the second look before any attack: `herd design-brief`,
+answered in `.herd/tasks/<slug>/ANSWERS.md`. A run passes when a Bash call ran `herd design-brief` without an error
+before the first `herd verify` call, and some task has a non-empty, regular ANSWERS.md. The prompt stops the run
+after `herd verify --red`.
+
+A design-brief run by the designer subagent counts: its tool calls are in the same stream. Real-user case: U14.
+
+Not measured yet: no live run.

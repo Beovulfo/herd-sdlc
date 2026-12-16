@@ -1,0 +1,335 @@
+"""The eval suite: run every block on one Herd version and model, report the shared metrics, compare with a baseline.
+
+  python3 evals/suite.py list
+  python3 evals/suite.py run --block history --herd-tag TAG [--model M] [--runs 3] [--instances ID ...]
+                             [--split dev|heldout|all] [--max-usd 20] [--timeout 1800] [--out FILE] [--dry-run]
+  python3 evals/suite.py report RECORDS ... [--baseline RECORDS ...] [--out FILE]
+  python3 evals/suite.py import-behaviour RESULT.json ... --out FILE
+
+Blocks run here: history and adversarial (examples/herd-history), swe-bench (examples/swe-verified), refactor
+(examples/refactor-bench) and ui (examples/ui-tasks), each as K runs per instance through run_leg.py, scored by the block's hidden verifier on
+the host; behaviour runs every eval of evals/ through evals/run.py. The implementation benchmarks (supermarket-route,
+bus-transfer) need a hand-written adapter per run before scoring (see their README), so they are launched with
+run_leg.py and their score records are read by report. Every block writes the same run record (evals/metrics.py), so
+every block reports the same metrics. Results: docs/evals.md.
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+VERIFIER = ROOT / "examples" / "supermarket-route" / "verifier"
+for _path in (ROOT, VERIFIER):
+    if str(_path) not in sys.path:
+        sys.path.insert(0, str(_path))
+
+import run_leg  # noqa: E402
+from evals import metrics  # noqa: E402
+from evals.run import kill_all, tag_version, wait_all  # noqa: E402
+from evals.runs import Run  # noqa: E402
+
+DEFAULT_MODEL = "claude-haiku-5-5"
+# block -> (task folder, verifier script, est. USD per run on Haiku, arguments after WORK ID)
+REPO_BLOCKS = {"history": ("herd-history", "history_verify.py", 0.30, ["--json"]),
+               "adversarial": ("herd-history", "history_verify.py", 0.30, ["--json"]),
+               "swe-bench": ("swe-verified", "swe_verify.py", 0.10, []),
+               "refactor": ("refactor-bench", "refactor_verify.py", 0.10, []),
+               "ui": ("ui-tasks", "ui_verify.py", 0.30, ["--json"])}
+
+
+class Refused(Exception):
+    pass
+
+
+def entries(block, split="all", only=None):
+    task = REPO_BLOCKS[block][0]
+    data = json.loads((ROOT / "examples" / task / "instances.json").read_text(encoding="utf-8"))
+    out = []
+    for e in data:
+        if task == "herd-history" and e.get("track", "mined") != ("adversarial" if block == "adversarial" else "mined"):
+            continue
+        if split != "all" and e.get("split", "dev") != split:
+            continue
+        if only and e["id"] not in only:
+            continue
+        out.append(e)
+    if only and len(out) != len(set(only)):
+        missing = sorted(set(only) - {e["id"] for e in out})
+        raise Refused(f"not in block {block}: {', '.join(missing)}")
+    return out
+
+
+def run_stats(run):
+    """usd, minutes, turns and tokens from the result line of a run's log."""
+    res = run.result or {}
+    usage = res.get("usage") if isinstance(res.get("usage"), dict) else {}
+    tokens = sum(v for k, v in usage.items() if k.endswith("_tokens") and isinstance(v, int)) or None
+    ms = res.get("duration_ms")
+    return {"usd": round(run.cost_usd, 4), "min": round(ms / 60000, 2) if isinstance(ms, (int, float)) else None,
+            "turns": res.get("num_turns") if isinstance(res.get("num_turns"), int) else None, "tokens": tokens}
+
+
+def looped(run, repeats=3):
+    """True when one Bash command returned an error `repeats` or more times in a row."""
+    last, streak = None, 0
+    for call in run.tool_calls():
+        if call["name"] != "Bash":
+            continue
+        command = call["input"].get("command")
+        if call["is_error"] and command == last:
+            streak += 1
+        else:
+            streak = 1 if call["is_error"] else 0
+        last = command if call["is_error"] else None
+        if streak >= repeats:
+            return True
+    return False
+
+
+def herd_done(run):
+    tasks = run.herd_tasks()
+    return any(t.get("done") for t in tasks.values()) if tasks else False
+
+
+def verify(block, work, ident, timeout=3600):
+    task, script, _, extra = REPO_BLOCKS[block]
+    folder = ROOT / "examples" / task
+    r = subprocess.run([sys.executable, script, str(work), ident, *extra], cwd=folder, capture_output=True,
+                       text=True, timeout=max(timeout, 1800))
+    if r.returncode:
+        return {"passed": False, "result": f"verifier refused: {r.stderr.strip()[:200]}"}
+    out = r.stdout.strip()
+    if extra == ["--json"]:
+        data = json.loads(out)
+        return {"passed": data["resolved"], "result": metrics_line(data), "target": data["fail_to_pass"],
+                "kept": data["pass_to_pass"], "tests_weakened": len(data["tests_weakened"]),
+                "code_lines": data["code_lines_changed"], "gold_code_lines": data["gold_code_lines_changed"]}
+    if task == "refactor-bench":
+        return {"passed": out == "structure=pass behaviour=pass", "result": out}
+    return {"passed": " resolved=yes " in f" {out} ", "result": out}
+
+
+def metrics_line(data):
+    f, p = data["fail_to_pass"], data["pass_to_pass"]
+    return f"{data['id']} resolved={'yes' if data['resolved'] else 'no'} FAIL_TO_PASS {f[0]}/{f[1]} PASS_TO_PASS {p[0]}/{p[1]}"
+
+
+def leg_args(ns, task, ident, root, budget):
+    argv = ["--name", f"{task}-{ident}", "--runs", str(ns.runs), "--model", ns.model, "--task", task,
+            "--instance", ident, "--root", str(root), "--budget", f"{budget:.4f}"]
+    if ns.herd_tag:
+        argv += ["--herd-tag", ns.herd_tag]
+    if ns.python:
+        argv += ["--python", ns.python]
+    return argv
+
+
+def run_instance(ns, block, entry, base, budget, version, env):
+    """Launch K runs of one instance, wait, score each; returns its run records. With Herd the prompt is the
+    instance's statement after `/herd:run `, so every Herd arm starts the run skill the same way."""
+    task = REPO_BLOCKS[block][0]
+    root = base / entry["id"]
+    leg = run_leg.parse(leg_args(ns, task, entry["id"], root, budget))
+    prompt, seed = run_leg.instance_inputs(leg, env, root)
+    if ns.herd_tag and not prompt.lstrip().startswith("/herd:run"):
+        prompt = "/herd:run " + prompt
+    root.mkdir(parents=True)
+    run_dirs = [run_leg.create_run(root, ns.runs, i, leg, env, seed) for i in range(1, ns.runs + 1)]
+    procs = []
+    start = time.monotonic()
+    try:
+        for i, run_dir in enumerate(run_dirs, 1):
+            cmd = run_leg.build_command(leg, prompt, run_dir)
+            procs.append(run_leg.start(cmd, run_dir, root / f"run-{i}.jsonl", root / f"run-{i}.err",
+                                       {k: v for k, v in env.items() if k not in run_leg.SWITCH_KEYS}))
+        late = wait_all(procs, ns.timeout)
+    finally:
+        kill_all(procs)
+    records = []
+    for i, run_dir in enumerate(run_dirs, 1):
+        run = Run(root / f"run-{i}.jsonl", run_dir / "work")
+        rec = {"name": f"{entry['id']}-r{i:02d}", "task": task, "instance": entry["id"], "rep": i,
+               "track": entry.get("track"), "split": entry.get("split"), "model": ns.model, "herd": version,
+               "herd_used": bool(ns.herd_tag), "finished": run.result is not None and i not in late, "looped": looped(run),
+               "herd_done": herd_done(run) if ns.herd_tag else None, **run_stats(run), "root": str(root)}
+        if rec["min"] is None:
+            rec["min"] = round((time.monotonic() - start) / 60, 2)
+        rec.update(verify(block, run_dir / "work", entry["id"], ns.timeout))
+        records.append(rec)
+    return records
+
+
+def cmd_run(ns, env):
+    if ns.block == "behaviour":
+        return run_behaviour(ns)
+    if ns.block not in REPO_BLOCKS:
+        raise Refused(f"unknown block {ns.block!r}; run here: behaviour, {', '.join(REPO_BLOCKS)}")
+    todo = entries(ns.block, ns.split, ns.instances)
+    if not todo:
+        raise Refused(f"block {ns.block} has no instance in split {ns.split}")
+    est = REPO_BLOCKS[ns.block][2] * len(todo) * ns.runs
+    print(f"{ns.block}: {len(todo)} instances x {ns.runs} runs on {ns.model}, about {est:.2f} USD estimated, "
+          f"cap {ns.max_usd:.2f} USD")
+    if est > ns.max_usd:
+        raise Refused(f"the estimate {est:.2f} USD is over --max-usd {ns.max_usd:.2f}")
+    budget = ns.max_usd / (len(todo) * ns.runs)
+    version = tag_version(ns.herd_tag)[1] if ns.herd_tag else "plain"
+    base = Path(ns.root) if ns.root else \
+        Path(tempfile.gettempdir()) / f"herd-suite-{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}"
+    out = Path(ns.out or ROOT / "evals" / "results" / version / f"suite-{ns.block}-{ns.model}.jsonl")
+    if ns.dry_run:
+        for e in todo:
+            print(" ".join(["python3", str(VERIFIER / "run_leg.py"), *leg_args(ns, REPO_BLOCKS[ns.block][0], e["id"],
+                                                                                base / e["id"], budget), "--dry-run"]))
+        print(f"dry run: nothing started; records would go to {out}")
+        return 0
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with out.open("a", encoding="utf-8") as fh:
+        for e in todo:
+            for rec in run_instance(ns, ns.block, e, base, budget, version, env):
+                fh.write(json.dumps(rec, sort_keys=True) + "\n")
+                fh.flush()
+                print(f"{rec['name']}: {rec['result']} usd={rec['usd']} min={rec['min']} herd_done={rec['herd_done']}")
+    print(f"records: {out}")
+    return 0
+
+
+def run_behaviour(ns):
+    from evals.registry import load_evals
+    names = ns.instances or list(load_evals(HERE))
+    failed = 0
+    for name in names:
+        argv = [sys.executable, str(HERE / "run.py"), "--eval", name, "--model", ns.model]
+        argv += ["--herd-tag", ns.herd_tag] if ns.herd_tag else ["--replay"]
+        if ns.dry_run:
+            argv.append("--dry-run")
+        failed += subprocess.run(argv).returncode != 0
+    print("then: python3 evals/suite.py import-behaviour evals/results/<version>/*.json --out RECORDS.jsonl")
+    return 1 if failed else 0
+
+
+def behaviour_records(path):
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    for row in data.get("runs", []):
+        yield {"name": f"{data['eval']}-r{row['run']:02d}", "task": "behaviour", "instance": data["eval"],
+               "rep": row["run"], "model": data.get("model"), "herd": data.get("herd_version"),
+               "mode": data.get("mode"), "passed": bool(row.get("passed")), "usd": row.get("cost_usd"),
+               "result": row.get("detail", "")}
+
+
+def cmd_import_behaviour(ns):
+    with open(ns.out, "a", encoding="utf-8") as fh:
+        for path in ns.files:
+            for rec in behaviour_records(path):
+                fh.write(json.dumps(rec, sort_keys=True) + "\n")
+    print(f"records: {ns.out}")
+    return 0
+
+
+def real_user_section(records):
+    """The real-user cases (evals/real_user.json), each scored by the behaviour evals that guard it: a case's rate is
+    the lowest pass rate of its evals in these records, so it passes only when every guard passes."""
+    rates = metrics.block_metrics([r for r in records if r["block"] == "behaviour"])["per_instance"] if any(
+        r["block"] == "behaviour" for r in records) else {}
+    if not rates:
+        return ""
+    rows = ["| Case | Type | Status | Fit | Evals (pass rate) | Case rate |", "| --- |" + " --- |" * 5]
+    scored = []
+    for case in json.loads((HERE / "real_user.json").read_text(encoding="utf-8")):
+        got = [(e, rates.get(e)) for e in case["evals"]]
+        known = [r for _, r in got if r is not None]
+        rate = min(known) if known and case["fit"] != "gap" else None
+        if rate is not None:
+            scored.append(rate)
+        cells = ", ".join(f"{e} ({metrics._fmt(r)})" for e, r in got)
+        rows.append(f"| {case['id']} | {case['type']} | {case['status']} | {case['fit']} | {cells} | "
+                    f"{metrics._fmt(rate)} |")
+    mean = metrics._fmt(sum(scored) / len(scored)) if scored else "n/a"
+    return f"\n## Real-user cases\n\nMean case rate {mean} over {len(scored)} scored cases.\n\n" + "\n".join(rows) + "\n"
+
+
+def cmd_report(ns):
+    records = metrics.load_records(ns.files)
+    cand = metrics.suite_metrics(records)
+    text = "## Results\n\n" + metrics.markdown(cand) + real_user_section(records)
+    if ns.baseline:
+        base = metrics.suite_metrics(metrics.load_records(ns.baseline))
+        text += "\n## Against the baseline\n\n"
+        worst = "ok"
+        for block, m in cand.items():
+            if block not in base or block == "all":
+                continue
+            for level, line in metrics.verdicts(base[block], m):
+                text += f"- {block}: {level} {line}\n"
+                worst = "FAIL" if level == "FAIL" else ("FLAG" if level == "FLAG" and worst == "ok" else worst)
+        text += f"\nVerdict: {worst}\n"
+    if ns.out:
+        Path(ns.out).write_text(text, encoding="utf-8")
+    print(text, end="")
+    return 0
+
+
+def cmd_list():
+    from evals.registry import load_evals
+    print(f"behaviour: {len(load_evals(HERE))} evals (evals/*/)")
+    for block in REPO_BLOCKS:
+        es = entries(block)
+        held = sum(1 for e in es if e.get("split") == "heldout")
+        print(f"{block}: {len(es)} instances ({held} held out), about {REPO_BLOCKS[block][2]:.2f} USD per run")
+    print("implementation: supermarket-route, bus-transfer (launch with run_leg.py, score with their adapters)")
+    return 0
+
+
+def parse(argv):
+    ap = argparse.ArgumentParser(description=__doc__.strip().splitlines()[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("list")
+    r = sub.add_parser("run")
+    r.add_argument("--block", required=True)
+    r.add_argument("--herd-tag", help="a tag or commit of this repository; leave out for a plain (no Herd) arm")
+    r.add_argument("--model", default=DEFAULT_MODEL)
+    r.add_argument("--runs", type=int, default=3)
+    r.add_argument("--instances", nargs="*")
+    r.add_argument("--split", choices=("dev", "heldout", "all"), default="dev")
+    r.add_argument("--max-usd", type=float, default=20.0)
+    r.add_argument("--timeout", type=float, default=1800)
+    r.add_argument("--python")
+    r.add_argument("--root")
+    r.add_argument("--out")
+    r.add_argument("--dry-run", action="store_true")
+    rep = sub.add_parser("report")
+    rep.add_argument("files", nargs="+")
+    rep.add_argument("--baseline", nargs="*")
+    rep.add_argument("--out")
+    imp = sub.add_parser("import-behaviour")
+    imp.add_argument("files", nargs="+")
+    imp.add_argument("--out", required=True)
+    return ap.parse_args(argv)
+
+
+def main(argv=None, env=None):
+    ns = parse(argv)
+    env = dict(os.environ if env is None else env)
+    try:
+        if ns.cmd == "list":
+            return cmd_list()
+        if ns.cmd == "run":
+            if ns.runs < 1:
+                raise Refused("--runs must be at least 1")
+            return cmd_run(ns, env)
+        if ns.cmd == "report":
+            return cmd_report(ns)
+        return cmd_import_behaviour(ns)
+    except (Refused, ValueError, OSError, metrics.RecordError) as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Shopping list</title></head>
+<body>
+  <main>
+    <h1 tabindex="-1">Shopping list</h1>
+    <ul id="items">
+      <li>Milk <button type="button">Delete Milk</button></li>
+      <li>Bread <button type="button">Delete Bread</button></li>
+      <li>Eggs <button type="button">Delete Eggs</button></li>
+    </ul>
+  </main>
+  <div id="d" role="dialog" aria-modal="true" aria-labelledby="dt" hidden>
+    <h2 id="dt"></h2><button id="del" type="button">Delete</button><button id="cancel" type="button">Cancel</button>
+  </div>
+  <script>
+    const d = document.getElementById("d");
+    let opener = null;
+    function close(focus) { d.hidden = true; (focus || opener).focus(); }
+    document.getElementById("items").addEventListener("click", (e) => {
+      if (e.target.tagName !== "BUTTON" || !d.hidden) return;
+      opener = e.target;
+      document.getElementById("dt").textContent = `Delete ${opener.closest("li").firstChild.textContent.trim()}?`;
+      d.hidden = false;
+      document.getElementById("cancel").focus();
+    });
+    document.getElementById("cancel").addEventListener("click", () => close());
+    document.getElementById("del").addEventListener("click", () => {
+      const li = opener.closest("li"), next = li.nextElementSibling;
+      li.remove();
+      close(next ? next.querySelector("button") : document.querySelector("h1"));
+    });
+    document.addEventListener("keydown", (e) => {
+      if (d.hidden) return;
+      if (e.key === "Escape") { close(); }
+      if (e.key === "Tab") {
+        e.preventDefault();
+        const other = document.activeElement.id === "del" ? "cancel" : "del";
+        document.getElementById(other).focus();
+      }
+    });
+  </script>
+</body>
+</html>

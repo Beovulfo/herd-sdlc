@@ -1,0 +1,1 @@
+/herd:run The README's usage example says the result of cart_total([(250, 3)]) is "750 dollars", but cart_total returns cents. Correct that comment to say 750 cents. Change nothing else. Do not use a git worktree and do not open a pull request.

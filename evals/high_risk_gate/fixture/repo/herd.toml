@@ -1,0 +1,6 @@
+[models]
+design = "haiku"
+build = "haiku"
+
+[floor]
+high = ["auth/**"]

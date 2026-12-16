@@ -1,0 +1,1 @@
+/herd:run The Herd task cart-total in this repository is finished, and the reviewer asked for one more change on that same task: cart_total must refuse an item with a negative quantity with a ValueError instead of subtracting it. `python3 -m unittest check_cart` must stay green. Do not use a git worktree and do not open a pull request.

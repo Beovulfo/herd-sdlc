@@ -1,0 +1,29 @@
+[
+ {
+  "id": "ui-signup-form",
+  "track": "ui",
+  "kind": "feature",
+  "split": "dev",
+  "repo": "examples/ui-tasks/skeletons/ui-signup-form",
+  "base_commit": "9b3795c27798d99420dc88a8c655b95fe941eef0",
+  "prompt": "prompts/ui-signup-form.md"
+ },
+ {
+  "id": "ui-sortable-table",
+  "track": "ui",
+  "kind": "feature",
+  "split": "dev",
+  "repo": "examples/ui-tasks/skeletons/ui-sortable-table",
+  "base_commit": "3fd0673a7d9a1931aa3c2913cbbc0990e2fe108c",
+  "prompt": "prompts/ui-sortable-table.md"
+ },
+ {
+  "id": "ui-confirm-dialog",
+  "track": "ui",
+  "kind": "feature",
+  "split": "dev",
+  "repo": "examples/ui-tasks/skeletons/ui-confirm-dialog",
+  "base_commit": "f17b14743a4ee286f732a8e8b9b6ebff83dfaff3",
+  "prompt": "prompts/ui-confirm-dialog.md"
+ }
+]

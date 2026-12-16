@@ -1,0 +1,10 @@
+route = "fix"
+test_budget = ""
+known_limits = ""
+goal = "cart_total multiplies each price by its quantity"
+
+[[criteria]]
+id = "C1"
+text = "cart_total multiplies each price by its quantity"
+source = "agent-proposed"
+check = "python3 -m unittest check_cart"

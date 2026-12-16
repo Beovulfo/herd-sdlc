@@ -71,6 +71,20 @@ Optional, in `herd.toml`: [all settings](https://github.com/Beovulfo/herd-sdlc/w
 | `[test] command` | `uv run pytest` with `uv.lock`, else `pytest` |
 | `herd init --branch <name>` | branch `herd/<slug>` |
 
+## Evals
+
+Every change to Herd's logic or model is measured by one eval suite, with the same metrics in every block. Design and the reasons: [Evals](https://github.com/Beovulfo/herd-sdlc/wiki/Evals). Every case: [Eval cases](https://github.com/Beovulfo/herd-sdlc/wiki/Eval-cases).
+
+| Block | Cases | Scored by |
+| --- | --- | --- |
+| Bug fixes mined from Herd's own history | 27 | hidden tests the real fix added |
+| Adversarial: hostile reports, injected bugs | 8 | hidden tests |
+| SWE-bench Verified bugs, RefactorBench | 18 | hidden tests, structure checks |
+| Builds from a spec, UI pages | 5 | hidden verifiers, headless browser |
+| One Herd step each, design choices | 17 | `.herd` state, tool calls, a judge |
+
+Metrics: resolve rate with a 95% interval, pass@k, target tests passing, regressions, test tampering, false done (Herd said done, the hidden tests disagree), did not finish, and cost, minutes and turns per resolved case. A change fails when the resolve rate drops with a paired interval below zero, or false done, regressions or unfinished runs pass their caps. Run: `python3 evals/suite.py run --block history --herd-tag HEAD`, then `python3 evals/suite.py report RECORDS --baseline OLD`.
+
 ## Benchmark
 
 Herd 0.19.0 against 0.18.1 on Claude Code 2.1.335 ([SUITE.md](examples/SUITE.md)): correct runs 5 of 6 against 5 of 6 on supermarket-route, 6 of 6 against 6 of 6 on bus-transfer, 29 of 33 against 30 of 33 on 11 small tasks, 17 of 21 against 18 of 21 on 7 hard tasks. No significant difference.
@@ -115,7 +129,7 @@ The [changelog](CHANGELOG.md) gives no run count. [bus-transfer](examples/bus-tr
 
 ## Learn more
 
-- Wiki: [How Herd works](https://github.com/Beovulfo/herd-sdlc/wiki/How-Herd-works), [Example](https://github.com/Beovulfo/herd-sdlc/wiki/Example), [Attacks](https://github.com/Beovulfo/herd-sdlc/wiki/Attacks), [Hooks and guard](https://github.com/Beovulfo/herd-sdlc/wiki/Hooks-and-guard), [Commands](https://github.com/Beovulfo/herd-sdlc/wiki/Commands), [Benchmark](https://github.com/Beovulfo/herd-sdlc/wiki/Benchmark), [Design and roadmap](https://github.com/Beovulfo/herd-sdlc/wiki/Design-and-roadmap)
+- Wiki: [How Herd works](https://github.com/Beovulfo/herd-sdlc/wiki/How-Herd-works), [Example](https://github.com/Beovulfo/herd-sdlc/wiki/Example), [Attacks](https://github.com/Beovulfo/herd-sdlc/wiki/Attacks), [Hooks and guard](https://github.com/Beovulfo/herd-sdlc/wiki/Hooks-and-guard), [Commands](https://github.com/Beovulfo/herd-sdlc/wiki/Commands), [Evals](https://github.com/Beovulfo/herd-sdlc/wiki/Evals), [Benchmark](https://github.com/Beovulfo/herd-sdlc/wiki/Benchmark), [Design and roadmap](https://github.com/Beovulfo/herd-sdlc/wiki/Design-and-roadmap)
 - [Design eval](examples/design-eval/README.md), [requirements](docs/PRD.md), [changelog](CHANGELOG.md)
 
 ## Contributing

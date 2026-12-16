@@ -1,0 +1,38 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "HERD_HOST=codex python3 \"${PLUGIN_ROOT}/scripts/herd.py\" preinit",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "HERD_HOST=codex python3 \"${PLUGIN_ROOT}/scripts/herd.py\" guard",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "HERD_HOST=codex python3 \"${PLUGIN_ROOT}/scripts/herd.py\" lint",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

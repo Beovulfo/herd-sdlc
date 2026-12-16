@@ -189,10 +189,19 @@ class DiffLimit(FixBase):
         docs = self.root / "docs"
         docs.mkdir(exist_ok=True)
         for i in range(12):
-            (docs / f"proof{i}.json").write_text('{"a": 1}\n')
+            (docs / f"proof{i}.csv").write_text("a,b\n1,2\n")
         self.grow(2, 1)
         herd.verify(self.root, "t1")
         self.assertEqual(self.fix_problems(), [])
+
+    def test_source_code_under_docs_still_counts(self):
+        self.first_verify()
+        docs = self.root / "docs"
+        docs.mkdir(exist_ok=True)
+        for i in range(6):
+            (docs / f"mod{i}.py").write_text("x = 1\n")
+        herd.verify(self.root, "t1")
+        self.assertIn("6 code files", " ".join(self.fix_problems()))
 
     def test_tests_and_docs_do_not_count(self):
         self.first_verify()

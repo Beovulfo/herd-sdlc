@@ -2,11 +2,43 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
-## 0.19.5
+## 0.21.2
 
-- Fix #349: Generated images (including SVG and PDF), binary assets, and data files under
-  `docs/` do not count against fix-route source-file and added-line limits. Code files
-  still count; red-first checks keep their existing classification.
+Fix for issue #349 (contributed by swarnitkumar in PR #363). The fix-route limit of 5 code files and
+150 added lines counted images as code: re-rendering 30 proof images under `docs/` refused a fix
+that changed 2 code files. Images (png, jpg, gif, svg, pdf and similar), binary files (a NUL byte in
+the first 8 KB) and data files under `docs/` (csv, tsv, xml, html, css) no longer count. Source code
+under `docs/` still counts, a file that cannot be read still counts, and red first is unchanged.
+
+## 0.21.1
+
+Added the committed folder `claude-hook-free/`, the hook-free Claude Code package for the Claude
+directory portal (plugin path `claude-hook-free`). `python3 scripts/package_hook_free.py --folder
+claude-hook-free` writes the same files as the Claude ZIP plus a `README.md` that says what the
+plugin runs, what it sends and that it has no hooks. `tests.test_hook_free_package` fails when the
+folder differs from a fresh build, so rebuild it after any change under `plugin/`.
+
+Known limits: the Anthropic directory refuses the folder until the organization is Verified.
+
+## 0.21.0
+
+Added a release build for hook-free Codex and Claude Code packages. Both run design and build in
+one session, take the verbatim request through `--request`, and preserve the design-answer and
+evidence gates. The Claude Code package always uses Sonnet for both, with no model split: tasks record
+`sonnet` for design and build, and `herd status` says the session must run on Sonnet (by instruction only,
+since Herd cannot see the model without hooks). The repository marketplaces continue to install the full plugin with its hooks.
+
+Fix for issue #366. Untracked build output that a check leaves behind (`__pycache__/`, `*.pyc` and the other BUILT_DIRS and BUILT_EXT entries) no longer makes `evidence.json` "dirty" or the `herd done` report say the work is uncommitted.
+
+Known limits: hook-free editions have no guard, preinit or lint hooks, and the model is by instruction only.
+
+## 0.20.0
+
+Added a Codex marketplace and plugin manifest for Herd's run, criteria and evidence skills. Codex uses
+the current session for design and build, records the request passed with `--request`, and keeps the
+second-look answers and runnable evidence gates. Its hooks cover shell commands and `apply_patch`.
+
+Known limits: Codex hooks need trust via /hooks (as in docs/codex.md), and there is no model split.
 
 ## 0.19.4
 

@@ -28,7 +28,7 @@ jobs:
             code=false; examples=false; plugin=false
             if grep -qE '\.py$|^(plugin|\.claude-plugin|\.github|tests)/' <<<"$files"; then code=true; fi
             if grep -qE '^examples/' <<<"$files"; then examples=true; fi
-            if grep -qE '^(plugin|\.claude-plugin)/' <<<"$files"; then plugin=true; fi
+            if grep -qE '^(plugin|scripts|\.claude-plugin|\.agents)/' <<<"$files"; then plugin=true; fi
           else
             code=true; examples=true; plugin=true
           fi
@@ -80,3 +80,15 @@ jobs:
       - run: npm install -g @anthropic-ai/claude-code@2.1.332
       - run: claude plugin validate ./plugin
       - run: claude plugin validate .
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Build and validate hook-free packages
+        run: |
+          python scripts/package_hook_free.py dist
+          unzip -q dist/herd-*-claude-hook-free.zip -d "$RUNNER_TEMP/herd-hook-free"
+          claude plugin validate "$RUNNER_TEMP/herd-hook-free"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: herd-hook-free-marketplace-packages
+          path: dist/*.zip

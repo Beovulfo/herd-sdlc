@@ -1,11 +1,13 @@
 # herd-sdlc
 
-Herd is a Claude Code plugin: an evidence-based autopilot for building software. Humans give a goal
+Herd is a Claude Code and Codex plugin: an evidence-based autopilot for building software. Humans give a goal
 and success criteria, each with an executable check; agents deliver code and attach evidence; humans
 review the evidence. Requirements: [`docs/PRD.md`](docs/PRD.md). Changes: [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Layout
 - `.claude-plugin/marketplace.json`: the marketplace, with the plugin's `source` set to `./plugin`. Everything an install ships is under `plugin/` (so `examples/` and `tests/` are never copied): `plugin/.claude-plugin/plugin.json`: the manifest. `plugin/hooks/hooks.json`: the pre-init hook (`herd preinit`, before `herd init` and `herd status`), the guard (`herd guard`, PreToolUse), the design hook (`herd design-hook`, SubagentStop) and the lint hook. `plugin/agents/herd-{designer,builder}.md`: the subagents for the `[models]` design and build settings. `plugin/skills/{run,criteria,evidence}/SKILL.md`: the skills; `plugin/skills/run/*.md` are reference files the run skill must read in full when their step applies; `herd done` enforces the adversarial one.
+- Codex: `plugin/.codex-plugin/plugin.json` is the plugin manifest, and it points to `plugin/hooks/codex.json` (preinit, guard and lint only). `.agents/plugins/marketplace.json` is the Codex marketplace, with source `./plugin`. `plugin/skills/run/codex.md` is how the run skill works on Codex. `docs/codex.md` is the install guide.
+- Hook-free editions: `plugin/skills/run/hook-free.md` is how the run skill works without hooks. `./scripts/package_hook_free.py` builds the two ZIPs (`python3 ./scripts/package_hook_free.py dist`). `claude-hook-free/` is the committed Claude Code folder; rebuild it with `python3 ./scripts/package_hook_free.py --folder claude-hook-free` after any `plugin/` change. `docs/hook-free.md` covers both editions and the public directories.
 - `plugin/scripts/herd.py`: the CLI (init, check, detect, verify, status, done, cancel, reopen, pr, preinit, guard, design-brief, design-hook, lint, triage, rules, note). It uses `herd_detect.py` and `herd_triage.py`.
 - `plugin/scripts/herd_arbiter.py`, `plugin/scripts/herd_escalation.py`: tested building blocks for the planned GitHub automation, not wired into the CLI yet.
 - `tests/`: `test_*.py` files, by module or by feature.
@@ -18,8 +20,8 @@ review the evidence. Requirements: [`docs/PRD.md`](docs/PRD.md). Changes: [`CHAN
 ## Checks
 - Tests: `python3 -m unittest discover -s tests -t .` (CI always runs `lint` and Python 3.13; Python 3.11 and 3.12 only when code changed, the benchmark verifiers' tests in `examples/supermarket-route/verifier/` and `examples/bus-transfer/verifier/` only when `examples/` changed, and plugin validation only when plugin files changed; a push to main runs everything). CI runs the suite through `tests/check_test_seconds.py`, which fails when any test takes over 3 s; `python3 tests/check_suite_speed.py` must finish the suite under 50 s.
 - Evals: `python3 -m unittest discover -s evals -t .`
-- Lint: `ruff check .`
-- Plugin: `claude plugin validate ./plugin` and, for the marketplace, `claude plugin validate .`
+- Lint: `ruff check .` (ruff excludes `claude-hook-free`).
+- Plugin: `claude plugin validate ./plugin` and, for the marketplace, `claude plugin validate .`. The hook-free folder: `claude plugin validate claude-hook-free`.
 - Benchmark scoring: `cd examples/supermarket-route/verifier && python3 -m unittest test_run_leg test_leak_audit test_scoring`. `test_scoring` checks that `aggregate.py`, `probe_runs.py`, `robustness_probe.py` and `score_run.sh` still reproduce the numbers in `BENCHMARK.md`.
 
 ## Rules

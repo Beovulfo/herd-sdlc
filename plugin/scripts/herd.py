@@ -17,6 +17,12 @@ if sys.argv[1:2] == ["preinit"]:  # the PreToolUse hook runs before every Bash c
         sys.exit(0)
 
 
+def _patch_targets(patch):
+    """Paths in an apply_patch tool input, including both ends of a move."""
+    import re
+    return re.findall(r"^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$", patch, re.M)
+
+
 def _active_root(hook):
     """The nearest folder, above the hook's cwd, CLAUDE_PROJECT_DIR, the edited file or a `cd` target, that has an
     active task (`.herd/active`), or None. The session's cwd moves with `cd`, and a nested git repository has no
@@ -29,7 +35,9 @@ def _active_root(hook):
     starts = [cwd, os.environ.get("CLAUDE_PROJECT_DIR") or ""]
     starts += [os.path.dirname(os.path.join(cwd, inp[k])) for k in ("file_path", "notebook_path")
                if isinstance(inp.get(k), str) and inp[k]]
-    if isinstance(inp.get("command"), str):
+    if hook.get("tool_name") == "apply_patch" and isinstance(inp.get("command"), str):
+        starts += [os.path.dirname(os.path.join(cwd, path)) for path in _patch_targets(inp["command"])]
+    elif isinstance(inp.get("command"), str):
         starts += [os.path.join(cwd, os.path.expanduser(m.strip("'\""))) for m in re.findall(r"\bcd\s+(\S+)", inp["command"])]
     for start in filter(None, starts):
         d = os.path.realpath(start)
@@ -308,6 +316,9 @@ DESIGN_BRIEF = ("Challenge your own understanding of the request and its busines
                 " When the request describes output in steps, events, lines, records or state, say in a criterion text, not only in `coverage`, what one of them is, and name every case or input that must produce it.")
 
 
+HOOK_FREE_MODELS = {"design": "sonnet", "build": "sonnet"}  # the hook-free Claude package: no split
+
+
 def read_models(root):
     """herd.toml `[models]` over the defaults. A broken file or value is refused: a silent default would run the
     wrong model."""
@@ -521,11 +532,28 @@ def _standard(root, slug):
     return _route_of(root, slug) != "quick" and task_models(root, slug) is not None
 
 
+def _hook_free_package():
+    return Path(__file__).with_name("hook-free").is_file()
+
+
+def _same_session(start):
+    """Use the mode recorded at init, including Codex tasks created before hook-free packaging."""
+    if start.get("host") == "codex":
+        return "the Codex session"
+    if start.get("hook_free") is True:
+        return "this session"
+    return None
+
+
 def design_problems(root, slug):
     """Why the design does not count. A designer that ran decides; without one, the main session's own design."""
     if not _standard(root, slug):
         return []
-    model, d = task_models(root, slug)["design"], _dir(root, slug)
+    d = _dir(root, slug)
+    if _same_session(_state(d / "start.json", {})):
+        return [] if has_answers(root, slug) or not rule_on("answers-missing") else [
+            f"ANSWERS.md is missing or empty in {d}: answer `herd design-brief` there"]
+    model = task_models(root, slug)["design"]
     spawn = f"spawn {DESIGNER} with model {model} (see the run skill)"
     out = [] if has_answers(root, slug) or not rule_on("answers-missing") else [
         f"ANSWERS.md is missing or empty in {d}: answer `herd design-brief` there, then {spawn}"]
@@ -547,6 +575,8 @@ def design_line(root, slug):
     if not _standard(root, slug):
         return None
     asked, path = task_models(root, slug)["design"], _dir(root, slug) / "design.json"
+    if session := _same_session(_state(path.parent / "start.json", {})):
+        return f"Design: {session.removeprefix('the ')} (model attribution unavailable)" if has_answers(root, slug) else None
     if not path.exists():
         model = own_design(root, slug)
         return f"Design: {model}, in the main session ({asked} asked)" if model else None
@@ -559,7 +589,13 @@ def design_line(root, slug):
 def routing(root, slug=None):
     """What `herd status` says: the two models, and whether to design and build here or in a subagent."""
     models = (task_models(root, slug) if slug else None) or read_models(root)
-    start = _state(_dir(root, slug) / "start.json", {}) if slug else {}
+    start = (_state(_dir(root, slug) / "start.json", {}) if slug else
+             {"host": os.environ.get("HERD_HOST"), "hook_free": _hook_free_package()})
+    if session := _same_session(start):
+        if start.get("hook_free") is True and start.get("host") != "codex":
+            return [f"{label}: here, in {session}, which must run on Sonnet (Herd cannot see its model)"
+                    for label in ("Design", "Build")]
+        return [f"Design: here, in {session}", f"Build: here, in {session}"]
     log = _seen_session(root) or start.get("session")
     seen = log_models(log)[-1:] if log else []
     source = ("(converted from the fix route)" if start.get("converted") else
@@ -641,8 +677,11 @@ def init_task(root, slug, goal, quick_check=None, request=None, seen_in=None, fi
         raise ValueError(f"task {slug} already exists")
     if route == "standard" and (quick_check is not None or fix_check is not None):
         raise ValueError("--standard is the override of the route: it cannot be given with --quick or --fix")
-    session = _seen_session(seen_in or root)
-    logged, claimed = _session_request(seen_in or root), request
+    codex = os.environ.get("HERD_HOST") == "codex"
+    hook_free = _hook_free_package()
+    session = None if codex or hook_free else _seen_session(seen_in or root)
+    logged = None if codex or hook_free else _session_request(seen_in or root)
+    claimed = request
     source = "the session log" if logged is not None else "--request" if request is not None else None
     request = logged if logged is not None else request
     line, overrode, auto = _route_pick(root, goal, request, route, quick_check, fix_check)
@@ -655,6 +694,8 @@ def init_task(root, slug, goal, quick_check=None, request=None, seen_in=None, fi
                          f"or start this one in its own worktree with --worktree")
     standard = read_models(root)  # refused before anything is written
     models = FIX_MODELS | explicit_models(root) if fix else standard
+    if hook_free and not codex:  # the hook-free Claude package: one Sonnet session, no model split
+        models = HOOK_FREE_MODELS
     d.mkdir(parents=True)
     (d / "task.toml").write_text(text)
     (d / "started").write_text(now() + "\n")
@@ -664,12 +705,15 @@ def init_task(root, slug, goal, quick_check=None, request=None, seen_in=None, fi
     head = _git(root, "rev-parse", "HEAD").decode().strip() or None  # red first: what changed since here
     # ponytail: hashes every uncommitted file once at init (about 1 s per 20k small files); a git stat cache if slower
     changed = changed_since(root, head) or []
-    edits = _take_preinit(root, slug, changed)  # what this session edited before init is the agent's
+    record = None if hook_free else _preinit_path(seen_in or root, slug, codex=codex)
+    edits = _take_preinit(root, record, changed)  # what this session edited before init is the agent's
     dirty = {f: _file_sha(root, f) for f in changed if f not in edits}  # already there: not the agent's,
     # a fix task keeps its route in start.json: load_task applies it, so editing task.toml cannot leave the fix route
     kept = ({"route": "fix", "standard_models": standard} if fix else {}) | ({"route_line": line} if line else {})
     (d / "start.json").write_text(json.dumps({"head": head, "risk": risk, "dirty": dirty,  # while unchanged
                                               "stashes": _stash_shas(root), "models": models, "owned": 1}
+                                             | ({"host": "codex"} if codex else {})
+                                             | ({"hook_free": True} if hook_free else {})
                                              | ({"session": session} if session else {})
                                              | ({"agent_edits": edits} if edits else {}) | kept)
                                   + "\n")
@@ -735,7 +779,8 @@ def reopen_task(root, slug, standard=False):
     if start is None:
         raise ValueError(f"start.json of task {slug} is missing or unreadable: start a new task with `herd init`")
     toml = _to_standard(root, slug, start) if standard else None  # refused before anything is written
-    session = _seen_session(root)
+    same_session = _same_session(start)
+    session = None if same_session else _seen_session(root)
     new = bool(session) and not _owned_by(start, session)
     if new:
         kept = start.get("sessions") if isinstance(start.get("sessions"), list) else []
@@ -745,8 +790,10 @@ def reopen_task(root, slug, standard=False):
     (Path(root) / ".herd" / "active").write_text(slug + "\n")
     if standard:
         (d / "task.toml").write_text(toml)
-        add_note(root, slug, "decision", "herd reopen --standard turned the fix task into a standard task: no diff limit; "
+        roles = (f"design and build in {same_session}" if same_session else
                  f"design {start['models']['design']}, build {start['models']['build']}")
+        add_note(root, slug, "decision", "herd reopen --standard turned the fix task into a standard task: no diff limit; "
+                 + roles)
     return session
 
 
@@ -1220,10 +1267,15 @@ PREINIT_MAX_AGE = 600  # seconds: the hook runs right before `herd init`; an old
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 
 
-def _preinit_path(root, slug):
-    """The hook's record for one task, inside .git (shared by worktrees, never committed)."""
+def _preinit_path(root, slug, *, codex=False):
+    """The hook's transient record for one task."""
+    if not SLUG.fullmatch(slug):
+        return None
+    if codex:
+        # Codex workspace-write lets the hook write Git metadata, but init cannot remove it.
+        return Path(root) / ".herd" / "preinit" / f"{slug}.json"
     common = _git(root, "rev-parse", "--git-common-dir").decode().strip()
-    return (Path(root) / common).resolve() / f"herd-preinit-{slug}.json" if common and SLUG.fullmatch(slug) else None
+    return (Path(root) / common).resolve() / f"herd-preinit-{slug}.json" if common else None
 
 
 def _init_target(command, cwd):
@@ -1261,6 +1313,23 @@ def _edited_files(log):
     return files
 
 
+def _codex_edited_files(log):
+    """Patch targets from Codex rollout entries before herd init."""
+    files = set()
+    with log.open(encoding="utf-8", errors="replace") as stream:
+        for line in stream:
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            payload = entry.get("payload") if isinstance(entry, dict) else None
+            if (isinstance(payload, dict) and entry.get("type") == "response_item"
+                    and payload.get("type") == "custom_tool_call" and payload.get("name") == "apply_patch"
+                    and isinstance(payload.get("input"), str)):
+                files.update(_patch_targets(payload["input"]))
+    return files
+
+
 def preinit(hook):
     """PreToolUse hook on Bash. Before a herd command it records which session log is this checkout's. Right before `herd init <slug>`, record the files this session (and its subagents)
     edited, from the session log, so red first counts them as the agent's even if they are uncommitted at init.
@@ -1270,23 +1339,28 @@ def preinit(hook):
         return
     cwd = Path(str(hook.get("cwd") or "."))
     command = str((hook.get("tool_input") or {}).get("command", ""))
-    _see_session(command, cwd, hook.get("transcript_path"))
+    codex = os.environ.get("HERD_HOST") == "codex"
+    if not codex:
+        _see_session(command, cwd, hook.get("transcript_path"))
     target = _init_target(command, cwd)
     if not target:
         return
     where, slug = target
     log = Path(str(hook.get("transcript_path") or ""))
-    files = _edited_files(log) if log.is_file() else set()
-    record = _preinit_path(where, slug)
+    files = set()
+    if log.is_file():
+        files = _codex_edited_files(log) if codex else _edited_files(log)
+    record = _preinit_path(find_root(where) if codex else where, slug, codex=codex)
     if record:
+        if codex:
+            record.parent.mkdir(parents=True, exist_ok=True)
         record.write_text(json.dumps({"at": datetime.now(timezone.utc).timestamp(),
                                       "files": sorted(str((cwd / f).resolve()) for f in files)}))
 
 
-def _take_preinit(root, slug, changed):
+def _take_preinit(root, target, changed):
     """The hook's record for this task, consumed: the changed paths, relative to root, the session edited before
     init."""
-    target = _preinit_path(root, slug)
     if not target or not target.exists():
         return []
     rec = _state(target, {})
@@ -1498,6 +1572,12 @@ BUILT_DIRS = {"__pycache__", "node_modules", ".pytest_cache", ".mypy_cache", ".r
 # build/, dist/ and target/ can be (cmd/dist/main.go), and real build output is normally gitignored
 
 
+def uncommitted(snap):
+    """True when the checkout has work to commit: a change other than untracked build output (issue #366)."""
+    return bool(snap and any(e[0] != "??" or not (e[4].lower().endswith(BUILT_EXT) or BUILT_DIRS & set(Path(e[4]).parts))
+                             for e in snap["entries"]))
+
+
 def is_code(path, root=None):
     """A changed path that counts as code for red first: not Herd's own state, docs, config, tests or build
     output; a file without an extension only with a shebang."""
@@ -1530,21 +1610,21 @@ def task_changes(root, start, changed):
                                          if f not in pre or (pre[f] is not None and pre[f] != _file_sha(root, f))]
 
 
-# Generated assets should not make a small source fix exceed the fix-route limit.
+# Generated assets should not make a small source fix exceed the fix-route limit (issue #349).
 FIX_NONCODE_EXT = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".pdf",
                    ".webp", ".bmp", ".ico", ".tif", ".tiff", ".avif")
+FIX_DOC_DATA_EXT = (".csv", ".tsv", ".xml", ".html", ".htm", ".css")  # data files that count only outside docs/
 
 
 def is_fix_code(path, root):
-    """Code for the fix-route budget, excluding docs and binary assets.
-
-    This is narrower than is_code(): its existing red-first semantics stay unchanged.
-    Unreadable files count conservatively rather than silently bypassing the limit.
-    """
+    """Code for the fix-route limit: is_code() without images, binary files and data files under docs/.
+    Narrower than is_code(), whose red-first meaning stays. Source code under docs/ still counts, and a
+    file that cannot be read counts, so the limit fails closed."""
     if not is_code(path, root):
         return False
     parts = Path(path).parts
-    if (parts and parts[0].lower() == "docs") or Path(path).suffix.lower() in FIX_NONCODE_EXT:
+    ext = Path(path).suffix.lower()
+    if ext in FIX_NONCODE_EXT or (parts[0].lower() == "docs" and ext in FIX_DOC_DATA_EXT):
         return False
     try:
         with (Path(root) / path).open("rb") as stream:
@@ -1554,8 +1634,8 @@ def is_fix_code(path, root):
 
 
 def fix_size(root, start, mine):
-    """Source-code files and added lines since `herd init`, excluding docs and binary assets. None when `mine`
-    is None (no commit at init). Never low: a file dirty at init that changes again counts all its lines."""
+    """Code files (is_fix_code) and added lines since `herd init`, by git; an untracked code file counts its
+    lines. None when `mine` is None (no commit at init). Never low: a file dirty at init that changes again counts all its lines."""
     if mine is None:
         return None
     code = [f for f in mine if is_fix_code(f, root)]
@@ -2118,7 +2198,7 @@ def verify(root, slug, refreeze=True):  # noqa: C901
     checks_s = _elapsed(checks_began)
     snap = git_state(root, fresh=True)  # the one git read of this verify, after the checks changed files
     head = (snap or {}).get("oid") or "none"
-    dirty = bool(snap and snap["entries"])
+    dirty = uncommitted(snap)
     d = _dir(root, slug)
     if (d / "started").exists() and not (d / "start.json").exists():  # a task from before Herd 0.4.0, or deleted:
         req = d / "request.md"  # red first cannot be checked (herd done wants a --late-red reason), the risk is
@@ -2695,7 +2775,7 @@ def _stale(root, slug, ev):
 def refresh_head(root, slug, ev):
     """Evidence that is still fresh after a commit names the final commit: keep the verified one as verified_head."""
     snap = git_state(root)
-    head, dirty = (snap or {}).get("oid") or "none", bool(snap and snap["entries"])
+    head, dirty = (snap or {}).get("oid") or "none", uncommitted(snap)
     if head != ev["head"] or dirty != bool(ev.get("dirty")):
         ev = dict(ev, verified_head=ev.get("verified_head", ev["head"]), head=head, dirty=dirty)
         (_dir(root, slug) / "evidence.json").write_text(json.dumps(ev, indent=2))
@@ -3060,7 +3140,10 @@ def lint(hook):
     and only while a Herd task is active.
     """
     cwd = Path(hook.get("cwd") or Path.cwd())
-    fp = (hook.get("tool_input") or {}).get("file_path")
+    inp = hook.get("tool_input") or {}
+    if hook.get("tool_name") == "apply_patch" and isinstance(inp.get("command"), str):
+        return _lint_patch(cwd, inp["command"])
+    fp = inp.get("file_path")
     if not fp or not active_slug(cwd):
         return None
     try:
@@ -3078,6 +3161,19 @@ def lint(hook):
         return None
     head = f"Herd lint for {rel}: {out}" if code is None else f"Herd lint failed for {rel} (exit {code}):\n{out}"
     return {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": head}}
+
+
+def _lint_patch(cwd, patch):
+    feedback = []
+    for path in dict.fromkeys(_patch_targets(patch)):
+        file = cwd / path
+        if file.is_file():
+            result = lint({"cwd": cwd, "tool_input": {"file_path": str(file.resolve())}})
+            if result:
+                feedback.append(result["hookSpecificOutput"]["additionalContext"])
+    if feedback:
+        return {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": "\n".join(feedback)}}
+    return None
 
 
 def suggest_lint(root):
@@ -3559,7 +3655,7 @@ def guard(root, hook):  # noqa: C901
     logs = os.path.realpath(os.path.dirname(logs)) if isinstance(logs, str) and logs else None
     hit = None
 
-    plugin = os.environ.get("CLAUDE_PLUGIN_ROOT")
+    plugin = os.environ.get("PLUGIN_ROOT") or os.environ.get("CLAUDE_PLUGIN_ROOT")
     plugin = os.path.realpath(plugin) if plugin else None
     project = os.path.realpath(root)
     if plugin and (project == plugin or project.startswith(plugin + os.sep) or plugin.startswith(project + os.sep)):
@@ -3577,6 +3673,9 @@ def guard(root, hook):  # noqa: C901
     if tool in EDIT_TOOLS:
         path = inp.get("file_path") or inp.get("notebook_path")
         hit = (_session_log(path) or _protected(root, cwd, path, globs)) if isinstance(path, str) and path else None
+    elif tool == "apply_patch" and isinstance(inp.get("command"), str):
+        hit = next((h for p in _patch_targets(inp["command"])
+                    if (h := _session_log(p) or _protected(root, cwd, p, globs))), None)
     elif tool == "Bash" and isinstance(inp.get("command"), str):
         for words in _segments(inp["command"]):  # `here` follows `cd` and `pushd` along the chain
             if Path(words[0]).name in ("cd", "pushd") and len(words) > 1:
@@ -3912,7 +4011,9 @@ def _init_says(root, slug, quick, fix):
         print(line)
     if start.get("route") == "fix":
         c1 = (f"write C1's check in .herd/tasks/{slug}/task.toml, which" if fix is None else "C1 is the check, which")
-        print(f"created fix task {slug} (Haiku for design and build): {c1} must fail at the first verify; add C2 for "
+        session = _same_session(start)
+        roles = f"design and build in {session}" if session else "Haiku for design and build"
+        print(f"created fix task {slug} ({roles}): {c1} must fail at the first verify; add C2 for "
               "the tests of the module you change; run `herd status` and follow its Design and Build lines. Bigger "
               f"than a fix: `herd reopen --standard {slug}`")
     elif quick is None:
@@ -4009,8 +4110,14 @@ def main(argv):  # noqa: C901
             source = init_task(root, args[0], args[1], quick_check=quick, request=request, fix_check=fix, route=route)
             if source:
                 print(f"request: from {source}")
-            if _git(root, "rev-parse", "--git-dir"):  # Herd state never shows in `git status` or `git add -A`
-                _ignore_locally(root, [".herd/"])
+            if _git(root, "rev-parse", "--git-dir") and not _git(root, "check-ignore", "--", ".herd/"):
+                try:
+                    _ignore_locally(root, [".herd/"])
+                except PermissionError:
+                    if os.environ.get("HERD_HOST") != "codex" and not _hook_free_package():
+                        raise
+                    print("warning: could not add .herd/ to Git's local exclude file; stage only task files",
+                          file=sys.stderr)
             base, warn = task_branch(root, args[0], branch)
             if base:
                 print(f"switched to new branch {branch or 'herd/' + args[0]}, cut from {base}")
@@ -4193,7 +4300,8 @@ def main(argv):  # noqa: C901
                       "the diff limit no longer applies, and the route line of task.toml says standard (the evidence is "
                       "stale until the next verify). Run `herd status`, then `herd verify`")
             else:
-                print(f"reopened {slug}" + ("" if session else " (this session's log is not known: the design hook "
+                same_session = _same_session(_state(_dir(root, slug) / "start.json", {}))
+                print(f"reopened {slug}" + ("" if session or same_session else " (this session's log is not known: the design hook "
                       "may not count it)") + ": make your changes, then `herd verify` and `herd done`")
         elif cmd == "preinit":  # PreToolUse hook on Bash: must never break or slow the session
             try:

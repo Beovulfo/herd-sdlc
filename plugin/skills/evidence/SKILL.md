@@ -5,7 +5,9 @@ description: Decide with a human how to create and check evidence for their proj
 
 # Plan the evidence
 
-Choose with the human what proves their goal works. This skill asks questions: run it on request, never inside `/herd:run`. `herd` is `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/herd.py"`, run from the project root.
+Agree on what proves the goal. This skill asks questions: run it on request, never inside `/herd:run`. `herd` is `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/herd.py"`, run from the project root.
+
+On Codex, see [CLI invocation](../run/codex.md).
 
 ## Steps
 

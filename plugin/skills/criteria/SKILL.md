@@ -7,6 +7,8 @@ description: Write success criteria with runnable checks for a Herd task. Use wh
 
 A task is done when its criteria pass, proven by commands. Criteria live in `.herd/tasks/<slug>/task.toml`. `herd` is `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/herd.py"`.
 
+On Codex, see [CLI invocation](../run/codex.md).
+
 ## Rules
 
 1. **Outcomes, not steps.** "Given X, when Y, then Z", observable from outside. 3 to 6 criteria. Your own: one sentence, under 25 words.

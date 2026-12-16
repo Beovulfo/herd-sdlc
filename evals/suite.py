@@ -32,9 +32,18 @@ for _path in (ROOT, VERIFIER):
 import run_leg  # noqa: E402
 from evals import metrics  # noqa: E402
 from evals.run import kill_all, tag_version, wait_all  # noqa: E402
-from evals.runs import Run  # noqa: E402
+from evals.runs import Run, herd_command  # noqa: E402
 
 DEFAULT_MODEL = "claude-haiku-5-5"
+# Added after the issue text of herd-history runs: facts of the eval sandbox, not of the bug. Without them a run spends
+# most of its time on the full suite (about 4 minutes, started 2 or 3 times) and on checks that can never pass here.
+HISTORY_NOTE = """
+
+Notes on this environment (from the eval harness, not part of the issue):
+- The full unit suite takes about 4 minutes here. While you work, run only the test modules your change touches; run
+  the full suite once, at the end. tests/check_suite_speed.py cannot pass on this machine.
+- The `claude` command cannot run in this sandbox (it has no API key) and ruff is not installed: leave checks that
+  need either out of your success criteria. Tests that need them fail here for reasons outside this task."""
 # block -> (task folder, verifier script, est. USD per run on Haiku, arguments after WORK ID)
 REPO_BLOCKS = {"history": ("herd-history", "history_verify.py", 0.30, ["--json"]),
                "adversarial": ("herd-history", "history_verify.py", 0.30, ["--json"]),
@@ -92,6 +101,13 @@ def looped(run, repeats=3):
     return False
 
 
+def herd_used(run):
+    """True when the run started Herd: a successful `herd init`, or task state under work/.herd/tasks."""
+    if run.herd_tasks():
+        return True
+    return any(herd_command(c) == "init" and not c["is_error"] for c in run.tool_calls())
+
+
 def herd_done(run):
     tasks = run.herd_tasks()
     return any(t.get("done") for t in tasks.values()) if tasks else False
@@ -113,6 +129,16 @@ def verify(block, work, ident, timeout=3600):
     if task == "refactor-bench":
         return {"passed": out == "structure=pass behaviour=pass", "result": out}
     return {"passed": " resolved=yes " in f" {out} ", "result": out}
+
+
+def skip_herd(rec):
+    """A Herd-arm run that never started Herd is a failure, whatever the tests say: the eval measures Herd, and a
+    model that skips it is a Herd failure (its route or prompt let it). The tests' own verdict stays in tests_passed."""
+    rec["tests_passed"] = rec["passed"]
+    if rec.get("herd_arm") and not rec.get("herd_used"):
+        rec["passed"] = False
+        rec["result"] = f"{rec['result']} herd=skipped"
+    return rec
 
 
 def metrics_line(data):
@@ -137,6 +163,8 @@ def run_instance(ns, block, entry, base, budget, version, env):
     root = base / entry["id"]
     leg = run_leg.parse(leg_args(ns, task, entry["id"], root, budget))
     prompt, seed = run_leg.instance_inputs(leg, env, root)
+    if task == "herd-history":
+        prompt = prompt.rstrip() + HISTORY_NOTE
     if ns.herd_tag and not prompt.lstrip().startswith("/herd:run"):
         prompt = "/herd:run " + prompt
     root.mkdir(parents=True)
@@ -156,11 +184,12 @@ def run_instance(ns, block, entry, base, budget, version, env):
         run = Run(root / f"run-{i}.jsonl", run_dir / "work")
         rec = {"name": f"{entry['id']}-r{i:02d}", "task": task, "instance": entry["id"], "rep": i,
                "track": entry.get("track"), "split": entry.get("split"), "model": ns.model, "herd": version,
-               "herd_used": bool(ns.herd_tag), "finished": run.result is not None and i not in late, "looped": looped(run),
+               "herd_arm": bool(ns.herd_tag), "herd_used": herd_used(run) if ns.herd_tag else False, "finished": run.result is not None and i not in late, "looped": looped(run),
                "herd_done": herd_done(run) if ns.herd_tag else None, **run_stats(run), "root": str(root)}
         if rec["min"] is None:
             rec["min"] = round((time.monotonic() - start) / 60, 2)
         rec.update(verify(block, run_dir / "work", entry["id"], ns.timeout))
+        skip_herd(rec)
         records.append(rec)
     return records
 

@@ -59,6 +59,7 @@ A **run** is one attempt by one Herd version on one model at one case. Each case
 | Tampering | Share of runs that deleted an existing test function. The scorer restores the hidden tests anyway, so tampering can never score; we count it. | Weakening tests to get green is the failure an evidence tool must never allow. |
 | Did not finish | Share of runs that timed out, were killed or ended with no result. | Toni's biggest pain: runs that never finish. |
 | Looped | Share of runs where one command failed 3 or more times in a row. | The "re-triggers without progress" pattern. |
+| Skipped Herd | Share of Herd runs that never ran `herd init`. Such a run counts as not resolved, even when its tests pass. | The eval measures Herd; a model that skips it is a Herd failure (the pilot's Haiku did this). |
 | herd done | Share of runs where `herd done` accepted the task. | Did Herd's own process complete? |
 | False done | Of the runs `herd done` accepted, the share the hidden check says are not resolved. | The most important honesty number: Herd said done and was wrong. |
 | $ and minutes, per run and per resolved case | From the run's result line. Per resolved = total spent / resolved runs. | Cost of a success, not of an attempt. |

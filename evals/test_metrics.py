@@ -119,6 +119,45 @@ class TestLooped(unittest.TestCase):
         self.assertFalse(self.run_of([("a", True), ("b", True), ("c", True)]))
 
 
+class TestHerdUsed(unittest.TestCase):
+    def run_of(self, calls, tasks=False):
+        from evals.runs import Run
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, tmp)
+        log = Path(tmp, "run-1.jsonl")
+        events = []
+        for n, (command, error) in enumerate(calls):
+            events.append({"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": f"t{n}", "name": "Bash", "input": {"command": command}}]}})
+            events.append({"type": "user", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": f"t{n}", "content": "", "is_error": error}]}})
+        log.write_text("".join(json.dumps(e) + "\n" for e in events))
+        if tasks:
+            Path(tmp, "work", ".herd", "tasks", "fix-x").mkdir(parents=True)
+        return Run(log, Path(tmp, "work"))
+
+    def test_init_or_task_state_counts(self):
+        init = "python3 /p/plugin/scripts/herd.py init --route fix"
+        self.assertTrue(suite.herd_used(self.run_of([(init, False)])))
+        self.assertFalse(suite.herd_used(self.run_of([(init, True), ("ls", False)])))
+        self.assertFalse(suite.herd_used(self.run_of([("echo python3 herd.py init", False)])))
+        self.assertTrue(suite.herd_used(self.run_of([], tasks=True)))
+
+    def test_skipping_herd_is_a_failure(self):
+        r = suite.skip_herd({"passed": True, "result": "x resolved=yes", "herd_arm": True, "herd_used": False})
+        self.assertEqual((r["passed"], r["tests_passed"]), (False, True))
+        self.assertTrue(r["result"].endswith("herd=skipped"))
+        kept = suite.skip_herd({"passed": True, "result": "x", "herd_arm": False, "herd_used": False})
+        self.assertTrue(kept["passed"])
+        m = metrics.block_metrics([rec("a", False, herd_arm=True, herd_used=False), rec("b", True, herd_arm=True,
+                                   herd_used=True), rec("c", True)])
+        self.assertAlmostEqual(m["herd_skipped_rate"], 0.5)
+
+    def test_history_prompt_gets_the_environment_note(self):
+        self.assertIn("full suite once", suite.HISTORY_NOTE)
+        self.assertNotIn("test_", suite.HISTORY_NOTE)  # names no hidden test
+
+
 class TestReportCommand(unittest.TestCase):
     def test_report_reads_the_m6_score_records(self):
         scores = sorted((Path(__file__).resolve().parent.parent / "examples/suite/results/m6/scores").glob("*.json"))

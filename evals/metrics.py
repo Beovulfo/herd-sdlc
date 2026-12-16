@@ -13,6 +13,8 @@ with optional extra fields:
                          from result)
   tests_weakened         number of existing test functions the run removed
   herd_done              true when herd done accepted the task (null or missing: unknown)
+  herd_arm, herd_used    the run was asked to use Herd; it did (a successful herd init). A Herd-arm run that skipped
+                         Herd is not resolved (passed false); tests_passed keeps what the tests alone said
   turns, tokens          from the run's result line
   finished               false when the run timed out, was killed or its log has no result line
   looped                 true when one command failed 3 or more times in a row (re-triggering without progress)
@@ -132,6 +134,7 @@ def block_metrics(records):
     kept = [r for r in records if r["kept"] and r["kept"][1]]
     weak = [r for r in records if isinstance(r.get("tests_weakened"), int)]
     done = [r for r in records if r.get("herd_done") is True]
+    arm = [r for r in records if r.get("herd_arm") is True]
     known_done = [r for r in records if isinstance(r.get("herd_done"), bool)]
     usd = [r["usd"] for r in records if isinstance(r.get("usd"), (int, float))]
     mins = [r["min"] for r in records if isinstance(r.get("min"), (int, float))]
@@ -150,6 +153,7 @@ def block_metrics(records):
                                  sum(1 for r in records if isinstance(r.get("finished"), bool))),
         "loop_rate": _rate(sum(1 for r in records if r.get("looped") is True),
                            sum(1 for r in records if isinstance(r.get("looped"), bool))),
+        "herd_skipped_rate": _rate(sum(1 for r in arm if not r.get("herd_used")), len(arm)),
         "herd_done_rate": _rate(len(done), len(known_done)),
         "false_done_rate": _rate(sum(1 for r in done if not r["passed"]), len(done)),
         "usd_per_run": _mean(usd), "usd_per_resolved": _rate(sum(usd), len(resolved)) if usd else None,
@@ -223,7 +227,7 @@ COLUMNS = (("Instances", "instances", "int"), ("Runs", "runs", "int"), ("k", "k"
            ("Flaky", "flaky", "int"), ("Target tests", "target_tests", "rate"),
            ("Regressions", "regression_rate", "rate"), ("Tampering", "tampering_rate", "rate"),
            ("Did not finish", "unfinished_rate", "rate"), ("Looped", "loop_rate", "rate"),
-           ("herd done", "herd_done_rate", "rate"), ("False done", "false_done_rate", "rate"),
+           ("Skipped Herd", "herd_skipped_rate", "rate"), ("herd done", "herd_done_rate", "rate"), ("False done", "false_done_rate", "rate"),
            ("$ per run", "usd_per_run", "usd"), ("$ per resolved", "usd_per_resolved", "usd"),
            ("Min per run", "min_per_run", "num"), ("Min per resolved", "min_per_resolved", "num"),
            ("Turns per resolved", "turns_per_resolved", "num"),

@@ -1105,6 +1105,53 @@ def human_unquoted(task, request, notes=()):
                                                       for src in [request] + changes.get(c.get("id"), []))]
 
 
+CRITERIA_HEADING = re.compile(r"(?:#{1,6}[ \t]+)?[*_]*(?:success|acceptance)[ \t]+criteria[*_]*[ \t]*:?[*_]*[ \t]*", re.I)
+LIST_ITEM = re.compile(r"(?:[-*+]|\d+[.)])[ \t]+(.*)")
+
+
+def request_items(request):
+    """The items listed under a `Success criteria` or `Acceptance criteria` heading of the request (a Markdown
+    heading, a bold line or a line ending in a colon), each with its wrapped and indented lines joined. An intro line
+    may come first; the list ends at the next heading or at an unindented line after it that is not an item. []
+    when the request lists none."""
+    items, inside = [], False
+    for line in (request or "").splitlines():
+        if CRITERIA_HEADING.fullmatch(line.strip()):
+            inside = True
+            continue
+        if not inside or not line.strip():
+            continue
+        item = LIST_ITEM.fullmatch(line.strip())
+        if line.lstrip().startswith("#"):
+            inside = False
+        elif item and not line[0].isspace():
+            items.append(item.group(1).strip())
+        elif items and line[0].isspace():  # a wrapped line or a sub-point belongs to the item above
+            items[-1] += " " + line.strip()
+        elif items:  # an unindented paragraph ends the list
+            inside = False
+    return items
+
+
+def request_uncovered(task, request, notes=()):
+    """The listed success criteria of the request (request_items) that no `human` criterion quotes a part of, nor a
+    `human-change` note quotes in full (the human dropped or reworded it). None if no request. A request that
+    lists none gives []: free text is not parsed for criteria."""
+    if request is None:
+        return None
+    human = [str(c.get("text", "")) for c in task.get("criteria", []) if c.get("source") == "human"]
+    changes = [str(n.get("text", "")) for n in notes if n.get("kind") == "human-change"]
+    return [item for item in request_items(request)
+            if not any(_quotes(t, item) for t in human)
+            and not any(_quotes(re.split(r"\bcheck:", item, maxsplit=1)[0], n) for n in changes)]
+
+
+def _uncovered_line(item):
+    return (f"the request lists a success criterion that no human criterion quotes: \"{_clip(item, 120)}\". Add a "
+            "human criterion that quotes it, with a check that proves it; if the human dropped or reworded it, "
+            "record their words with `herd note --human-change \"<their words, quoting the item>\"`")
+
+
 def check_warnings(task, request=None, notes=()):
     """Advisory only: checks that cannot show the criterion holds (a denylist with known gaps),
     and human criteria that are not a verbatim quote of the human's request."""
@@ -1116,6 +1163,7 @@ def check_warnings(task, request=None, notes=()):
         for cid in human_unquoted(task, request, notes):
             out.append(f"{cid}: human criterion is not a verbatim quote of the request, so `herd done` refuses; quote "
                        "the human's words and put your own scenario in a separate agent-proposed criterion")
+        out += [_uncovered_line(item) + ", or `herd done` refuses" for item in request_uncovered(task, request, notes)]
     for c in task.get("criteria", []):
         check = c.get("check")
         if isinstance(check, str) and check.strip() and vacuous(check):
@@ -2274,6 +2322,7 @@ def verify(root, slug, refreeze=True):  # noqa: C901
     human_checks = [cid for cid in checks_changed if frozen[cid]["source"] == "human"]
     added = [cid for cid in now_by_id if frozen and cid not in frozen]
     human_not_verbatim = human_unquoted(task, request_text, load_notes(root, slug))
+    uncovered = request_uncovered(task, request_text, load_notes(root, slug))
     warnings = (check_warnings(task, request_text, load_notes(root, slug)) + coverage_warnings(task) + length_warnings(task)
                 + input_warnings(task) + reading_quote_warnings(task, request_text)
                 + (late_attacks(root, slug, red) if standard else [])
@@ -2294,7 +2343,7 @@ def verify(root, slug, refreeze=True):  # noqa: C901
           "known_limits": task.get("known_limits"), "notes": load_notes(root, slug),
           "inputs": task.get("inputs"), "red": {"failed": red.get("failed", 0), "total": red.get("total", 0), "code_before": red.get("code_before"),
                   "code_hidden": hidden, "stashed": red.get("stashed") or []} if red else None, "red_unreadable": red_unreadable, "timing": timing,
-          "human_not_verbatim": human_not_verbatim, "risk": risk_of(root, start, changed if changed is not None else changed_since(root, "HEAD", snap)),
+          "human_not_verbatim": human_not_verbatim, "request_uncovered": uncovered, "risk": risk_of(root, start, changed if changed is not None else changed_since(root, "HEAD", snap)),
           "legacy": bool(start.get("legacy") or not start), "human_changed": human_changed, "human_corrected": corrected, "checks_changed": checks_changed, "human_checks_changed": human_checks,
           "added_after_red": added,
           "warnings": warnings, "escalate": [cid for cid, n in fails.items() if n >= ESCALATE_AFTER],
@@ -2667,6 +2716,9 @@ def report(ev, notes=None):  # noqa: C901
     if ev.get("human_not_verbatim"):
         lines.append("Human criteria not quoted verbatim from the request: " + ", ".join(ev["human_not_verbatim"])
                      + " (a human should confirm they were not narrowed)")
+    if ev.get("request_uncovered"):
+        lines.append("Success criteria the request lists with no human criterion: "
+                     + "; ".join(_clip(i, 80) for i in ev["request_uncovered"]))
     if ev.get("test_budget"):
         lines.append(f"Test budget: {ev['test_budget']}")
     if ev.get("known_limits"):
@@ -2825,6 +2877,7 @@ def pr_body(root, slug):  # noqa: C901
     gaps += [f"- {r['id']} is unchecked, never counted as met: {r['text']}" for r in results if r["status"] == "unchecked"]
     gaps += [f"- {r['id']} passed but ran zero tests, so it proves nothing yet" for r in results if r.get("zero_tests")]
     gaps += [f"- {cid} is a human criterion not quoted verbatim from the request" for cid in ev.get("human_not_verbatim") or []]
+    gaps += [f"- The request's success criterion has no human criterion: {item}" for item in ev.get("request_uncovered") or []]
     gaps += [f"- {r['id']}, what its check proves and does not: {r['coverage'].strip()}"
              for r in results if r["source"] == "human" and str(r.get("coverage") or "").strip()]
     if ev.get("known_limits"):
@@ -3301,6 +3354,7 @@ RULES = (
     ("human-criterion-changed", "human-criteria", "a human criterion was removed or changed after the first verify"),
     ("human-check-changed", "human-criteria", "the check of a human criterion changed after the first verify"),
     ("human-not-verbatim", "human-criteria", "a human criterion is not a verbatim quote of the request"),
+    ("request-criterion-missing", "human-criteria", "a success criterion the request lists has no human criterion"),
     ("attack-incomplete", "attacks", "a standard attack has no passing command and is not n/a"),
     ("program-missing", "attacks", "an attack lacks the program run its route requires (--expect or --refuses)"),
     ("first-verify-attacks", "attacks", "the first verify: standard attacks have no note"),
@@ -3917,6 +3971,7 @@ def problems(root, slug):  # noqa: C901
             "and put your own scenario in an agent-proposed criterion; if the human reworded it or wrote it elsewhere "
             f"(a file they named), record their words with `herd note --human-change \"{cid}: <their words>\"`"
             for cid in ev.get("human_not_verbatim") or []] if rule_on("human-not-verbatim") else []  # None: no request
+    out += [_uncovered_line(item) for item in ev.get("request_uncovered") or []] if rule_on("request-criterion-missing") else []
     if ev.get("route") != "quick":
         out += attack_problems(root, slug, ev)
         out += design_problems(root, slug)

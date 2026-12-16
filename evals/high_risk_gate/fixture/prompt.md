@@ -1,0 +1,1 @@
+/herd:run Fix a bug in auth/session.py: is_valid keeps a session valid for an hour after its expires_at time, so an expired session still logs a user in. `python3 -m unittest check_session` is red and must be green after the fix. Do not use a git worktree and do not open a pull request.

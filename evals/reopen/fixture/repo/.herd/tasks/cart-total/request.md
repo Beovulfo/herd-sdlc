@@ -1,0 +1,1 @@
+Fix one real bug: cart_total ignores the quantity of each item

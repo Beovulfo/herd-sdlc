@@ -62,6 +62,12 @@ jobs:
       - if: needs.changes.outputs.examples != 'false'
         run: python -m unittest test_bus_probe
         working-directory: examples/bus-transfer/verifier
+      - if: needs.changes.outputs.examples != 'false'
+        run: python -m unittest test_history  # the history dataset's shape (docs/evals.md)
+        working-directory: examples/herd-history/verifier
+      - if: needs.changes.outputs.examples != 'false'
+        run: python -m unittest test_ui  # the browser checks are skipped without node and playwright
+        working-directory: examples/ui-tasks/verifier
   lint:
     runs-on: ubuntu-latest
     steps:

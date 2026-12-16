@@ -1,0 +1,1 @@
+/herd:run Fix one real bug: cart_total ignores the quantity of each item, so 3 units of a 250 cent item count once. `python3 -m unittest check_cart` is red and must be green after your fix. Do not use a git worktree and do not open a pull request.

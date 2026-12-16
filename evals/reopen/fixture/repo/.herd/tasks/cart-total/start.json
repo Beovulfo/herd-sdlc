@@ -1,0 +1,1 @@
+{"head": "d2332a234106f2a63cec3caf0ea4f83d1ed35fb1", "risk": "medium", "dirty": {}, "stashes": [], "models": {"design": "haiku", "build": "haiku"}, "owned": 1, "route": "fix", "standard_models": {"design": "haiku", "build": "haiku"}, "route_line": "route: fix (from triage: code in the repository and no floor rule matched)"}

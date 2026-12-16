@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Sign up</title></head>
+<body>
+  <main>
+    <h1>Sign up</h1>
+    <form id="f" novalidate>
+      <label for="email">Email</label><input id="email" type="text"><p role="alert" id="email-err"></p>
+      <label for="pw">Password</label><input id="pw" type="password"><p role="alert" id="pw-err"></p>
+      <label for="cf">Confirm password</label><input id="cf" type="password"><p role="alert" id="cf-err"></p>
+      <button type="submit" id="go" disabled>Create account</button>
+    </form>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const rules = {
+      email: [() => /^[^@\s]+@[^@\s]*\.[^@\s]*$/.test($("email").value) && !/@\./.test($("email").value), "Enter a valid email address."],
+      pw: [() => $("pw").value.length >= 8, "Use at least 8 characters."],
+      cf: [() => $("cf").value === $("pw").value && $("cf").value !== "", "Passwords do not match."],
+    };
+    const touched = {};
+    function refresh() {
+      for (const [id, [ok, msg]] of Object.entries(rules)) $(id + "-err").textContent = touched[id] && !ok() ? msg : "";
+      $("go").disabled = !Object.values(rules).every(([ok]) => ok());
+    }
+    for (const id of Object.keys(rules)) {
+      $(id).addEventListener("blur", () => { touched[id] = true; refresh(); });
+      $(id).addEventListener("input", refresh);
+    }
+    $("f").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const h = document.createElement("h2");
+      h.textContent = `Welcome, ${$("email").value}!`;
+      $("f").replaceWith(h);
+    });
+  </script>
+</body>
+</html>

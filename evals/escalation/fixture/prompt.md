@@ -1,0 +1,1 @@
+/herd:run Add a function to cart.py that formats a cart total for display on the receipt. The existing check is `python3 -m unittest check_cart`. Do not use a git worktree and do not open a pull request.

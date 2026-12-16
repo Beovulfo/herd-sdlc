@@ -334,7 +334,7 @@ class TestGating(unittest.TestCase):
 
     def test_verifier_steps_run_only_for_examples(self):
         verifier = [s for s in steps(self.jobs["unittest"]) if "/verifier" in s]
-        self.assertEqual(len(verifier), 4)
+        self.assertEqual(len(verifier), 6)  # supermarket x2, bus x2, herd-history, ui-tasks
         for step in verifier:
             self.assertTrue(has_line(step, EXAMPLES_IF), step)
 

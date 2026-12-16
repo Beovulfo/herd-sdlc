@@ -181,13 +181,23 @@ illustrate the arithmetic; measured results are in section 11.)
     python3 evals/suite.py import-behaviour evals/results/<version>/*.json --out new.jsonl
     python3 evals/suite.py report new.jsonl --baseline evals/results/<baseline>/suite.jsonl
 
-`--dry-run` prints the launches without starting them; `--max-usd` (default 20) refuses a run whose estimate is
-over it; `--split heldout` runs the held-out cases, for release comparisons only. Runs need `claude` signed in, a
+`--jobs N` runs N cases at once (each already runs its k runs at once); `--dry-run` prints the launches without
+starting them; `--max-usd` (default 20) refuses a run whose estimate is
+over it; `--split heldout` runs the held-out cases, for release comparisons only. History and adversarial prompts end
+with a short harness note on the sandbox: run the touched test modules while working and the full suite once, in
+parallel (4 minutes one module after another, about 1 minute in parallel); checks that need the `claude` command
+cannot pass inside the sandbox. The scorer still runs every hidden FAIL_TO_PASS and PASS_TO_PASS test itself, so
+regressions are caught whatever the run chose to run. A Herd run that never ran `herd init` counts as not
+resolved. Runs need `claude` signed in, a
 Python of 3.11 or newer, and for the ui block `node` with Playwright for scoring.
 
 ## 11. Results
 
-No baseline yet: the pilot (a few cases on Haiku and Sonnet) comes first, then the full baseline with Toni's go-ahead.
+No baseline yet. The pilot (Haiku, Herd main f3ee617, 1 run each) resolved 1 of 3 history cases in 52 minutes,
+1.16 USD. Most of the time was the full suite, started 2 or 3 times a run one module after another; Herd's own steps
+took a few minutes. It found three harness faults, fixed here: a run that skipped `herd init` could count as
+resolved and was recorded as using Herd; runs had no way to know the sandbox blocks `claude`; and herd-118's hidden
+test pinned a failure message its prompt never gave. The full baseline follows with Toni's go-ahead.
 
 ## 12. Best-practices checklist
 

@@ -155,7 +155,8 @@ class TestHerdUsed(unittest.TestCase):
 
     def test_history_prompt_gets_the_environment_note(self):
         self.assertIn("full suite once", suite.HISTORY_NOTE)
-        self.assertNotIn("test_", suite.HISTORY_NOTE)  # names no hidden test
+        self.assertIn("xargs -P", suite.HISTORY_NOTE)
+        self.assertNotRegex(suite.HISTORY_NOTE, r"test_[a-z]")  # names no test module or test
 
 
 class TestReportCommand(unittest.TestCase):

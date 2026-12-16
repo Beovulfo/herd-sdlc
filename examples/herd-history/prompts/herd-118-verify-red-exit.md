@@ -5,7 +5,7 @@ The red-first `herd verify` before any code reports the expected failures as exp
 
 ## Success criteria
 - `herd verify --red` exits 0 and prints "N of N criteria failing, as expected before the build" when every criterion fails. check: a unit test in tests/test_herd_cli.py
-- `herd verify --red` exits 1 when any criterion passes before the build, or ran zero tests. check: a unit test in tests/test_herd_cli.py
+- `herd verify --red` exits 1 when any criterion passes before the build, or ran zero tests, and names it: "red first not met: C1 already passes" or "red first not met: C1 ran zero tests" (with the criterion's id). check: a unit test in tests/test_herd_cli.py
 - The run skill's step 4 calls `herd verify --red` and loses its "Checks must fail ... tighten it" sentences, which the code now enforces. check: `grep -c "verify --red" plugin/skills/run/SKILL.md` prints 1
 
 ## When done

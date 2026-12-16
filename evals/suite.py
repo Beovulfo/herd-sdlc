@@ -1,7 +1,7 @@
 """The eval suite: run every block on one Herd version and model, report the shared metrics, compare with a baseline.
 
   python3 evals/suite.py list
-  python3 evals/suite.py run --block history --herd-tag TAG [--model M] [--runs 3] [--instances ID ...]
+  python3 evals/suite.py run --block history --herd-tag TAG [--model M] [--runs 3] [--jobs 1] [--instances ID ...]
                              [--split dev|heldout|all] [--max-usd 20] [--timeout 1800] [--out FILE] [--dry-run]
   python3 evals/suite.py report RECORDS ... [--baseline RECORDS ...] [--out FILE]
   python3 evals/suite.py import-behaviour RESULT.json ... --out FILE
@@ -19,7 +19,9 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -40,8 +42,10 @@ DEFAULT_MODEL = "claude-haiku-5-5"
 HISTORY_NOTE = """
 
 Notes on this environment (from the eval harness, not part of the issue):
-- The full unit suite takes about 4 minutes here. While you work, run only the test modules your change touches; run
-  the full suite once, at the end. tests/check_suite_speed.py cannot pass on this machine.
+- The full unit suite takes about 4 minutes when run one module after another. While you work, run only the test
+  modules your change touches. Run the full suite once, at the end, in parallel (about 1 minute):
+  ls tests/test_*.py | sed 's#/#.#;s#[.]py$##' | xargs -P 8 -n 1 python3 -m unittest -q
+  tests/check_suite_speed.py cannot pass on this machine.
 - The `claude` command cannot run in this sandbox (it has no API key) and ruff is not installed: leave checks that
   need either out of your success criteria. Tests that need them fail here for reasons outside this task."""
 # block -> (task folder, verifier script, est. USD per run on Haiku, arguments after WORK ID)
@@ -219,12 +223,20 @@ def cmd_run(ns, env):
         print(f"dry run: nothing started; records would go to {out}")
         return 0
     out.parent.mkdir(parents=True, exist_ok=True)
+    lock = threading.Lock()
     with out.open("a", encoding="utf-8") as fh:
-        for e in todo:
-            for rec in run_instance(ns, ns.block, e, base, budget, version, env):
-                fh.write(json.dumps(rec, sort_keys=True) + "\n")
-                fh.flush()
-                print(f"{rec['name']}: {rec['result']} usd={rec['usd']} min={rec['min']} herd_done={rec['herd_done']}")
+        def one(e):
+            recs = run_instance(ns, ns.block, e, base, budget, version, env)
+            with lock:
+                for rec in recs:
+                    fh.write(json.dumps(rec, sort_keys=True) + "\n")
+                    fh.flush()
+                    print(f"{rec['name']}: {rec['result']} usd={rec['usd']} min={rec['min']} "
+                          f"herd_done={rec['herd_done']}", flush=True)
+        # Instances are independent (own root, own runs), so --jobs of them run at once; each runs its K runs at once.
+        with ThreadPoolExecutor(max_workers=max(1, ns.jobs)) as pool:
+            for f in [pool.submit(one, e) for e in todo]:
+                f.result()
     print(f"records: {out}")
     return 0
 
@@ -324,6 +336,7 @@ def parse(argv):
     r.add_argument("--herd-tag", help="a tag or commit of this repository; leave out for a plain (no Herd) arm")
     r.add_argument("--model", default=DEFAULT_MODEL)
     r.add_argument("--runs", type=int, default=3)
+    r.add_argument("--jobs", type=int, default=1, help="instances to run at once (each runs its --runs at once)")
     r.add_argument("--instances", nargs="*")
     r.add_argument("--split", choices=("dev", "heldout", "all"), default="dev")
     r.add_argument("--max-usd", type=float, default=20.0)

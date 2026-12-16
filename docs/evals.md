@@ -33,7 +33,8 @@ We run the evals on every change to Herd's logic and on every model change, and 
 | ui | small web pages built from a spec | 3 | written by Opus | headless-browser checks |
 | real-user | failures from Toni's own Herd use (U01 to U14) | 14 | field usage | the behaviour evals that guard each one |
 
-That is 75 cases, plus 14 real-user cases scored through the behaviour evals. About 30 issues per block is a sound
+That is 75 cases, plus 14 real-user cases scored through the behaviour evals. Every case, one per row: [eval-cases.md](eval-cases.md)
+(Eval cases on the wiki). About 30 issues per block is a sound
 start: the history miner re-runs on every new commit, so the set grows with the project. Small differences between
 versions need the paired comparison in section 5, not a glance at two percentages.
 

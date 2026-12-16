@@ -153,9 +153,17 @@ class TestHerdUsed(unittest.TestCase):
                                    herd_used=True), rec("c", True)])
         self.assertAlmostEqual(m["herd_skipped_rate"], 0.5)
 
+    def test_stats_sum_every_result_line(self):
+        run = self.run_of([])
+        run.events = [{"type": "result", "duration_ms": 1200000, "num_turns": 37, "total_cost_usd": 0.5},
+                      {"type": "result", "duration_ms": 2400, "num_turns": 1, "total_cost_usd": 0.62}]
+        stats = suite.run_stats(run)
+        self.assertEqual((stats["min"], stats["turns"], stats["usd"]), (20.04, 38, 0.62))
+
     def test_history_prompt_gets_the_environment_note(self):
         self.assertIn("full suite once", suite.HISTORY_NOTE)
         self.assertIn("xargs -P", suite.HISTORY_NOTE)
+        self.assertIn("approves this task in advance", suite.HISTORY_NOTE)
         self.assertNotRegex(suite.HISTORY_NOTE, r"test_[a-z]")  # names no test module or test
 
 

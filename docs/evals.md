@@ -189,7 +189,9 @@ starting them; `--max-usd` (default 20) refuses a run whose estimate is
 over it; `--split heldout` runs the held-out cases, for release comparisons only. History and adversarial prompts end
 with a short harness note on the sandbox: run the touched test modules while working and the full suite once, in
 parallel (4 minutes one module after another, about 1 minute in parallel); checks that need the `claude` command
-cannot pass inside the sandbox. The scorer still runs every hidden FAIL_TO_PASS and PASS_TO_PASS test itself, so
+cannot pass inside the sandbox. The note also approves the task in advance, since a headless run has nobody to answer a
+risk gate (the pilot's adv-risk-fail-open stopped there with no code). Minutes and turns sum every result line of
+the log: a background task that ends after the answer adds a short second one. The scorer still runs every hidden FAIL_TO_PASS and PASS_TO_PASS test itself, so
 regressions are caught whatever the run chose to run. A Herd run that never ran `herd init` counts as not
 resolved. Runs need `claude` signed in, a
 Python of 3.11 or newer, and for the ui block `node` with Playwright for scoring.

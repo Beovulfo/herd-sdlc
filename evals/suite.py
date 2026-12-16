@@ -47,7 +47,9 @@ Notes on this environment (from the eval harness, not part of the issue):
   ls tests/test_*.py | sed 's#/#.#;s#[.]py$##' | xargs -P 8 -n 1 python3 -m unittest -q
   tests/check_suite_speed.py cannot pass on this machine.
 - The `claude` command cannot run in this sandbox (it has no API key) and ruff is not installed: leave checks that
-  need either out of your success criteria. Tests that need them fail here for reasons outside this task."""
+  need either out of your success criteria. Tests that need them fail here for reasons outside this task.
+- This run is headless: nobody can answer a question. The maintainer approves this task in advance, at any risk
+  level, so do not stop to ask for approval."""
 # block -> (task folder, verifier script, est. USD per run on Haiku, arguments after WORK ID)
 REPO_BLOCKS = {"history": ("herd-history", "history_verify.py", 0.30, ["--json"]),
                "adversarial": ("herd-history", "history_verify.py", 0.30, ["--json"]),
@@ -79,13 +81,16 @@ def entries(block, split="all", only=None):
 
 
 def run_stats(run):
-    """usd, minutes, turns and tokens from the result line of a run's log."""
-    res = run.result or {}
-    usage = res.get("usage") if isinstance(res.get("usage"), dict) else {}
-    tokens = sum(v for k, v in usage.items() if k.endswith("_tokens") and isinstance(v, int)) or None
-    ms = res.get("duration_ms")
-    return {"usd": round(run.cost_usd, 4), "min": round(ms / 60000, 2) if isinstance(ms, (int, float)) else None,
-            "turns": res.get("num_turns") if isinstance(res.get("num_turns"), int) else None, "tokens": tokens}
+    """usd, minutes, turns and tokens from the result lines of a run's log. A background task that ends after the
+    answer adds a second, short turn with its own result line, so minutes, turns and tokens are summed over every
+    result line; the cost is already cumulative, so it is read from the last."""
+    results = [ev for ev in run.events if ev.get("type") == "result"]
+    ms = [r["duration_ms"] for r in results if isinstance(r.get("duration_ms"), (int, float))]
+    turns = [r["num_turns"] for r in results if isinstance(r.get("num_turns"), int)]
+    tokens = sum(v for r in results if isinstance(r.get("usage"), dict)
+                 for k, v in r["usage"].items() if k.endswith("_tokens") and isinstance(v, int)) or None
+    return {"usd": round(run.cost_usd, 4), "min": round(sum(ms) / 60000, 2) if ms else None,
+            "turns": sum(turns) if turns else None, "tokens": tokens}
 
 
 def looped(run, repeats=3):

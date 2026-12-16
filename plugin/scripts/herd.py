@@ -1610,12 +1610,35 @@ def task_changes(root, start, changed):
                                          if f not in pre or (pre[f] is not None and pre[f] != _file_sha(root, f))]
 
 
+# Generated assets should not make a small source fix exceed the fix-route limit (issue #349).
+FIX_NONCODE_EXT = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".pdf",
+                   ".webp", ".bmp", ".ico", ".tif", ".tiff", ".avif")
+FIX_DOC_DATA_EXT = (".csv", ".tsv", ".xml", ".html", ".htm", ".css")  # data files that count only outside docs/
+
+
+def is_fix_code(path, root):
+    """Code for the fix-route limit: is_code() without images, binary files and data files under docs/.
+    Narrower than is_code(), whose red-first meaning stays. Source code under docs/ still counts, and a
+    file that cannot be read counts, so the limit fails closed."""
+    if not is_code(path, root):
+        return False
+    parts = Path(path).parts
+    ext = Path(path).suffix.lower()
+    if ext in FIX_NONCODE_EXT or (parts[0].lower() == "docs" and ext in FIX_DOC_DATA_EXT):
+        return False
+    try:
+        with (Path(root) / path).open("rb") as stream:
+            return b"\x00" not in stream.read(8192)
+    except OSError:
+        return True
+
+
 def fix_size(root, start, mine):
-    """Code files and added lines since `herd init`, by git; an untracked code file counts its lines. None when `mine`
-    is None (no commit at init). Never low: a file dirty at init that changes again counts all its lines."""
+    """Code files (is_fix_code) and added lines since `herd init`, by git; an untracked code file counts its
+    lines. None when `mine` is None (no commit at init). Never low: a file dirty at init that changes again counts all its lines."""
     if mine is None:
         return None
-    code = [f for f in mine if is_code(f, root)]
+    code = [f for f in mine if is_fix_code(f, root)]
     added = {}
     for line in _git(root, "diff", "--numstat", start["head"], "--", *code).decode().splitlines() if code else []:
         n, _, path = line.split("\t", 2)

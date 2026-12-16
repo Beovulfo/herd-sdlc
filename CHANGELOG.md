@@ -2,6 +2,14 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.21.2
+
+Fix for issue #349 (contributed by swarnitkumar in PR #363). The fix-route limit of 5 code files and
+150 added lines counted images as code: re-rendering 30 proof images under `docs/` refused a fix
+that changed 2 code files. Images (png, jpg, gif, svg, pdf and similar), binary files (a NUL byte in
+the first 8 KB) and data files under `docs/` (csv, tsv, xml, html, css) no longer count. Source code
+under `docs/` still counts, a file that cannot be read still counts, and red first is unchanged.
+
 ## 0.21.1
 
 Added the committed folder `claude-hook-free/`, the hook-free Claude Code package for the Claude

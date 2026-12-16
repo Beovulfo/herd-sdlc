@@ -20,3 +20,8 @@ After a task has a PR, every `herd verify` rewrites that PR's description from t
 
 ## When done
 `herd verify` ends by refreshing the PR description (body only: no push, no title, draft or milestone change) when `.herd/tasks/<slug>/pr` exists and `gh` is on PATH. A failed `gh` call prints one warning line and never changes verify's exit code. The body says it describes the verified commit, plus uncommitted changes when the tree is dirty. Open notes closed with `--closes` leave "What is not proven" in the refreshed body.
+
+## Exact output (added for the eval: the hidden tests check this wording)
+- After a successful refresh, verify prints `pr: description refreshed`.
+- The body lists an open note as `Open caveat: TEXT`; a closed one is left out.
+- When the evidence has not changed, verify says it is `unchanged since` the last verify, and still refreshes.

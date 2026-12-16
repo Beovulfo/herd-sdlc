@@ -27,7 +27,9 @@ used only for release comparisons, never while changing Herd).
 2. Draft: `python3 make_instance.py OUT.jsonl COMMIT ID --issue N` (or `--pr N`) writes `prompts/ID.md` from the
    issue's title and body as written, and prints the entry. It drops tests that check documentation text, and
    replaces the private project's name and people's names. A pull request text describes the fix, so those prompts
-   are rewritten by hand as bug reports.
+   are rewritten by hand as bug reports. Then compare each FAIL_TO_PASS test's asserted strings with the prompt: wording
+   that is new in the fix and absent from the issue goes into an "Exact output (added for the eval ...)" section of
+   the prompt, so a correct fix is not failed on words.
 3. Check: `python3 history_verify.py --check` scores the fix commit (must be resolved) and the base (must be
    unresolved, with no FAIL_TO_PASS test passing) for every instance.
 

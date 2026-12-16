@@ -12,3 +12,6 @@ Evidence (review, 2026-12-04): a private research project PR #97 was marked read
 
 ## When done
 No Herd PR can show ready for review with red CI; check state comes from `gh pr checks` (structure only), with gh faked in tests.
+
+## Exact output (added for the eval: the hidden tests check this wording)
+- While checks are still running, the printed command is `gh pr ready BRANCH` (the PR head branch, such as `herd/t`).

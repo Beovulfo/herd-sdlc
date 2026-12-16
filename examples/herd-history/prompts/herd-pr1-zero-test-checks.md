@@ -14,3 +14,6 @@ exits 0 and is recorded as passing evidence. "Done" is then claimed on a check t
   prints `ok ... [no tests to run]`: that is zero tests too.
 - A failing check is not flagged as zero tests.
 - Advisory only: the Stop gate, `herd done` and evidence freshness do not change.
+
+## Exact output (added for the eval: the hidden tests check this wording)
+- The verify line reads `C1 passing (ran zero tests)`; the report warning reads `C1 passed but ran zero tests`.

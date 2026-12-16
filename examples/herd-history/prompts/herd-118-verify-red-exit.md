@@ -10,3 +10,6 @@ The red-first `herd verify` before any code reports the expected failures as exp
 
 ## When done
 Before any code, `herd verify --red` prints the red summary and exits 0 on a correct red; the demo GIF (#116) no longer shows "Error: Exit code 1" at the red-first step. Found in #116: today red first is a real exit 1, labelled in the GIF caption.
+
+## Exact output (added for the eval: the hidden tests check this wording)
+- In the run skill, step 4 (Red) says to run `` `herd verify --red` before writing code ``.

@@ -22,3 +22,7 @@ An `open` note can be closed by a later note, so the final report's "Not proven"
 
 ## When done
 Open notes are numbered in `herd note` output and in `herd status`. A closed open note moves from "Not proven" to "Caveats" as "opened at T, closed at T2". `--closes` on a note that is not open, or a number that does not exist, is refused with one line.
+
+## Exact output (added for the eval: the hidden tests check this wording)
+- `herd note --open` prints the note number as `#N`. `herd status` lists open notes as `- open #N: TEXT`, a closed one as `open #N (closed at T): TEXT`, and a count such as `1 open, 1 closed`.
+- The report's Caveats line counts notes: `Caveats during the run: 1 found, 1 fixed, 1 open`, then one line per note with the time since the start, such as `- 1m 40s found: TEXT`, and open notes as `open #N: TEXT`; a closed one reads `open #N opened at T, closed at T2: TEXT`.

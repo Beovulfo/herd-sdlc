@@ -25,3 +25,6 @@ A session log whose first user message is `/herd:run` with args `Add hello.sh th
 
 ## When done
 `herd init` prints which source it used ("request: from the session log" or "request: from --request"). A `--request` that differs from the log is kept as a `decision` note, not as the request. The run skill's instruction to pass the verbatim message shrinks to one line.
+
+## Exact output (added for the eval: the hidden tests check this wording)
+- The decision note quotes the `--request` text on one line (line breaks become spaces).

@@ -18,3 +18,6 @@ So Herd cannot be dogfooded from an orchestrating subagent. Herd's standard rout
 
 ## When done
 Plugin change: bump the version and add a CHANGELOG entry. Build with a headless `/herd:run`.
+
+## Exact output (added for the eval: the hidden tests check this wording)
+- A guard denial of a Herd subagent names what it received: `` received `run_in_background: true` `` or `` received no `run_in_background` ``, and says to pass `run_in_background: false`.

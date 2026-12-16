@@ -15,3 +15,7 @@ Fix the causes (not the recording), then re-record with `assets/demo/` (demo.tap
 
 ## When done
 PR with --milestone "Launch: free marketing", Closes this issue; tag and release per the standing rule if the plugin version changes.
+
+## Exact output (added for the eval: the hidden tests check this wording)
+- `herd status` always prints the models line, before init too: `Models: design MODEL, build MODEL` (from `[models]` in herd.toml, fixed for the task at init).
+- Before init, a session that will build in place prints `Build: here, in this session`.

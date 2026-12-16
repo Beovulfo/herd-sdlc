@@ -12,3 +12,6 @@ The added-tests rule runs an added test file with the repository's own test comm
 
 ## When done
 a private research project task of PR #106 passes `herd done` with Herd 0.19.3 without bypassing any rule; the CHANGELOG 0.19.3 entry names the bug and its source.
+
+## Exact output (added for the eval: the hidden tests check this wording)
+- A refused pytest file is named with the command that ran it, for example `pytest tests/test_bad.py`.

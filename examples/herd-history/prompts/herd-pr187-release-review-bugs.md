@@ -11,3 +11,7 @@ Four bugs found in the 0.14.14 release review of plugin/scripts/herd.py
 4. `herd init` trusts a recorded PR base from an earlier task even when that branch is gone (not a local or
    remote-tracking branch) or the recorded file cannot be read, and can fail with a traceback. Such a base must be
    ignored, and the normal logic decides the base.
+
+## Exact output (added for the eval: the hidden tests check this wording)
+- Bug 2: the line says `code already existed before the first verify: FILE` (FILE is the file that existed).
+- Bug 3: the line says `` `--only` cannot be used with `--red` ``.

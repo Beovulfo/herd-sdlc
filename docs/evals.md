@@ -103,7 +103,9 @@ over the cases both share, with a 95% bootstrap interval. Agreed thresholds (202
 2. **Curate.** `make_instance.py` turns a candidate into an instance. The prompt is the GitHub issue as written (the
    SWE-bench convention); a pull request's text describes the fix, so those three are rewritten by hand as bug
    reports. Tests that check documentation wording are left out. The private project behind some issues is named only
-   as "a private research project".
+   as "a private research project". Where a hidden test pins wording the issue never gave (an error message, a
+   status line), the prompt gets a short "Exact output" section with that wording, as SWE-bench Verified does for
+   underspecified tasks; otherwise a correct fix fails on words. The pilot caught this on herd-118; 10 prompts have it.
 3. **Verify.** `history_verify.py --check` runs every instance at its fix commit (must be resolved) and its base
    (must not be, with zero FAIL_TO_PASS passing). Only sound instances are kept.
 4. **Label.** `kind` (bug or feature), `track` (mined or adversarial), `split` (dev, or heldout: every fourth mined

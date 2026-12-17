@@ -7,7 +7,7 @@ The detail behind the [README](../README.md): the problem, each step of a run, m
 Most agent workflows ask people to write long requirement lists, then trust the agent when it says "done". Herd flips that: you give a goal and, if you like, success criteria; the agent returns the code and **evidence** (command output, commit SHA, timestamps). You review evidence, not process.
 
 - **Done means proven.** `herd done` refuses to finish until every check passes, with evidence newer than the last edit and the run rules met. Herd cannot keep a session from ending before `herd done`; `herd status` says what is still open. A test file the task added or changed is run by `herd done` on its own (only those files, never the suite) with the repository's test command: `[test] command` in herd.toml, else the python test command of `herd detect` (pytest). One with a failing test is refused, and the refusal names it. A runner that cannot start, such as a pytest that is not installed, is a warning on stderr, not a refusal (issue #330).
-- **Your words stay yours.** Criteria you write are quoted verbatim and never weakened. When the request lists them under a `Success criteria` or `Acceptance criteria` heading, `herd done` refuses while one has no human criterion that quotes it.
+- **Your words stay yours.** Criteria you write are quoted verbatim and never weakened. When the request lists them under a `Success criteria`, `Acceptance criteria` or `Expected` heading, `herd done` refuses while a sentence of one is in no human criterion, so the cases an item names are not dropped.
 - **Caveats surface early.** The agent must try to break its own work and log what it finds.
 - **Light.** A small Python CLI on the standard library, no dependencies, plain-text task files.
 

@@ -71,7 +71,7 @@ class TestRequestCovered(Base):
 
     def test_a_listed_criterion_no_human_criterion_quotes_is_refused(self):
         ev = self.build(TASK)  # C1 quotes the first item; the README item has no criterion
-        self.assertEqual(ev["request_uncovered"], ['README.md names f(). check: `grep -c "f()" README.md` prints 1'])
+        self.assertEqual(ev["request_uncovered"], ["README.md names f()."])  # 0.21.7: the sentence, not the item
         probs = [p for p in herd.problems(self.root, "t1") if MISSING in p]
         self.assertEqual(len(probs), 1)
         self.assertIn("README.md names f()", probs[0])

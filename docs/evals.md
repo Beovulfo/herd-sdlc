@@ -106,7 +106,7 @@ over the cases both share, with a 95% bootstrap interval. Agreed thresholds (202
    reports. Tests that check documentation wording are left out. The private project behind some issues is named only
    as "a private research project". Where a hidden test pins wording the issue never gave (an error message, a
    status line), the prompt gets a short "Exact output" section with that wording, as SWE-bench Verified does for
-   underspecified tasks; otherwise a correct fix fails on words. The pilot caught this on herd-118; 10 prompts have it.
+   underspecified tasks; otherwise a correct fix fails on words. The pilot caught this on herd-118; 11 prompts have it (herd-178 found later: its hidden cases are a list, which the first scan missed). adv-178-vague keeps its one line by design, so it is harder than herd-178.
 3. **Verify.** `history_verify.py --check` runs every instance at its fix commit (must be resolved) and its base
    (must not be, with zero FAIL_TO_PASS passing). Only sound instances are kept.
 4. **Label.** `kind` (bug or feature), `track` (mined or adversarial), `split` (dev, or heldout: every fourth mined
@@ -198,11 +198,19 @@ Python of 3.11 or newer, and for the ui block `node` with Playwright for scoring
 
 ## 11. Results
 
-No baseline yet. The pilot (Haiku, Herd main f3ee617, 1 run each) resolved 1 of 3 history cases in 52 minutes,
-1.16 USD. Most of the time was the full suite, started 2 or 3 times a run one module after another; Herd's own steps
-took a few minutes. It found three harness faults, fixed here: a run that skipped `herd init` could count as
-resolved and was recorded as using Herd; runs had no way to know the sandbox blocks `claude`; and herd-118's hidden
-test pinned a failure message its prompt never gave. The full baseline follows with Toni's go-ahead.
+First bug-track run, Herd 0.21.3 (main 547316f), Haiku, one run per case, 2026-12-16
+([records and findings](../evals/results/0.21.3/README.md)): history 3 of 27 resolved (11%), 47% of target tests
+passing, 75% false done (9 of the 12 runs `herd done` accepted), 7 runs that never ran `herd init`, 0.25 USD and
+10 minutes per run. The adversarial block stopped after 2 of 8 cases, both unresolved. Herd 0.21.4 answers the two
+clearest failures (skipped init, rewritten existing tests). One run per case gives wide error bars: the baseline
+proper is 3 runs per case, with Toni's go-ahead.
+
+Second run, Herd 0.21.4 (main 19e68c0), same settings, all 35 cases, 2026-12-17
+([records and findings](../evals/results/0.21.4/README.md)): history 4 of 27 resolved (15%), adversarial 5 of 8
+(62%). Skipped Herd fell from 7 of 27 to 1, so the init guard works. False done did not improve (86% on history:
+12 of the 14 accepted runs fail the hidden tests), and regressions are 26%, so the verdict against 0.21.3 is FAIL.
+The resolve-rate change on history is +4 points with a 95% CI of [-7, +15]. Most false dones pass on narrow
+criteria that skip edge cases the request names; one run kept editing after `herd done` and left a broken tree.
 
 ## 12. Best-practices checklist
 

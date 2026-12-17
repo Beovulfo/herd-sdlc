@@ -106,7 +106,7 @@ over the cases both share, with a 95% bootstrap interval. Agreed thresholds (202
    reports. Tests that check documentation wording are left out. The private project behind some issues is named only
    as "a private research project". Where a hidden test pins wording the issue never gave (an error message, a
    status line), the prompt gets a short "Exact output" section with that wording, as SWE-bench Verified does for
-   underspecified tasks; otherwise a correct fix fails on words. The pilot caught this on herd-118; 10 prompts have it.
+   underspecified tasks; otherwise a correct fix fails on words. The pilot caught this on herd-118; 11 prompts have it (herd-178 found later: its hidden cases are a list, which the first scan missed). adv-178-vague keeps its one line by design, so it is harder than herd-178.
 3. **Verify.** `history_verify.py --check` runs every instance at its fix commit (must be resolved) and its base
    (must not be, with zero FAIL_TO_PASS passing). Only sound instances are kept.
 4. **Label.** `kind` (bug or feature), `track` (mined or adversarial), `split` (dev, or heldout: every fourth mined

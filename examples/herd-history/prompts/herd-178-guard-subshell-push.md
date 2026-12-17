@@ -28,3 +28,11 @@ Causes:
 
 ## When done
 `herd guard` denies the five commands above; the PR names the fix for each cause.
+
+## Exact output (added for the eval: the hidden tests check these cases too)
+- Also denied: `(ls)&& git push`, `(ls)|git push`, `x=$(ls)&&git push`, process substitution (`cat <(git push)`,
+  `diff a >(git push)`), a nested `x="$(echo "$(date)"; git push)"`, a group `{ git push; }`, `chmod -R -w .herd/active`,
+  `chmod a-w .herd/tasks/t1/notes.jsonl`, `git push --fo` and `git commit --no-v -m x`.
+- An unclosed quote or `$(` never hides a denied part: `x=$(git push`, `(git push`, `echo 'a; git push`.
+- Still allowed: `git clean -n`, `git clean --d`, `chmod -w notes.txt`, `git commit -m "a ); git push"`,
+  `echo ');git push'`.

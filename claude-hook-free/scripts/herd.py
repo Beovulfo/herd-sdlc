@@ -1168,21 +1168,68 @@ def _uncovered_line(item):
             "record their words with `herd note --human-change \"<their words, quoting the item>\"`")
 
 
+RUN_NOISE = re.compile(r"-q+|-v+|--quiet|--verbose|-b|--buffer|-f|--failfast|-x|--exitfirst|--locals|--tb=\S*"
+                       r"|--color=\S*")  # output and stop-early flags: they select no other tests
+
+
+def _run_tokens(cmd):
+    """The words of a check that decide what it runs: output flags, `cd .`, `true` and `:` dropped, `python3.12` read
+    as `python`, and a test file path (`pkg/test_x.py::TestA`) read as its module name (`pkg.test_x.TestA`)."""
+    try:
+        words = shlex.split(cmd)
+    except ValueError:
+        words = cmd.split()
+    out, skip = [], False
+    for i, w in enumerate(words):
+        if skip:
+            skip = False
+            continue
+        if w == "cd" and i + 1 < len(words) and os.path.normpath(words[i + 1]) == ".":
+            skip = True
+            continue
+        if w in ("&&", ";", "true", ":") or RUN_NOISE.fullmatch(w):
+            continue
+        w = re.sub(r"^(python)3?(\.\d+)?$", r"\1", " ".join(w.split()))
+        m = re.fullmatch(r"(?:\./)?([\w/.-]+?)\.py((?:::[\w\[\]-]+)*)", w)
+        if m and "/" in m.group(1):
+            w = m.group(1).replace("/", ".") + m.group(2).replace("::", ".")
+        out.append(w)
+    return out
+
+
+def _check_key(cmd):
+    """Two checks with the same key run the same tests (spacing, flag order, output flags and path form ignored)."""
+    return tuple(sorted(_run_tokens(cmd)))
+
+
+def narrows(old, new):
+    """True when check `new` runs a part of what `old` runs: each word of `old` is kept or replaced by narrower
+    targets under it (`tests.test_x` by `tests.test_x.TestC1`), and `new` adds nothing else but `-k <pattern>`."""
+    o, n = _run_tokens(old), _run_tokens(new)
+    if not o or o == n:
+        return False
+    extra = [w for w in n if w not in o]
+    rest = [w for i, w in enumerate(extra) if not (w == "-k" or (i and extra[i - 1] == "-k"))]
+    under = all(any(w.startswith(t + ".") and not t.startswith("-") for t in o) for w in rest)
+    return under and all(t in n or any(w.startswith(t + ".") for w in n) for t in o)
+
+
 def shared_human_checks(criteria):
-    """Groups of ids of `human` criteria that share one check command (spacing ignored), in order. One command for
+    """Groups of ids of `human` criteria whose checks run the same tests (_check_key), in order. One command for
     several criteria cannot show which of them holds: a module-wide check passes on the agent's reading of each."""
     by = {}
     for c in criteria:
         check = c.get("check")
         if c.get("source") == "human" and isinstance(check, str) and check.strip():
-            by.setdefault(" ".join(check.split()), []).append(str(c.get("id", "?")))
+            by.setdefault(_check_key(check), []).append(str(c.get("id", "?")))
     return [ids for ids in by.values() if len(ids) > 1]
 
 
 def _shared_line(ids):
     return (f"human criteria {', '.join(ids)} share one check: give each its own check that tests that criterion alone "
             "(a test class or test name, such as `python3 -m unittest tests.test_x.TestC1`); a narrower part of the "
-            "human's command is fine, and the whole command can stay as an agent-proposed criterion")
+            "human's command is fine, also after the first verify, and the whole command can stay as an "
+            "agent-proposed criterion. Output flags, `cd .` or a file path for the module name do not make it another check")
 
 
 NO_HUMAN = ("no human criterion: quote the request's words for the behaviour it asks for in at least one criterion "
@@ -2360,7 +2407,9 @@ def verify(root, slug, refreeze=True):  # noqa: C901
                      if c["source"] == "human" and (cid not in now_by_id or _squash(now_by_id[cid]["text"]) != _squash(c["text"])
                                                     or now_by_id[cid]["source"] != "human")]
     checks_changed = [cid for cid, c in now_by_id.items() if frozen and cid in frozen and c["check"] != frozen[cid]["check"]]
-    human_checks = [cid for cid in checks_changed if frozen[cid]["source"] == "human"]
+    shared = {cid for ids in shared_human_checks([dict(c, id=cid) for cid, c in frozen.items()]) for cid in ids}
+    human_checks = [cid for cid in checks_changed if frozen[cid]["source"] == "human"  # narrowing a shared check is
+                    and not (cid in shared and narrows(frozen[cid]["check"], now_by_id[cid]["check"]))]  # the fix
     added = [cid for cid in now_by_id if frozen and cid not in frozen]
     human_not_verbatim = human_unquoted(task, request_text, load_notes(root, slug))
     uncovered = request_uncovered(task, request_text, load_notes(root, slug))

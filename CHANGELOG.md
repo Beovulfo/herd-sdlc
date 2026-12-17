@@ -10,16 +10,23 @@ herd-pr1 every human criterion (and most attacks) ran one module-wide command, s
 criterion held, and the cases the request named never got a test of their own. herd-50 had no human criterion at
 all, so nothing of the request was frozen and its "at done" ask had no check.
 
-- `human-check-shared`: two human criteria share one check command (spacing ignored). Give each its own check, such
-  as a test class or test name; a narrower part of the human's command is fine, and the whole command can stay as an
-  agent-proposed criterion. An agent-proposed criterion may share a human one's check.
+- `human-check-shared`: two human criteria run the same tests. Spacing, flag order, output flags such as `-q`,
+  `cd .`, `true` and a file path for the module name are ignored. Give each its own check, such as a test class or
+  test name; a narrower part of the human's command is fine, and the whole command can stay as an agent-proposed
+  criterion. An agent-proposed criterion may share a human one's check.
 - `human-criterion-none`: a request is recorded, the route is not quick, and no criterion is a human one, unless a
   `herd note --human-change` note records the human's words (the human dropped them).
 
-`herd check` and `herd verify` warn first; `herd done` refuses. The criteria skill and the fix skill say so.
+Narrowing a shared human check after the first verify (`tests.test_x` to `tests.test_x.TestC1`, or adding
+`-k <pattern>`) is not a `human-check-changed`, so a run that missed the warning can fix it without writing a
+human-change note itself; the report still lists the check as changed after the first verify. `herd check` and
+`herd verify` warn first; `herd done` refuses. The criteria skill and the fix skill say so.
+
 Effect on correct work: 5 of the 20 mined prompts with a success-criteria list give one check for several items
 (herd-118, 184, 311, 325, 330), so a correct run there must narrow the checks; the others are unchanged. Known
-limits: distinct checks can still be weak, and a short quote satisfies `human-criterion-none`.
+limits: one test class per criterion with weak tests passes, distinct checks can still be weak, and a short quote
+satisfies `human-criterion-none`. In herd-311, 325 and pr1 the hidden tests failed on cases the run never tested,
+so these rules make a run split its checks but do not by themselves make it test those cases.
 
 ## 0.21.4
 

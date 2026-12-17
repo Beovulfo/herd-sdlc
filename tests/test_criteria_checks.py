@@ -78,7 +78,46 @@ class Checks(Base):
             self.assertNotIn(SHARED, " ".join(herd.problems(self.root, "t1")))
 
 
+    def test_narrowing_a_shared_check_after_the_first_verify_is_accepted(self):
+        unit = "python3 -m unittest test_app"
+        self.build(SAME.replace(json.dumps(APP_CHECK), json.dumps(unit)))  # the first verify froze C1, C3 sharing it
+        (self.root / "test_app.py").write_text(
+            "import unittest\nimport app\n\n\nclass TestC1(unittest.TestCase):\n    def test_one(self):\n"
+            "        self.assertEqual(app.f(), 1)\n\n\nclass TestC3(TestC1):\n    pass\n")
+        task = self.root / ".herd/tasks/t1/task.toml"
+        text = task.read_text()
+        at = text.rindex(json.dumps(unit))
+        for check, refused in (("python3 -m unittest test_app.TestC3", False), ("python3 -m unittest -q test_app", True)):
+            task.write_text(text[:at] + json.dumps(check) + text[at + len(json.dumps(unit)):])
+            herd.verify(self.root, "t1")
+            probs = " ".join(herd.problems(self.root, "t1"))
+            self.assertNotIn(SHARED, probs if not refused else "")
+            self.assertEqual("check of human criterion C3 changed" in probs, refused, check)
+
+
+class Narrows(Base):
+    def test_a_test_class_or_name_under_the_old_target_narrows_it(self):
+        old = "python3 -m unittest tests.test_x"
+        for new in ("python3 -m unittest tests.test_x.TestC1", "python3 -m unittest -q tests.test_x.TestC1.test_a",
+                    "python3 -m unittest tests.test_x.TestA tests.test_x.TestB", "python3 -m unittest tests/test_x.py -k empty"):
+            self.assertTrue(herd.narrows(old, new), new)
+        for new in ("python3 -m unittest tests.test_y", "python3 -m unittest tests.test_x tests.test_y", "true",
+                    "python3 -m unittest -q tests.test_x", old):
+            self.assertFalse(herd.narrows(old, new), new)
+
+
 class SharedGroups(Base):
+    def test_output_flags_path_forms_and_cd_dot_do_not_hide_a_shared_check(self):
+        base = "python3 -m unittest tests.test_x"
+        for other in ("python3 -m unittest -q tests.test_x", "python -m unittest tests/test_x.py",
+                      "cd . && python3 -m unittest -v tests.test_x", "python3.12  -m unittest tests.test_x && true"):
+            crit = [{"id": "C1", "source": "human", "check": base}, {"id": "C2", "source": "human", "check": other}]
+            self.assertEqual(herd.shared_human_checks(crit), [["C1", "C2"]], other)
+        for other in ("python3 -m unittest tests.test_x.TestA", "python3 -m unittest -k empty tests.test_x",
+                      "cd sub && python3 -m unittest tests.test_x"):
+            crit = [{"id": "C1", "source": "human", "check": base}, {"id": "C2", "source": "human", "check": other}]
+            self.assertEqual(herd.shared_human_checks(crit), [], other)
+
     def test_groups_in_order(self):
         crit = [{"id": "C1", "source": "human", "check": "a"}, {"id": "C2", "source": "human", "check": "b"},
                 {"id": "C3", "source": "human", "check": " a "}, {"id": "C4", "source": "agent-proposed", "check": "b"},

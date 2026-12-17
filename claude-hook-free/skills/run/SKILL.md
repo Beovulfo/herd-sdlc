@@ -14,7 +14,7 @@ Reference files hold the detail of a step. When a step names one, open it and re
 
 ## Who designs, who builds
 
-Run `herd init` yourself (step 1), then `herd status`: it prints `Design:` and `Build:` lines (before init, `no active task`). The quick route has no design steps.
+Run `herd init` yourself (step 1) before any edit, then `herd status`: it prints `Design:` and `Build:` lines (before init, `no active task`). The quick route has no design steps.
 
 For a package with `scripts/hook-free`, read [hook-free.md](hook-free.md) before starting.
 
@@ -51,6 +51,7 @@ Paste the report `herd done` prints, as written. Log each decision the moment yo
 ## Rules
 
 - Never weaken human criteria or checks to make them pass. If a check is wrong, say so and ask. Record a human's change with `herd note --human-change`.
+- Never change, delete or skip an existing test to fit your change: fix the code. Only when the request asks for that behaviour change, log `herd note --test-change "<file>: <the request's words>"`; `herd done` refuses otherwise.
 - Log every finding, fix, open limit and attack with `herd note --found|--fixed|--open|--tried "..."` the moment it happens, in any step: one call each. Resolved: `--fixed --closes N`. Notes logged together are flagged: their times mean nothing. Except attack notes: step 3.
 - Never edit evidence files by hand.
 - A `Herd guard` denial is final: follow its reason, never work around it.

@@ -2,6 +2,45 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.21.4
+
+Two rules from the first bug-track eval run on Haiku.
+
+The guard denies an edit inside the project when the session ran `/herd:run` and no `herd init` or `herd reopen`
+has succeeded since (rule `guard-init-first`, group guard). In the 35-case Haiku eval run (December 2026), several
+runs never ran `herd init`: they edited the code straight away, so red first, the criteria and `herd done` never
+applied, and nothing stopped them.
+
+Behaviour. With no active task, the guard reads the session log on Edit, Write, MultiEdit and NotebookEdit. It
+denies the edit when the latest human `/herd:run` message has no Bash `herd init` or `herd reopen` call with a
+successful result after it, and the file is inside the project (`CLAUDE_PROJECT_DIR`, else the cwd). The reason
+names `herd init` and `herd reopen`. A failed init does not count; a new `/herd:run` message needs its own init.
+Allowed as before: sessions that never ran `/herd:run`, edits outside the project, every edit once init or reopen
+has run (also after `herd done`), Codex (`HERD_HOST=codex`) and the hook-free editions, which have no guard. The
+guard's fast path reads the log only for edit tools and only goes further when it mentions `herd:run`.
+
+Known limits: edits made through Bash (`sed -i`, `cat >`) before init are not seen.
+
+`herd done` refuses a task that weakened an existing test (rule `existing-tests-changed`, group evidence). In the
+same eval run, on instance herd-199, the run read the issue the opposite way, changed 8 existing tests to match its
+own change, and `herd done` passed.
+
+Behaviour. For each test file (by name, or under a tests or spec folder; not fixtures or testdata) that existed at
+`herd init` and that the task changed, Herd compares its lines with the init commit. It refuses when a line that
+checks or defines a test (assert, expect, raises, `def test`, `func Test`, `it(`, `test(` and the like) is gone or
+changed, when a skip is added (`@unittest.skip`, `pytest.mark.skip`, `xfail`, `it.skip`, `t.Skip` and the like), or
+when the file was deleted. Added tests, moved or re-indented lines, and other changed lines (imports, helpers) do
+not count. The refusal names the file and the count. The escape is
+`herd note --test-change "<file>: <the request's words>"`: a verbatim quote of the request, 3 words or more (any
+reason when no request was recorded). The note shows in the report and the PR. The run skill says never to change
+existing tests to fit a change.
+
+Measured on the 27 mined bug fixes of `examples/herd-history`: the real fix changed existing checks in 9 of them
+(new messages, a changed exit code), so a correct run on those needs the note; the other 18 pass unchanged.
+Known limits: a quote of any 3 words of the request satisfies the note, so the rule forces disclosure in the
+evidence, not a correct reading; a check weakened without touching its line (a changed fixture or helper) is not
+seen.
+
 ## 0.21.3
 
 `herd done` refuses when the request lists a success criterion that no human criterion quotes (rule

@@ -97,6 +97,7 @@ import subprocess
 import time
 import tomllib
 import unicodedata
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -187,7 +188,7 @@ SCALED = re.compile(r"\b(scales?|sizes?|largest?|big|biggest|huge|time limit|tim
                     r"runtime|latency|up to \d+)\b", re.I)
 # "review" is never written since 0.13.0; it stays so the notes of a 0.12.x task are still counted and shown
 NOTE_KINDS = ("found", "fixed", "open", "tried", "decision", "late-red", "review", "human-change", "guard",
-              "owned-changed")
+              "owned-changed", "test-change")
 # red first: files that do not count as code written before the first verify
 DOC_EXT = (".md", ".rst", ".txt",  # docs, and setup and config files
            ".toml", ".json", ".yaml", ".yml", ".cfg", ".ini", ".lock")
@@ -3362,6 +3363,8 @@ RULES = (
     ("stale-evidence", "evidence", "the evidence is older than the workspace or task.toml"),
     ("criterion-failing", "evidence", "a criterion's check fails"),
     ("added-tests-failing", "evidence", "an added or changed test file has a failing test (issue #311)"),
+    ("existing-tests-changed", "evidence", "an existing test's checks were removed, changed or skipped with no "
+     "`test-change` note quoting the request"),
     ("red-files-lost", "red-first", "red.json, frozen.json or start.json is missing or unreadable"),
     ("red-not-proven", "red-first", "code or a git stash changed before the first verify, or start.json is missing"),
     ("red-not-met", "red-first", "`herd verify --red`: a check passes, runs zero tests, or none has a check"),
@@ -4009,6 +4012,87 @@ def added_tests_failing(root, start):
     return [x for x in (_unittest_one(root, f) for f in files) if x]
 
 
+# a line that checks or defines a test, in the common frameworks (unittest, pytest, Jest and Mocha, Go, RSpec, JUnit)
+TEST_LINE = re.compile(r"\bassert|\bexpect\b|\braises\b|\bdef test|\bfunc Test|(?<![\w.])(?:it|test|describe)\s*\("
+                       r"|\.should\b|\bt\.(?:Error|Fatal)|@Test\b|\bfail\(", re.I)
+# a line that turns a test off
+SKIP_LINE = re.compile(r"@(?:unittest\.)?skip|\bskipTest\(|pytest\.mark\.(?:skip|xfail)|pytest\.(?:skip|xfail)\(|"
+                       r"\b(?:it|test|describe)\.(?:skip|todo)\(|\bx(?:it|test|describe)\s*\(|\bt\.Skip|@Disabled|@Ignore",
+                       re.I)
+
+
+def _test_path(path):
+    """A test file by name or folder (TEST_FILE, TEST_DIRS), not test data (fixtures, testdata)."""
+    parts = Path(path).parts
+    low = {x.lower() for x in parts[:-1]}
+    return bool(parts) and not {"fixtures", "testdata"} & low and (bool(TEST_DIRS & low) or bool(TEST_FILE.match(parts[-1])))
+
+
+def weakened_tests(root, start):
+    """{path: (checks removed or changed, skips added)} for the test files that existed at `herd init` and that the
+    task changed so that a line checking or defining a test (TEST_LINE) is gone or changed, or a skip (SKIP_LINE) is
+    added; a deleted test file loses all its checks. A line moved or re-indented is not a change; added tests are
+    not either. {} when git cannot tell (no commit at init)."""
+    head = start.get("head")
+    if not head:
+        return {}
+    mine = task_changes(root, start, _since(root, head, git_state(root))) or []
+    out = {}
+    for f in mine:
+        if not _test_path(f):
+            continue
+        p = subprocess.run(["git", "show", f"{head}:./{f}"], cwd=root, capture_output=True)
+        if p.returncode or b"\0" in p.stdout[:8000]:
+            continue  # new since init, or binary
+        old = p.stdout.decode(errors="replace").splitlines()
+        try:
+            new = (Path(root) / f).read_text(errors="replace").splitlines()
+        except OSError:
+            new = []  # deleted
+        gone, kept = Counter(x.strip() for x in old), Counter(x.strip() for x in new)
+        removed = sum(n - kept[x] for x, n in gone.items() if n > kept[x] and TEST_LINE.search(x))
+        skips = sum(n - gone[x] for x, n in kept.items() if n > gone[x] and SKIP_LINE.search(x))
+        if removed or skips:
+            out[f] = (removed, skips)
+    return out
+
+
+def _request_text(root, slug):
+    path = Path(_dir(root, slug)) / "request.md"
+    try:
+        return path.read_text(errors="replace") if path.exists() else None
+    except OSError:
+        return None
+
+
+def test_change_ok(note, path, request):
+    """Whether a `test-change` note names path and gives a reason: words of the request, quoted verbatim, when there
+    is a recorded request (the human asked for the change), else any reason."""
+    head, _, why = str(note.get("text", "")).partition(":")
+    if head.strip() != path or len(why.split()) < 3:
+        return False
+    return request is None or _quotes(why.strip(), request)
+
+
+def weakened_lines(root, slug, start, notes):
+    """`herd done` refuses an existing test file whose checks the task removed, changed or skipped, unless a
+    `test-change` note gives the request's words for it (rule existing-tests-changed). Existing tests guard behaviour
+    the request did not ask to change: a run that rewrites them to fit its own change hides a regression."""
+    weak = weakened_tests(root, start)
+    request = _request_text(root, slug) if weak else None
+    changes = [n for n in notes if n.get("kind") == "test-change"]
+    out = []
+    for f, (removed, skips) in sorted(weak.items()):
+        if any(test_change_ok(n, f, request) for n in changes):
+            continue
+        what = ", ".join(x for x in (f"{removed} check line{'s' * (removed != 1)} removed or changed" if removed else "",
+                                     f"{skips} skip{'s' * (skips != 1)} added" if skips else "") if x)
+        out.append(f"existing test file {f} was weakened since `herd init` ({what}): existing tests guard behaviour "
+                   "the request did not ask to change. Restore them and fix the code instead; if the request asks for "
+                   f"this change, quote its words with `herd note --test-change \"{f}: <the request's words>\"`")
+    return out
+
+
 def problems(root, slug):  # noqa: C901
     """Reasons the task is not done, from stored evidence. Empty list means done."""
     ev = load_evidence(root, slug)
@@ -4018,9 +4102,13 @@ def problems(root, slug):  # noqa: C901
         return ["evidence is stale (the workspace or task.toml changed after the last verify): run `herd verify`"]
     failing = [f"{r['id']} is failing: {r['text']}" for r in ev["results"] if r["status"] == "failing"]
     out = failing if rule_on("criterion-failing") else []
-    if rule_on("added-tests-failing"):
-        out += added_tests_failing(root, _state(Path(_dir(root, slug)) / "start.json", {}))
     notes = load_notes(root, slug)
+    start = _state(Path(_dir(root, slug)) / "start.json", {})
+    with contextlib.nullcontext() if _once is not None else git_state_once():  # one git status for both rules
+        if rule_on("added-tests-failing"):
+            out += added_tests_failing(root, start)
+        if rule_on("existing-tests-changed"):
+            out += weakened_lines(root, slug, start, notes)
     code = _early_code(ev)
     if ev.get("red_unreadable") and rule_on("red-files-lost"):
         lost = ev["red_unreadable"] if isinstance(ev["red_unreadable"], list) else ["red.json or frozen.json"]
@@ -4113,7 +4201,7 @@ def _slug_arg(root, args, none_ok=False):
 USAGE = {
     "init": 'herd init <slug> "<goal>" [--request "<message>"] [--standard | --quick "<check>" | --fix "<check>"] [--worktree] [--branch <name>]   (the route is the one `herd triage` suggests; --standard overrides it)',
     "check": "herd check [slug]",
-    "note": 'herd note --found|--fixed [--closes N (the open note it resolves)]|--open|--decision|--late-red|--human-change|--owned-changed|--tried [--attack bad-input|collision|one-bad-part|recount|refusal|other-reading --check "<command>" [--timeout S] | --covered-by <criterion id> (recount, refusal, other-reading) [--refuses "<command>"] [--example "<command>" [--cases DIR (inside owned/, each {in} a case)] | --expect "<text>" [--expect-changed "<reason>"]]] "text"',
+    "note": 'herd note --found|--fixed [--closes N (the open note it resolves)]|--open|--decision|--late-red|--human-change|--owned-changed|--test-change|--tried [--attack bad-input|collision|one-bad-part|recount|refusal|other-reading --check "<command>" [--timeout S] | --covered-by <criterion id> (recount, refusal, other-reading) [--refuses "<command>"] [--example "<command>" [--cases DIR (inside owned/, each {in} a case)] | --expect "<text>" [--expect-changed "<reason>"]]] "text"',
     "detect": "herd detect",
     "lint": "herd lint [--suggest]   (without --suggest: the PostToolUse hook, reads hook JSON on stdin)",
     "verify": "herd verify [slug] [--verbose] [--fresh] [--red] [--only <id>]   (an unchanged tree runs no check unless --fresh; "
@@ -4168,7 +4256,7 @@ def _opt(args, flag):
 def _note_command(root, args):
     kinds = {"--found": "found", "--fixed": "fixed", "--open": "open", "--tried": "tried",
              "--decision": "decision", "--late-red": "late-red", "--human-change": "human-change",
-             "--owned-changed": "owned-changed"}
+             "--owned-changed": "owned-changed", "--test-change": "test-change"}
     opts = {}
     for name in ("attack", "check", "timeout", "covered_by", "expect", "expect_changed", "closes", "cases",
                  *PROGRAM_FLAGS):

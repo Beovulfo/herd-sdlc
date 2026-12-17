@@ -236,6 +236,7 @@ class TestInputsRefused(Base):
 
 
 FAST = 'python3 -c "import app"'  # a check that passes once app.py exists
+BUILT = 'python3 -c "import app; app.f"'  # another one: two human criteria never share a check (0.21.5)
 
 
 class TestCorrections(Base):
@@ -274,7 +275,7 @@ class TestCorrections(Base):
         self.ready(*self.FIRST)
         ev, probs = self.change(("C1", "It must return 1 for any call. It must be fast", "human", APP_CHECK + " && true"),
                                 ("C2", "Errors print one line", "human", FAST),
-                                ("C3", "Build it", "human", FAST))
+                                ("C3", "Build it", "human", BUILT))
         self.assertEqual((ev["human_changed"], ev["human_checks_changed"], ev["human_corrected"]),
                          ([], [], ["C1", "C2", "C3"]))
         self.assertEqual(probs, [])
@@ -284,7 +285,7 @@ class TestCorrections(Base):
         self.assertIn("- " + line, herd.pr_body(self.root, "t1"))
         herd.verify(self.root, "t1")
         self.assertEqual(herd.problems(self.root, "t1"), [])  # stays corrected at the next verify
-        _, probs = self.change(*self.FIRST[:2], ("C3", "Build it", "human", FAST))  # the joined quote cut back
+        _, probs = self.change(*self.FIRST[:2], ("C3", "Build it", "human", BUILT))  # the joined quote cut back
         self.assertIn("human criterion C1 changed after the first verify", " ".join(probs))
 
     def test_a_non_quote_corrected_to_a_quote_is_accepted(self):

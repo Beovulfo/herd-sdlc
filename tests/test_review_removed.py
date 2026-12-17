@@ -23,8 +23,9 @@ inputs = []
 
 [[criteria]]
 id = "C1"
-text = "the greeting is hello"
-source = "agent-proposed"
+text = "Add a greeting"
+source = "human"
+coverage = "Proves the greeting text; not other languages"
 check = "{CHECK}"
 """
 

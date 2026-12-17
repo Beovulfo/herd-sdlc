@@ -56,6 +56,21 @@ def _active_root(hook):
     return None
 
 
+def _run_session(hook):
+    """Whether an edit tool's session log mentions /herd:run: then the guard checks that `herd init` ran first
+    (init_first). Standard library only, before the imports: the guard's fast path with no active task."""
+    import os
+    hook = hook if isinstance(hook, dict) else {}
+    log = hook.get("transcript_path")
+    if hook.get("tool_name") not in ("Edit", "Write", "MultiEdit", "NotebookEdit") or not isinstance(log, str) or not log:
+        return False
+    try:
+        with open(log, "rb") as f:
+            return os.environ.get("HERD_HOST") != "codex" and b"herd:run" in f.read()
+    except (OSError, ValueError):
+        return False
+
+
 if sys.argv[1:2] == ["guard"]:  # the PreToolUse guard runs before every Bash command and edit: with no active
     import json  # task, leave before the other imports
     GUARD_RAW = sys.stdin.read() if not sys.stdin.isatty() else ""
@@ -67,7 +82,7 @@ if sys.argv[1:2] == ["guard"]:  # the PreToolUse guard runs before every Bash co
         _found = _active_root(_hook)
     except Exception:  # noqa: BLE001 - a deleted cwd and the like: the CLI path below reports it in one line
         _found = ""
-    if _found is None:
+    if _found is None and not _run_session(_hook):
         sys.exit(0)
 
 import contextlib
@@ -82,6 +97,7 @@ import subprocess
 import time
 import tomllib
 import unicodedata
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -172,7 +188,7 @@ SCALED = re.compile(r"\b(scales?|sizes?|largest?|big|biggest|huge|time limit|tim
                     r"runtime|latency|up to \d+)\b", re.I)
 # "review" is never written since 0.13.0; it stays so the notes of a 0.12.x task are still counted and shown
 NOTE_KINDS = ("found", "fixed", "open", "tried", "decision", "late-red", "review", "human-change", "guard",
-              "owned-changed")
+              "owned-changed", "test-change")
 # red first: files that do not count as code written before the first verify
 DOC_EXT = (".md", ".rst", ".txt",  # docs, and setup and config files
            ".toml", ".json", ".yaml", ".yml", ".cfg", ".ini", ".lock")
@@ -1152,6 +1168,74 @@ def _uncovered_line(item):
             "record their words with `herd note --human-change \"<their words, quoting the item>\"`")
 
 
+RUN_NOISE = re.compile(r"-q+|-v+|--quiet|--verbose|-b|--buffer|-f|--failfast|-x|--exitfirst|--locals|--tb=\S*"
+                       r"|--color=\S*")  # output and stop-early flags: they select no other tests
+
+
+def _run_tokens(cmd):
+    """The words of a check that decide what it runs: output flags, `cd .`, `true` and `:` dropped, `python3.12` read
+    as `python`, and a test file path (`pkg/test_x.py::TestA`) read as its module name (`pkg.test_x.TestA`)."""
+    try:
+        words = shlex.split(cmd)
+    except ValueError:
+        words = cmd.split()
+    out, skip = [], False
+    for i, w in enumerate(words):
+        if skip:
+            skip = False
+            continue
+        if w == "cd" and i + 1 < len(words) and os.path.normpath(words[i + 1]) == ".":
+            skip = True
+            continue
+        if w in ("&&", ";", "true", ":") or RUN_NOISE.fullmatch(w):
+            continue
+        w = re.sub(r"^(python)3?(\.\d+)?$", r"\1", " ".join(w.split()))
+        m = re.fullmatch(r"(?:\./)?([\w/.-]+?)\.py((?:::[\w\[\]-]+)*)", w)
+        if m and "/" in m.group(1):
+            w = m.group(1).replace("/", ".") + m.group(2).replace("::", ".")
+        out.append(w)
+    return out
+
+
+def _check_key(cmd):
+    """Two checks with the same key run the same tests (spacing, flag order, output flags and path form ignored)."""
+    return tuple(sorted(_run_tokens(cmd)))
+
+
+def narrows(old, new):
+    """True when check `new` runs a part of what `old` runs: each word of `old` is kept or replaced by narrower
+    targets under it (`tests.test_x` by `tests.test_x.TestC1`), and `new` adds nothing else but `-k <pattern>`."""
+    o, n = _run_tokens(old), _run_tokens(new)
+    if not o or o == n:
+        return False
+    extra = [w for w in n if w not in o]
+    rest = [w for i, w in enumerate(extra) if not (w == "-k" or (i and extra[i - 1] == "-k"))]
+    under = all(any(w.startswith(t + ".") and not t.startswith("-") for t in o) for w in rest)
+    return under and all(t in n or any(w.startswith(t + ".") for w in n) for t in o)
+
+
+def shared_human_checks(criteria):
+    """Groups of ids of `human` criteria whose checks run the same tests (_check_key), in order. One command for
+    several criteria cannot show which of them holds: a module-wide check passes on the agent's reading of each."""
+    by = {}
+    for c in criteria:
+        check = c.get("check")
+        if c.get("source") == "human" and isinstance(check, str) and check.strip():
+            by.setdefault(_check_key(check), []).append(str(c.get("id", "?")))
+    return [ids for ids in by.values() if len(ids) > 1]
+
+
+def _shared_line(ids):
+    return (f"human criteria {', '.join(ids)} share one check: give each its own check that tests that criterion alone "
+            "(a test class or test name, such as `python3 -m unittest tests.test_x.TestC1`); a narrower part of the "
+            "human's command is fine, also after the first verify, and the whole command can stay as an "
+            "agent-proposed criterion. Output flags, `cd .` or a file path for the module name do not make it another check")
+
+
+NO_HUMAN = ("no human criterion: quote the request's words for the behaviour it asks for in at least one criterion "
+            "with source = \"human\", each with its own check")
+
+
 def check_warnings(task, request=None, notes=()):
     """Advisory only: checks that cannot show the criterion holds (a denylist with known gaps),
     and human criteria that are not a verbatim quote of the human's request."""
@@ -1164,6 +1248,10 @@ def check_warnings(task, request=None, notes=()):
             out.append(f"{cid}: human criterion is not a verbatim quote of the request, so `herd done` refuses; quote "
                        "the human's words and put your own scenario in a separate agent-proposed criterion")
         out += [_uncovered_line(item) + ", or `herd done` refuses" for item in request_uncovered(task, request, notes)]
+        if (task.get("route") != "quick" and not any(c.get("source") == "human" for c in task.get("criteria", []))
+                and not any(n.get("kind") == "human-change" for n in notes)):
+            out.append(NO_HUMAN + ", or `herd done` refuses")
+    out += [_shared_line(ids) + ", or `herd done` refuses" for ids in shared_human_checks(task.get("criteria", []))]
     for c in task.get("criteria", []):
         check = c.get("check")
         if isinstance(check, str) and check.strip() and vacuous(check):
@@ -2319,7 +2407,9 @@ def verify(root, slug, refreeze=True):  # noqa: C901
                      if c["source"] == "human" and (cid not in now_by_id or _squash(now_by_id[cid]["text"]) != _squash(c["text"])
                                                     or now_by_id[cid]["source"] != "human")]
     checks_changed = [cid for cid, c in now_by_id.items() if frozen and cid in frozen and c["check"] != frozen[cid]["check"]]
-    human_checks = [cid for cid in checks_changed if frozen[cid]["source"] == "human"]
+    shared = {cid for ids in shared_human_checks([dict(c, id=cid) for cid, c in frozen.items()]) for cid in ids}
+    human_checks = [cid for cid in checks_changed if frozen[cid]["source"] == "human"  # narrowing a shared check is
+                    and not (cid in shared and narrows(frozen[cid]["check"], now_by_id[cid]["check"]))]  # the fix
     added = [cid for cid in now_by_id if frozen and cid not in frozen]
     human_not_verbatim = human_unquoted(task, request_text, load_notes(root, slug))
     uncovered = request_uncovered(task, request_text, load_notes(root, slug))
@@ -3338,7 +3428,7 @@ RULE_GROUPS = {
     "attacks": "the standard adversarial pass is logged and run",
     "second-look": "the design is answered in ANSWERS.md and made on the design model",
     "owned-cases": "the owned cases frozen at the first verify change only with a logged reason",
-    "guard": "the guard hook denies edits and commands that break Herd's rules during a task",
+    "guard": "the guard hook denies edits and commands that break Herd's rules during a task, and edits made after /herd:run before `herd init`",
     "commit": "herd done needs the work committed when pull requests are on",
     "fix-route": "the fix route: a small change, and a first verify with a failing and a passing check",
 }
@@ -3347,6 +3437,8 @@ RULES = (
     ("stale-evidence", "evidence", "the evidence is older than the workspace or task.toml"),
     ("criterion-failing", "evidence", "a criterion's check fails"),
     ("added-tests-failing", "evidence", "an added or changed test file has a failing test (issue #311)"),
+    ("existing-tests-changed", "evidence", "an existing test's checks were removed, changed or skipped with no "
+     "`test-change` note quoting the request"),
     ("red-files-lost", "red-first", "red.json, frozen.json or start.json is missing or unreadable"),
     ("red-not-proven", "red-first", "code or a git stash changed before the first verify, or start.json is missing"),
     ("red-not-met", "red-first", "`herd verify --red`: a check passes, runs zero tests, or none has a check"),
@@ -3355,6 +3447,8 @@ RULES = (
     ("human-check-changed", "human-criteria", "the check of a human criterion changed after the first verify"),
     ("human-not-verbatim", "human-criteria", "a human criterion is not a verbatim quote of the request"),
     ("request-criterion-missing", "human-criteria", "a success criterion the request lists has no human criterion"),
+    ("human-criterion-none", "human-criteria", "a request is recorded and no criterion is a human one (not the quick route)"),
+    ("human-check-shared", "human-criteria", "two human criteria share one check command"),
     ("attack-incomplete", "attacks", "a standard attack has no passing command and is not n/a"),
     ("program-missing", "attacks", "an attack lacks the program run its route requires (--expect or --refuses)"),
     ("first-verify-attacks", "attacks", "the first verify: standard attacks have no note"),
@@ -3369,6 +3463,7 @@ RULES = (
     ("guard-hook-command", "guard", "a herd hook command (preinit, guard, design-hook) is run by hand"),
     ("guard-command", "guard", "a command the guard forbids (git push, reset --hard, gh pr merge and the rest)"),
     ("guard-protected-path", "guard", "a protected path (.env, keys, .git, or [guard] protected_paths)"),
+    ("guard-init-first", "guard", "an edit in the project after /herd:run before `herd init` or `herd reopen` ran"),
     ("done-uncommitted", "commit", "`herd done` with uncommitted work while pull requests are on"),
     ("fix-diff-limit", "fix-route", "a fix task changed more code files or added more lines than FIX_LIMIT, or its size is unknown"),
     ("fix-red-failed", "fix-route", "a fix task's first verify had no failing check"),
@@ -3692,7 +3787,8 @@ def _protected(root, cwd, path, globs):
 
 def guard(root, hook):  # noqa: C901
     """PreToolUse hook on Bash and the edit tools. None allows; a dict is the deny output. Bash and edits are
-    checked only while a task is active. Each denial during a task is a `guard` note.
+    checked only while a task is active; with none, only edits after /herd:run before `herd init` (init_first).
+    Each denial during a task is a `guard` note.
     It reads command text, so bash -c, scripts and aliases pass (a Non-Goal)."""
     if not isinstance(hook, dict):
         return None
@@ -3702,7 +3798,8 @@ def guard(root, hook):  # noqa: C901
     tool, inp = hook.get("tool_name"), hook.get("tool_input")
     inp = inp if isinstance(inp, dict) else {}
     if not slug:
-        return None
+        hit = init_first(hook) if rule_on("guard-init-first") else None
+        return _deny(root, None, tool, *hit) if hit else None
     cwd = str(hook.get("cwd") or root)
     globs, commands = guard_config(root)
     logs = hook.get("transcript_path")
@@ -3753,6 +3850,62 @@ def guard(root, hook):  # noqa: C901
             if hit:
                 break
     return _deny(root, slug, tool, *hit) if hit else None
+
+
+INIT_COMMAND = re.compile(r"herd(?:\.py)?[\"']?\s+(?:init|reopen)\b")
+
+
+def init_first(hook):  # noqa: C901
+    """(rule, reason) when an edit inside the project comes while no task is active, in a session whose latest
+    /herd:run message has no successful `herd init` or `herd reopen` after it: the run skill's step 1 was skipped,
+    so red first could never be proven. None otherwise: a session that never ran /herd:run, an edit outside the
+    project (a plan in the home folder), or once init or reopen has run, whatever followed (`herd done` ends the task).
+    Subagent and meta lines are skipped. ponytail: edits through Bash (sed, cat >) are not seen."""
+    if os.environ.get("HERD_HOST") == "codex" or hook.get("tool_name") not in EDIT_TOOLS:
+        return None
+    inp = hook.get("tool_input") if isinstance(hook.get("tool_input"), dict) else {}
+    path, log = inp.get("file_path") or inp.get("notebook_path"), hook.get("transcript_path")
+    if not (isinstance(path, str) and path and isinstance(log, str) and log):
+        return None
+    cwd = hook.get("cwd") if isinstance(hook.get("cwd"), str) and hook.get("cwd") else os.getcwd()
+    base = os.path.realpath(os.environ.get("CLAUDE_PROJECT_DIR") or cwd)
+    full = os.path.realpath(os.path.join(cwd, os.path.expanduser(path)))
+    if full != base and not full.startswith(base.rstrip(os.sep) + os.sep):
+        return None
+    asked, started, pending = False, False, set()
+    try:
+        with open(log, "rb") as f:
+            for raw in f:
+                if b"herd" not in raw and not any(i in raw for i in pending):
+                    continue
+                try:
+                    d = json.loads(raw)
+                    if d.get("isSidechain"):
+                        continue
+                    content = d["message"]["content"]
+                    content = [{"type": "text", "text": content}] if isinstance(content, str) else content
+                    for c in content if isinstance(content, list) else []:
+                        if not isinstance(c, dict):
+                            continue
+                        if (d["type"] == "user" and not d.get("isMeta") and c.get("type") == "text"
+                                and isinstance(c.get("text"), str) and RUN_MESSAGE.match(c["text"])):
+                            asked, started, pending = True, False, set()
+                        elif (d["type"] == "assistant" and c.get("type") == "tool_use" and c.get("name") == "Bash"
+                              and INIT_COMMAND.search(str((c.get("input") or {}).get("command", "")))):
+                            pending.add(str(c.get("id")).encode())
+                        elif (d["type"] == "user" and c.get("type") == "tool_result" and not c.get("is_error")
+                              and str(c.get("tool_use_id")).encode() in pending):
+                            started = True
+                except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+                    continue
+    except (OSError, ValueError):
+        return None
+    if not asked or started:
+        return None
+    return "herd init first", ("Herd guard: this session ran /herd:run and no `herd init` has run since, so no task is "
+                               "active and red first cannot be proven. Run `herd init <slug> \"<goal>\" --request "
+                               "\"<the request, verbatim>\"` first (run skill step 1; `--quick` for the quick route), "
+                               "or `herd reopen <slug>` to continue a task, then edit.")
 
 
 def _deny(root, slug, tool, rule, reason):
@@ -3935,6 +4088,87 @@ def added_tests_failing(root, start):
     return [x for x in (_unittest_one(root, f) for f in files) if x]
 
 
+# a line that checks or defines a test, in the common frameworks (unittest, pytest, Jest and Mocha, Go, RSpec, JUnit)
+TEST_LINE = re.compile(r"\bassert|\bexpect\b|\braises\b|\bdef test|\bfunc Test|(?<![\w.])(?:it|test|describe)\s*\("
+                       r"|\.should\b|\bt\.(?:Error|Fatal)|@Test\b|\bfail\(", re.I)
+# a line that turns a test off
+SKIP_LINE = re.compile(r"@(?:unittest\.)?skip|\bskipTest\(|pytest\.mark\.(?:skip|xfail)|pytest\.(?:skip|xfail)\(|"
+                       r"\b(?:it|test|describe)\.(?:skip|todo)\(|\bx(?:it|test|describe)\s*\(|\bt\.Skip|@Disabled|@Ignore",
+                       re.I)
+
+
+def _test_path(path):
+    """A test file by name or folder (TEST_FILE, TEST_DIRS), not test data (fixtures, testdata)."""
+    parts = Path(path).parts
+    low = {x.lower() for x in parts[:-1]}
+    return bool(parts) and not {"fixtures", "testdata"} & low and (bool(TEST_DIRS & low) or bool(TEST_FILE.match(parts[-1])))
+
+
+def weakened_tests(root, start):
+    """{path: (checks removed or changed, skips added)} for the test files that existed at `herd init` and that the
+    task changed so that a line checking or defining a test (TEST_LINE) is gone or changed, or a skip (SKIP_LINE) is
+    added; a deleted test file loses all its checks. A line moved or re-indented is not a change; added tests are
+    not either. {} when git cannot tell (no commit at init)."""
+    head = start.get("head")
+    if not head:
+        return {}
+    mine = task_changes(root, start, _since(root, head, git_state(root))) or []
+    out = {}
+    for f in mine:
+        if not _test_path(f):
+            continue
+        p = subprocess.run(["git", "show", f"{head}:./{f}"], cwd=root, capture_output=True)
+        if p.returncode or b"\0" in p.stdout[:8000]:
+            continue  # new since init, or binary
+        old = p.stdout.decode(errors="replace").splitlines()
+        try:
+            new = (Path(root) / f).read_text(errors="replace").splitlines()
+        except OSError:
+            new = []  # deleted
+        gone, kept = Counter(x.strip() for x in old), Counter(x.strip() for x in new)
+        removed = sum(n - kept[x] for x, n in gone.items() if n > kept[x] and TEST_LINE.search(x))
+        skips = sum(n - gone[x] for x, n in kept.items() if n > gone[x] and SKIP_LINE.search(x))
+        if removed or skips:
+            out[f] = (removed, skips)
+    return out
+
+
+def _request_text(root, slug):
+    path = Path(_dir(root, slug)) / "request.md"
+    try:
+        return path.read_text(errors="replace") if path.exists() else None
+    except OSError:
+        return None
+
+
+def test_change_ok(note, path, request):
+    """Whether a `test-change` note names path and gives a reason: words of the request, quoted verbatim, when there
+    is a recorded request (the human asked for the change), else any reason."""
+    head, _, why = str(note.get("text", "")).partition(":")
+    if head.strip() != path or len(why.split()) < 3:
+        return False
+    return request is None or _quotes(why.strip(), request)
+
+
+def weakened_lines(root, slug, start, notes):
+    """`herd done` refuses an existing test file whose checks the task removed, changed or skipped, unless a
+    `test-change` note gives the request's words for it (rule existing-tests-changed). Existing tests guard behaviour
+    the request did not ask to change: a run that rewrites them to fit its own change hides a regression."""
+    weak = weakened_tests(root, start)
+    request = _request_text(root, slug) if weak else None
+    changes = [n for n in notes if n.get("kind") == "test-change"]
+    out = []
+    for f, (removed, skips) in sorted(weak.items()):
+        if any(test_change_ok(n, f, request) for n in changes):
+            continue
+        what = ", ".join(x for x in (f"{removed} check line{'s' * (removed != 1)} removed or changed" if removed else "",
+                                     f"{skips} skip{'s' * (skips != 1)} added" if skips else "") if x)
+        out.append(f"existing test file {f} was weakened since `herd init` ({what}): existing tests guard behaviour "
+                   "the request did not ask to change. Restore them and fix the code instead; if the request asks for "
+                   f"this change, quote its words with `herd note --test-change \"{f}: <the request's words>\"`")
+    return out
+
+
 def problems(root, slug):  # noqa: C901
     """Reasons the task is not done, from stored evidence. Empty list means done."""
     ev = load_evidence(root, slug)
@@ -3944,9 +4178,13 @@ def problems(root, slug):  # noqa: C901
         return ["evidence is stale (the workspace or task.toml changed after the last verify): run `herd verify`"]
     failing = [f"{r['id']} is failing: {r['text']}" for r in ev["results"] if r["status"] == "failing"]
     out = failing if rule_on("criterion-failing") else []
-    if rule_on("added-tests-failing"):
-        out += added_tests_failing(root, _state(Path(_dir(root, slug)) / "start.json", {}))
     notes = load_notes(root, slug)
+    start = _state(Path(_dir(root, slug)) / "start.json", {})
+    with contextlib.nullcontext() if _once is not None else git_state_once():  # one git status for both rules
+        if rule_on("added-tests-failing"):
+            out += added_tests_failing(root, start)
+        if rule_on("existing-tests-changed"):
+            out += weakened_lines(root, slug, start, notes)
     code = _early_code(ev)
     if ev.get("red_unreadable") and rule_on("red-files-lost"):
         lost = ev["red_unreadable"] if isinstance(ev["red_unreadable"], list) else ["red.json or frozen.json"]
@@ -3972,6 +4210,11 @@ def problems(root, slug):  # noqa: C901
             f"(a file they named), record their words with `herd note --human-change \"{cid}: <their words>\"`"
             for cid in ev.get("human_not_verbatim") or []] if rule_on("human-not-verbatim") else []  # None: no request
     out += [_uncovered_line(item) for item in ev.get("request_uncovered") or []] if rule_on("request-criterion-missing") else []
+    if (ev.get("human_not_verbatim") is not None and ev.get("route") != "quick"  # a request is recorded
+            and not any(r.get("source") == "human" for r in ev["results"])
+            and not any(n["kind"] == "human-change" for n in notes) and rule_on("human-criterion-none")):  # the human spoke
+        out.append(NO_HUMAN)
+    out += [_shared_line(ids) for ids in shared_human_checks(ev["results"])] if rule_on("human-check-shared") else []
     if ev.get("route") != "quick":
         out += attack_problems(root, slug, ev)
         out += design_problems(root, slug)
@@ -4039,7 +4282,7 @@ def _slug_arg(root, args, none_ok=False):
 USAGE = {
     "init": 'herd init <slug> "<goal>" [--request "<message>"] [--standard | --quick "<check>" | --fix "<check>"] [--worktree] [--branch <name>]   (the route is the one `herd triage` suggests; --standard overrides it)',
     "check": "herd check [slug]",
-    "note": 'herd note --found|--fixed [--closes N (the open note it resolves)]|--open|--decision|--late-red|--human-change|--owned-changed|--tried [--attack bad-input|collision|one-bad-part|recount|refusal|other-reading --check "<command>" [--timeout S] | --covered-by <criterion id> (recount, refusal, other-reading) [--refuses "<command>"] [--example "<command>" [--cases DIR (inside owned/, each {in} a case)] | --expect "<text>" [--expect-changed "<reason>"]]] "text"',
+    "note": 'herd note --found|--fixed [--closes N (the open note it resolves)]|--open|--decision|--late-red|--human-change|--owned-changed|--test-change|--tried [--attack bad-input|collision|one-bad-part|recount|refusal|other-reading --check "<command>" [--timeout S] | --covered-by <criterion id> (recount, refusal, other-reading) [--refuses "<command>"] [--example "<command>" [--cases DIR (inside owned/, each {in} a case)] | --expect "<text>" [--expect-changed "<reason>"]]] "text"',
     "detect": "herd detect",
     "lint": "herd lint [--suggest]   (without --suggest: the PostToolUse hook, reads hook JSON on stdin)",
     "verify": "herd verify [slug] [--verbose] [--fresh] [--red] [--only <id>]   (an unchanged tree runs no check unless --fresh; "
@@ -4094,7 +4337,7 @@ def _opt(args, flag):
 def _note_command(root, args):
     kinds = {"--found": "found", "--fixed": "fixed", "--open": "open", "--tried": "tried",
              "--decision": "decision", "--late-red": "late-red", "--human-change": "human-change",
-             "--owned-changed": "owned-changed"}
+             "--owned-changed": "owned-changed", "--test-change": "test-change"}
     opts = {}
     for name in ("attack", "check", "timeout", "covered_by", "expect", "expect_changed", "closes", "cases",
                  *PROGRAM_FLAGS):

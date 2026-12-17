@@ -3464,6 +3464,7 @@ RULES = (
     ("guard-command", "guard", "a command the guard forbids (git push, reset --hard, gh pr merge and the rest)"),
     ("guard-protected-path", "guard", "a protected path (.env, keys, .git, or [guard] protected_paths)"),
     ("guard-init-first", "guard", "an edit in the project after /herd:run before `herd init` or `herd reopen` ran"),
+    ("guard-done-final", "guard", "an edit in the project after this /herd:run session's `herd done`, before `herd reopen`"),
     ("done-uncommitted", "commit", "`herd done` with uncommitted work while pull requests are on"),
     ("fix-diff-limit", "fix-route", "a fix task changed more code files or added more lines than FIX_LIMIT, or its size is unknown"),
     ("fix-red-failed", "fix-route", "a fix task's first verify had no failing check"),
@@ -3798,7 +3799,7 @@ def guard(root, hook):  # noqa: C901
     tool, inp = hook.get("tool_name"), hook.get("tool_input")
     inp = inp if isinstance(inp, dict) else {}
     if not slug:
-        hit = init_first(hook) if rule_on("guard-init-first") else None
+        hit = init_first(hook)
         return _deny(root, None, tool, *hit) if hit else None
     cwd = str(hook.get("cwd") or root)
     globs, commands = guard_config(root)
@@ -3852,14 +3853,15 @@ def guard(root, hook):  # noqa: C901
     return _deny(root, slug, tool, *hit) if hit else None
 
 
-INIT_COMMAND = re.compile(r"herd(?:\.py)?[\"']?\s+(?:init|reopen)\b")
+INIT_COMMAND = re.compile(r"herd(?:\.py)?[\"']?\s+(init|reopen|done)\b")
 
 
 def init_first(hook):  # noqa: C901
     """(rule, reason) when an edit inside the project comes while no task is active, in a session whose latest
-    /herd:run message has no successful `herd init` or `herd reopen` after it: the run skill's step 1 was skipped,
-    so red first could never be proven. None otherwise: a session that never ran /herd:run, an edit outside the
-    project (a plan in the home folder), or once init or reopen has run, whatever followed (`herd done` ends the task).
+    /herd:run message has no successful `herd init` or `herd reopen` after it (the run skill's step 1 was skipped,
+    so red first could never be proven), or whose last successful one of init, reopen and `herd done` is done (the
+    evidence is final: a change needs `herd reopen`). None otherwise: a session that never ran /herd:run, an edit
+    outside the project (a plan in the home folder), or while init or reopen is the latest.
     Subagent and meta lines are skipped. ponytail: edits through Bash (sed, cat >) are not seen."""
     if os.environ.get("HERD_HOST") == "codex" or hook.get("tool_name") not in EDIT_TOOLS:
         return None
@@ -3872,7 +3874,7 @@ def init_first(hook):  # noqa: C901
     full = os.path.realpath(os.path.join(cwd, os.path.expanduser(path)))
     if full != base and not full.startswith(base.rstrip(os.sep) + os.sep):
         return None
-    asked, started, pending = False, False, set()
+    asked, state, pending = False, None, {}  # state: "started" (init or reopen), "done", or None
     try:
         with open(log, "rb") as f:
             for raw in f:
@@ -3889,18 +3891,26 @@ def init_first(hook):  # noqa: C901
                             continue
                         if (d["type"] == "user" and not d.get("isMeta") and c.get("type") == "text"
                                 and isinstance(c.get("text"), str) and RUN_MESSAGE.match(c["text"])):
-                            asked, started, pending = True, False, set()
+                            asked, state, pending = True, None, {}
                         elif (d["type"] == "assistant" and c.get("type") == "tool_use" and c.get("name") == "Bash"
-                              and INIT_COMMAND.search(str((c.get("input") or {}).get("command", "")))):
-                            pending.add(str(c.get("id")).encode())
+                              and (verbs := INIT_COMMAND.findall(str((c.get("input") or {}).get("command", ""))))):
+                            pending[str(c.get("id")).encode()] = "done" if verbs[-1] == "done" else "started"
                         elif (d["type"] == "user" and c.get("type") == "tool_result" and not c.get("is_error")
                               and str(c.get("tool_use_id")).encode() in pending):
-                            started = True
+                            state = pending[str(c.get("tool_use_id")).encode()]
                 except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
                     continue
     except (OSError, ValueError):
         return None
-    if not asked or started:
+    if not asked or state == "started":
+        return None
+    if state == "done":
+        if not rule_on("guard-done-final"):
+            return None
+        return ("herd done final", "Herd guard: this /herd:run session's task passed `herd done`, so its evidence is "
+            "final and an edit now would change the work after it was verified. To change it, run "
+            "`herd reopen <slug>`, then `herd verify` and `herd done` again.")
+    if not rule_on("guard-init-first"):
         return None
     return "herd init first", ("Herd guard: this session ran /herd:run and no `herd init` has run since, so no task is "
                                "active and red first cannot be proven. Run `herd init <slug> \"<goal>\" --request "

@@ -2,6 +2,23 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.21.4
+
+The guard denies an edit inside the project when the session ran `/herd:run` and no `herd init` or `herd reopen`
+has succeeded since (rule `guard-init-first`, group guard). In the 35-case Haiku eval run (December 2026), several
+runs never ran `herd init`: they edited the code straight away, so red first, the criteria and `herd done` never
+applied, and nothing stopped them.
+
+Behaviour. With no active task, the guard reads the session log on Edit, Write, MultiEdit and NotebookEdit. It
+denies the edit when the latest human `/herd:run` message has no Bash `herd init` or `herd reopen` call with a
+successful result after it, and the file is inside the project (`CLAUDE_PROJECT_DIR`, else the cwd). The reason
+names `herd init` and `herd reopen`. A failed init does not count; a new `/herd:run` message needs its own init.
+Allowed as before: sessions that never ran `/herd:run`, edits outside the project, every edit once init or reopen
+has run (also after `herd done`), Codex (`HERD_HOST=codex`) and the hook-free editions, which have no guard. The
+guard's fast path reads the log only for edit tools and only goes further when it mentions `herd:run`.
+
+Known limits: edits made through Bash (`sed -i`, `cat >`) before init are not seen.
+
 ## 0.21.3
 
 `herd done` refuses when the request lists a success criterion that no human criterion quotes (rule

@@ -56,6 +56,21 @@ def _active_root(hook):
     return None
 
 
+def _run_session(hook):
+    """Whether an edit tool's session log mentions /herd:run: then the guard checks that `herd init` ran first
+    (init_first). Standard library only, before the imports: the guard's fast path with no active task."""
+    import os
+    hook = hook if isinstance(hook, dict) else {}
+    log = hook.get("transcript_path")
+    if hook.get("tool_name") not in ("Edit", "Write", "MultiEdit", "NotebookEdit") or not isinstance(log, str) or not log:
+        return False
+    try:
+        with open(log, "rb") as f:
+            return os.environ.get("HERD_HOST") != "codex" and b"herd:run" in f.read()
+    except (OSError, ValueError):
+        return False
+
+
 if sys.argv[1:2] == ["guard"]:  # the PreToolUse guard runs before every Bash command and edit: with no active
     import json  # task, leave before the other imports
     GUARD_RAW = sys.stdin.read() if not sys.stdin.isatty() else ""
@@ -67,7 +82,7 @@ if sys.argv[1:2] == ["guard"]:  # the PreToolUse guard runs before every Bash co
         _found = _active_root(_hook)
     except Exception:  # noqa: BLE001 - a deleted cwd and the like: the CLI path below reports it in one line
         _found = ""
-    if _found is None:
+    if _found is None and not _run_session(_hook):
         sys.exit(0)
 
 import contextlib
@@ -3338,7 +3353,7 @@ RULE_GROUPS = {
     "attacks": "the standard adversarial pass is logged and run",
     "second-look": "the design is answered in ANSWERS.md and made on the design model",
     "owned-cases": "the owned cases frozen at the first verify change only with a logged reason",
-    "guard": "the guard hook denies edits and commands that break Herd's rules during a task",
+    "guard": "the guard hook denies edits and commands that break Herd's rules during a task, and edits made after /herd:run before `herd init`",
     "commit": "herd done needs the work committed when pull requests are on",
     "fix-route": "the fix route: a small change, and a first verify with a failing and a passing check",
 }
@@ -3369,6 +3384,7 @@ RULES = (
     ("guard-hook-command", "guard", "a herd hook command (preinit, guard, design-hook) is run by hand"),
     ("guard-command", "guard", "a command the guard forbids (git push, reset --hard, gh pr merge and the rest)"),
     ("guard-protected-path", "guard", "a protected path (.env, keys, .git, or [guard] protected_paths)"),
+    ("guard-init-first", "guard", "an edit in the project after /herd:run before `herd init` or `herd reopen` ran"),
     ("done-uncommitted", "commit", "`herd done` with uncommitted work while pull requests are on"),
     ("fix-diff-limit", "fix-route", "a fix task changed more code files or added more lines than FIX_LIMIT, or its size is unknown"),
     ("fix-red-failed", "fix-route", "a fix task's first verify had no failing check"),
@@ -3692,7 +3708,8 @@ def _protected(root, cwd, path, globs):
 
 def guard(root, hook):  # noqa: C901
     """PreToolUse hook on Bash and the edit tools. None allows; a dict is the deny output. Bash and edits are
-    checked only while a task is active. Each denial during a task is a `guard` note.
+    checked only while a task is active; with none, only edits after /herd:run before `herd init` (init_first).
+    Each denial during a task is a `guard` note.
     It reads command text, so bash -c, scripts and aliases pass (a Non-Goal)."""
     if not isinstance(hook, dict):
         return None
@@ -3702,7 +3719,8 @@ def guard(root, hook):  # noqa: C901
     tool, inp = hook.get("tool_name"), hook.get("tool_input")
     inp = inp if isinstance(inp, dict) else {}
     if not slug:
-        return None
+        hit = init_first(hook) if rule_on("guard-init-first") else None
+        return _deny(root, None, tool, *hit) if hit else None
     cwd = str(hook.get("cwd") or root)
     globs, commands = guard_config(root)
     logs = hook.get("transcript_path")
@@ -3753,6 +3771,62 @@ def guard(root, hook):  # noqa: C901
             if hit:
                 break
     return _deny(root, slug, tool, *hit) if hit else None
+
+
+INIT_COMMAND = re.compile(r"herd(?:\.py)?[\"']?\s+(?:init|reopen)\b")
+
+
+def init_first(hook):  # noqa: C901
+    """(rule, reason) when an edit inside the project comes while no task is active, in a session whose latest
+    /herd:run message has no successful `herd init` or `herd reopen` after it: the run skill's step 1 was skipped,
+    so red first could never be proven. None otherwise: a session that never ran /herd:run, an edit outside the
+    project (a plan in the home folder), or once init or reopen has run, whatever followed (`herd done` ends the task).
+    Subagent and meta lines are skipped. ponytail: edits through Bash (sed, cat >) are not seen."""
+    if os.environ.get("HERD_HOST") == "codex" or hook.get("tool_name") not in EDIT_TOOLS:
+        return None
+    inp = hook.get("tool_input") if isinstance(hook.get("tool_input"), dict) else {}
+    path, log = inp.get("file_path") or inp.get("notebook_path"), hook.get("transcript_path")
+    if not (isinstance(path, str) and path and isinstance(log, str) and log):
+        return None
+    cwd = hook.get("cwd") if isinstance(hook.get("cwd"), str) and hook.get("cwd") else os.getcwd()
+    base = os.path.realpath(os.environ.get("CLAUDE_PROJECT_DIR") or cwd)
+    full = os.path.realpath(os.path.join(cwd, os.path.expanduser(path)))
+    if full != base and not full.startswith(base.rstrip(os.sep) + os.sep):
+        return None
+    asked, started, pending = False, False, set()
+    try:
+        with open(log, "rb") as f:
+            for raw in f:
+                if b"herd" not in raw and not any(i in raw for i in pending):
+                    continue
+                try:
+                    d = json.loads(raw)
+                    if d.get("isSidechain"):
+                        continue
+                    content = d["message"]["content"]
+                    content = [{"type": "text", "text": content}] if isinstance(content, str) else content
+                    for c in content if isinstance(content, list) else []:
+                        if not isinstance(c, dict):
+                            continue
+                        if (d["type"] == "user" and not d.get("isMeta") and c.get("type") == "text"
+                                and isinstance(c.get("text"), str) and RUN_MESSAGE.match(c["text"])):
+                            asked, started, pending = True, False, set()
+                        elif (d["type"] == "assistant" and c.get("type") == "tool_use" and c.get("name") == "Bash"
+                              and INIT_COMMAND.search(str((c.get("input") or {}).get("command", "")))):
+                            pending.add(str(c.get("id")).encode())
+                        elif (d["type"] == "user" and c.get("type") == "tool_result" and not c.get("is_error")
+                              and str(c.get("tool_use_id")).encode() in pending):
+                            started = True
+                except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+                    continue
+    except (OSError, ValueError):
+        return None
+    if not asked or started:
+        return None
+    return "herd init first", ("Herd guard: this session ran /herd:run and no `herd init` has run since, so no task is "
+                               "active and red first cannot be proven. Run `herd init <slug> \"<goal>\" --request "
+                               "\"<the request, verbatim>\"` first (run skill step 1; `--quick` for the quick route), "
+                               "or `herd reopen <slug>` to continue a task, then edit.")
 
 
 def _deny(root, slug, tool, rule, reason):

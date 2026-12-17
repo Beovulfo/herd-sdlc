@@ -2,6 +2,25 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.21.5
+
+Two refusals against false done, both in group human-criteria. In the 0.21.3 bug-track run on Haiku, 9 of the 12
+`herd done` passes were wrong: the checks tested the agent's own reading of the issue. In herd-311, herd-325 and
+herd-pr1 every human criterion (and most attacks) ran one module-wide command, so the evidence could not show which
+criterion held, and the cases the request named never got a test of their own. herd-50 had no human criterion at
+all, so nothing of the request was frozen and its "at done" ask had no check.
+
+- `human-check-shared`: two human criteria share one check command (spacing ignored). Give each its own check, such
+  as a test class or test name; a narrower part of the human's command is fine, and the whole command can stay as an
+  agent-proposed criterion. An agent-proposed criterion may share a human one's check.
+- `human-criterion-none`: a request is recorded, the route is not quick, and no criterion is a human one, unless a
+  `herd note --human-change` note records the human's words (the human dropped them).
+
+`herd check` and `herd verify` warn first; `herd done` refuses. The criteria skill and the fix skill say so.
+Effect on correct work: 5 of the 20 mined prompts with a success-criteria list give one check for several items
+(herd-118, 184, 311, 325, 330), so a correct run there must narrow the checks; the others are unchanged. Known
+limits: distinct checks can still be weak, and a short quote satisfies `human-criterion-none`.
+
 ## 0.21.4
 
 Two rules from the first bug-track eval run on Haiku.

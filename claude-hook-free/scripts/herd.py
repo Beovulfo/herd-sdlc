@@ -1168,6 +1168,27 @@ def _uncovered_line(item):
             "record their words with `herd note --human-change \"<their words, quoting the item>\"`")
 
 
+def shared_human_checks(criteria):
+    """Groups of ids of `human` criteria that share one check command (spacing ignored), in order. One command for
+    several criteria cannot show which of them holds: a module-wide check passes on the agent's reading of each."""
+    by = {}
+    for c in criteria:
+        check = c.get("check")
+        if c.get("source") == "human" and isinstance(check, str) and check.strip():
+            by.setdefault(" ".join(check.split()), []).append(str(c.get("id", "?")))
+    return [ids for ids in by.values() if len(ids) > 1]
+
+
+def _shared_line(ids):
+    return (f"human criteria {', '.join(ids)} share one check: give each its own check that tests that criterion alone "
+            "(a test class or test name, such as `python3 -m unittest tests.test_x.TestC1`); a narrower part of the "
+            "human's command is fine, and the whole command can stay as an agent-proposed criterion")
+
+
+NO_HUMAN = ("no human criterion: quote the request's words for the behaviour it asks for in at least one criterion "
+            "with source = \"human\", each with its own check")
+
+
 def check_warnings(task, request=None, notes=()):
     """Advisory only: checks that cannot show the criterion holds (a denylist with known gaps),
     and human criteria that are not a verbatim quote of the human's request."""
@@ -1180,6 +1201,10 @@ def check_warnings(task, request=None, notes=()):
             out.append(f"{cid}: human criterion is not a verbatim quote of the request, so `herd done` refuses; quote "
                        "the human's words and put your own scenario in a separate agent-proposed criterion")
         out += [_uncovered_line(item) + ", or `herd done` refuses" for item in request_uncovered(task, request, notes)]
+        if (task.get("route") != "quick" and not any(c.get("source") == "human" for c in task.get("criteria", []))
+                and not any(n.get("kind") == "human-change" for n in notes)):
+            out.append(NO_HUMAN + ", or `herd done` refuses")
+    out += [_shared_line(ids) + ", or `herd done` refuses" for ids in shared_human_checks(task.get("criteria", []))]
     for c in task.get("criteria", []):
         check = c.get("check")
         if isinstance(check, str) and check.strip() and vacuous(check):
@@ -3373,6 +3398,8 @@ RULES = (
     ("human-check-changed", "human-criteria", "the check of a human criterion changed after the first verify"),
     ("human-not-verbatim", "human-criteria", "a human criterion is not a verbatim quote of the request"),
     ("request-criterion-missing", "human-criteria", "a success criterion the request lists has no human criterion"),
+    ("human-criterion-none", "human-criteria", "a request is recorded and no criterion is a human one (not the quick route)"),
+    ("human-check-shared", "human-criteria", "two human criteria share one check command"),
     ("attack-incomplete", "attacks", "a standard attack has no passing command and is not n/a"),
     ("program-missing", "attacks", "an attack lacks the program run its route requires (--expect or --refuses)"),
     ("first-verify-attacks", "attacks", "the first verify: standard attacks have no note"),
@@ -4134,6 +4161,11 @@ def problems(root, slug):  # noqa: C901
             f"(a file they named), record their words with `herd note --human-change \"{cid}: <their words>\"`"
             for cid in ev.get("human_not_verbatim") or []] if rule_on("human-not-verbatim") else []  # None: no request
     out += [_uncovered_line(item) for item in ev.get("request_uncovered") or []] if rule_on("request-criterion-missing") else []
+    if (ev.get("human_not_verbatim") is not None and ev.get("route") != "quick"  # a request is recorded
+            and not any(r.get("source") == "human" for r in ev["results"])
+            and not any(n["kind"] == "human-change" for n in notes) and rule_on("human-criterion-none")):  # the human spoke
+        out.append(NO_HUMAN)
+    out += [_shared_line(ids) for ids in shared_human_checks(ev["results"])] if rule_on("human-check-shared") else []
     if ev.get("route") != "quick":
         out += attack_problems(root, slug, ev)
         out += design_problems(root, slug)

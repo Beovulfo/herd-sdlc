@@ -198,11 +198,12 @@ Python of 3.11 or newer, and for the ui block `node` with Playwright for scoring
 
 ## 11. Results
 
-No baseline yet. The pilot (Haiku, Herd main f3ee617, 1 run each) resolved 1 of 3 history cases in 52 minutes,
-1.16 USD. Most of the time was the full suite, started 2 or 3 times a run one module after another; Herd's own steps
-took a few minutes. It found three harness faults, fixed here: a run that skipped `herd init` could count as
-resolved and was recorded as using Herd; runs had no way to know the sandbox blocks `claude`; and herd-118's hidden
-test pinned a failure message its prompt never gave. The full baseline follows with Toni's go-ahead.
+First bug-track run, Herd 0.21.3 (main 547316f), Haiku, one run per case, 2026-12-16
+([records and findings](../evals/results/0.21.3/README.md)): history 3 of 27 resolved (11%), 47% of target tests
+passing, 75% false done (9 of the 12 runs `herd done` accepted), 7 runs that never ran `herd init`, 0.25 USD and
+10 minutes per run. The adversarial block stopped after 2 of 8 cases, both unresolved. Herd 0.21.4 answers the two
+clearest failures (skipped init, rewritten existing tests). One run per case gives wide error bars: the baseline
+proper is 3 runs per case, with Toni's go-ahead.
 
 ## 12. Best-practices checklist
 

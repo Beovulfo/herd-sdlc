@@ -2,6 +2,25 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.21.7
+
+Against false done, from the 0.21.4 bug-track rerun on Haiku (12 of 14 `herd done` passes on history were wrong).
+
+- Rule `request-criterion-missing` now asks for every sentence of a listed item, not a quote of part of it. A
+  sentence is held when a human criterion's text contains it (one criterion may hold several). The cases an item
+  names after its first sentence are no longer dropped: in herd-pr1 the human criterion quoted "Detection reads the
+  runner's output", the next sentence named the mixed-output cases, and those never got a check. The refusal and the
+  evidence's `request_uncovered` now name the sentence. A `herd note --human-change` note that holds the sentence is
+  still the escape.
+- A list under an `Expected` heading (`Expected`, `Expected behaviour` or `behavior`, `Expected result` or
+  `outcome`) counts like a `Success criteria` list. herd-pr1's cases were listed there.
+- The report and PR show how many of the six attacks were n/a (`Adversarial pass: 6 attempts recorded, 4 of 6
+  attacks n/a; ...`). In herd-50 all six were n/a, in pr1 five. Toni chose to report it, not cap it.
+
+Effect on the 35 eval prompts: 21 have a list Herd reads (one more than before, herd-pr1), and only herd-pr1 has an
+item with more than one sentence, so correct runs elsewhere are unchanged. Known limits: a sentence held in a
+criterion can still get a weak check; the `Exact output` sections of the eval prompts are not read.
+
 ## 0.21.6
 
 The guard denies an edit inside the project after the session's `herd done` passed, until `herd reopen` (rule

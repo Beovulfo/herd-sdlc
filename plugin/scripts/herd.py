@@ -1121,7 +1121,9 @@ def human_unquoted(task, request, notes=()):
                                                       for src in [request] + changes.get(c.get("id"), []))]
 
 
-CRITERIA_HEADING = re.compile(r"(?:#{1,6}[ \t]+)?[*_]*(?:success|acceptance)[ \t]+criteria[*_]*[ \t]*:?[*_]*[ \t]*", re.I)
+CRITERIA_HEADING = re.compile(r"(?:#{1,6}[ \t]+)?[*_]*(?:(?:success|acceptance)[ \t]+criteria|expected"
+                              r"(?:[ \t]+(?:behaviou?r|results?|outcome))?)[*_]*[ \t]*:?[*_]*[ \t]*", re.I)
+SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[^a-z\s])")  # a sentence ends at . ! or ? before a word that is not lower case
 LIST_ITEM = re.compile(r"(?:[-*+]|\d+[.)])[ \t]+(.*)")
 
 
@@ -1149,23 +1151,29 @@ def request_items(request):
     return items
 
 
+def item_sentences(item):
+    """The sentences of a listed item, its `check:` part left out: each names a case the request asks for."""
+    text = re.split(r"\bcheck:", item, maxsplit=1)[0].strip()
+    return [x for x in (y.strip() for y in SENTENCE_END.split(text)) if _squash(x)]
+
+
 def request_uncovered(task, request, notes=()):
-    """The listed success criteria of the request (request_items) that no `human` criterion quotes a part of, nor a
-    `human-change` note quotes in full (the human dropped or reworded it). None if no request. A request that
+    """The sentences of the request's listed success criteria (request_items, item_sentences) that no `human`
+    criterion's text holds, nor a `human-change` note (the human dropped or reworded it). Every sentence counts, so
+    the cases an item names after its first sentence are not dropped (0.21.7). None if no request. A request that
     lists none gives []: free text is not parsed for criteria."""
     if request is None:
         return None
     human = [str(c.get("text", "")) for c in task.get("criteria", []) if c.get("source") == "human"]
     changes = [str(n.get("text", "")) for n in notes if n.get("kind") == "human-change"]
-    return [item for item in request_items(request)
-            if not any(_quotes(t, item) for t in human)
-            and not any(_quotes(re.split(r"\bcheck:", item, maxsplit=1)[0], n) for n in changes)]
+    return [x for item in request_items(request) for x in item_sentences(item)
+            if not any(_quotes(x, t) for t in human + changes)]
 
 
 def _uncovered_line(item):
     return (f"the request lists a success criterion that no human criterion quotes: \"{_clip(item, 120)}\". Add a "
-            "human criterion that quotes it, with a check that proves it; if the human dropped or reworded it, "
-            "record their words with `herd note --human-change \"<their words, quoting the item>\"`")
+            "human criterion whose text holds this sentence, with its own check that proves it; if the human dropped "
+            "or reworded it, record their words with `herd note --human-change \"<their words, quoting it>\"`")
 
 
 RUN_NOISE = re.compile(r"-q+|-v+|--quiet|--verbose|-b|--buffer|-f|--failfast|-x|--exitfirst|--locals|--tb=\S*"
@@ -2710,7 +2718,9 @@ def _attack_line(notes, attacks):
     parts = [f"{a} {best[a][1]}" if best[a][0] == "na" else f"{a} has no command" if best[a][0] == "nocheck"
              else f"{a} {words[best[a][0]]} ({_attack_what(attacks_by[a], md=True)})" for a in ATTACKS if a in best]
     missing = [a for a in ATTACKS if a not in best]
+    na = sum(best[a][0] == "na" for a in ATTACKS if a in best)  # shown first: n/a attacks tested nothing (0.21.7)
     return (f"Adversarial pass: {len(tried)} attempt{'s' if len(tried) != 1 else ''} recorded"
+            + (f", {na} of {len(ATTACKS)} attacks n/a" if na else "")
             + (f"; {'; '.join(parts)}" if parts else "") + (f"; missing: {', '.join(missing)}" if missing else ""))
 
 

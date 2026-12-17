@@ -65,6 +65,24 @@ class InitFirst(unittest.TestCase):
         self.assertIsNone(self.edit(user(command("fix x")), bash(INIT.replace("herd.py\"", "herd.py"), "a1"),
                                     result("a1")))
 
+    def test_an_edit_after_a_passing_herd_done_is_denied_until_reopen(self):
+        """0.21.6, the 0.21.4 rerun (herd-pr187): the run passed `herd done`, kept editing, and left a herd.py that
+        fails on import in the tree that was scored."""
+        done = 'python3 "/p/scripts/herd.py" verify && python3 "/p/scripts/herd.py" done'
+        out = self.edit(user(command("fix x")), bash(INIT, "a1"), result("a1"), bash(done, "a2"), result("a2"))
+        self.assertIsNotNone(out)
+        self.assertIn("herd reopen", out["hookSpecificOutput"]["permissionDecisionReason"])
+        self.assertIn("passed `herd done`", out["hookSpecificOutput"]["permissionDecisionReason"])
+        self.assertIsNone(self.edit(user(command("fix x")), bash(INIT, "a1"), result("a1"), bash(done, "a2"),
+                                    result("a2"), bash("python3 /p/herd.py reopen fix-x", "a3"), result("a3")))
+        self.assertIsNone(self.edit(user(command("fix x")), bash(INIT, "a1"), result("a1"), bash(done, "a2"),
+                                    result("a2", error=True)))  # a refused done changes nothing
+        self.assertIsNone(self.edit(user(command("fix x")), bash(INIT, "a1"), result("a1"), bash(done, "a2"),
+                                    result("a2"), bash(INIT.replace("fix-x", "next"), "a3"), result("a3")))
+        with mock.patch.dict(os.environ, {"HERD_BENCH_RUN": "1", "HERD_BENCH_RULES_OFF": "guard"}):
+            self.assertIsNone(self.edit(user(command("fix x")), bash(INIT, "a1"), result("a1"), bash(done, "a2"),
+                                        result("a2")))
+
     def test_a_failed_init_does_not_count(self):
         self.assertDenied(self.edit(user(command("fix x")), bash(INIT, "a1"), result("a1", error=True)))
         self.assertDenied(self.edit(user(command("fix x")), bash(INIT, "a1")))  # no result yet

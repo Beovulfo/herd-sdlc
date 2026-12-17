@@ -2,6 +2,19 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.21.6
+
+The guard denies an edit inside the project after the session's `herd done` passed, until `herd reopen` (rule
+`guard-done-final`, group guard). In the 0.21.4 bug-track rerun on Haiku, herd-pr187 passed `herd done` on a
+commit, then kept editing without committing: the tree left behind had a `herd.py` that failed on import, so all 265
+tests failed, and nothing looked at the work after done.
+
+Behaviour. The 0.21.4 init check reads the session log on edit tools when no task is active. It now also follows
+`herd done`: when the last successful one of `herd init`, `herd reopen` and `herd done` after the latest
+`/herd:run` message is `herd done`, an edit inside the project is denied and the reason names `herd reopen`. A
+refused `herd done` changes nothing; a new `herd init` or a `herd reopen` allows edits again.
+The denial's reason says what to do, so the run skill is unchanged. Known limits: as for 0.21.4, edits through Bash are not seen.
+
 ## 0.21.5
 
 Two refusals against false done, both in group human-criteria. In the 0.21.3 bug-track run on Haiku, 9 of the 12

@@ -205,6 +205,13 @@ passing, 75% false done (9 of the 12 runs `herd done` accepted), 7 runs that nev
 clearest failures (skipped init, rewritten existing tests). One run per case gives wide error bars: the baseline
 proper is 3 runs per case, with Toni's go-ahead.
 
+Second run, Herd 0.21.4 (main 19e68c0), same settings, all 35 cases, 2026-12-17
+([records and findings](../evals/results/0.21.4/README.md)): history 4 of 27 resolved (15%), adversarial 5 of 8
+(62%). Skipped Herd fell from 7 of 27 to 1, so the init guard works. False done did not improve (86% on history:
+12 of the 14 accepted runs fail the hidden tests), and regressions are 26%, so the verdict against 0.21.3 is FAIL.
+The resolve-rate change on history is +4 points with a 95% CI of [-7, +15]. Most false dones pass on narrow
+criteria that skip edge cases the request names; one run kept editing after `herd done` and left a broken tree.
+
 ## 12. Best-practices checklist
 
 | Practice from the guide | Here | Status |

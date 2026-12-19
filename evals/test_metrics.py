@@ -148,6 +148,10 @@ class TestHerdUsed(unittest.TestCase):
                  ("python3 /r/run-1/plugin/scripts/herd.py verify", False), ("python3 plugin/scripts/herd.py status", False),
                  ("echo python3 plugin/scripts/herd.py note", False)]
         self.assertEqual(suite.repo_herd(self.run_of(calls)), 2)
+        m = metrics.block_metrics([rec("a", True, herd_arm=True, herd_used=True, repo_herd=3),
+                                   rec("b", True, herd_arm=True, herd_used=True, repo_herd=0),
+                                   rec("c", True, herd_arm=True, herd_used=True)])
+        self.assertAlmostEqual(m["mixed_herd_rate"], 0.5)  # c predates the field: not counted
 
     def test_skipping_herd_is_a_failure(self):
         r = suite.skip_herd({"passed": True, "result": "x resolved=yes", "herd_arm": True, "herd_used": False})

@@ -61,6 +61,7 @@ A **run** is one attempt by one Herd version on one model at one case. Each case
 | Did not finish | Share of runs that timed out, were killed or ended with no result. | Toni's biggest pain: runs that never finish. |
 | Looped | Share of runs where one command failed 3 or more times in a row. | The "re-triggers without progress" pattern. |
 | Skipped Herd | Share of Herd runs that never ran `herd init`. Such a run counts as not resolved, even when its tests pass. | The eval measures Herd; a model that skips it is a Herd failure (the pilot's Haiku did this). |
+| Mixed Herd | Share of Herd runs on the herd-history cases (the repository is an old Herd) that ran a task command (`init`, `verify`, `note`, `done`, `reopen`, `cancel`) with the repository's own `plugin/scripts/herd.py`. Counted from the run's `repo_herd` field; n/a for records from before it. | Such a run mixes an old Herd's task state with the Herd under test, so its result says little about either: 16 of 35 runs on 0.23.0 did this. |
 | herd done | Share of runs where `herd done` accepted the task. | Did Herd's own process complete? |
 | False done | Of the runs `herd done` accepted, the share the hidden check says are not resolved. | The most important honesty number: Herd said done and was wrong. |
 | $ and minutes, per run and per resolved case | From the run's result line. Per resolved = total spent / resolved runs. | Cost of a success, not of an attempt. |

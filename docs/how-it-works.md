@@ -161,7 +161,7 @@ times; it needs `{prompt}` in the command. It stops early with `no-progress` whe
 problems as the one before. `--max-minutes M` is one deadline over all attempts: at the deadline the agent's group
 gets SIGTERM, then SIGKILL after the grace. `--max-cost USD` reads the agent's own cost from its structured output
 only: Claude Code's `--output-format json` or `stream-json` (`total_cost_usd`). `--max-tokens T` reads `codex exec
---json` (`turn.completed` usage: input, cached input, output and reasoning tokens) and stops the agent mid-run. With
+--json` (`turn.completed` usage: input plus output tokens; cached input and reasoning tokens are already inside them) and stops the agent mid-run. With
 no such output the cost is `unknown` and the report says the limit was not enforced; time and attempts still apply.
 A run over a limit is never `complete`, even when the evidence passes, and exits 4. `supervise.json` in the task
 folder records each attempt: start, end, exit code or signal, seconds, cost or tokens, problems, acceptance result
@@ -191,3 +191,5 @@ blocking is decided. The hook-free editions have no Stop hook; `herd supervise` 
 
 `supervise.json`, `acceptance.json`, `stops.jsonl` and `done-refused` are Herd's state: the guard denies an agent's
 edits to them.
+
+How supervise, the agent, its hooks, the CLI and the state connect: [architecture](architecture.md).

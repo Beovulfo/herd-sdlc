@@ -58,6 +58,8 @@ A check is a shell command: exit 0 means pass. Your criteria are quoted verbatim
 Hand-solved cases (`--cases`, changed with `--owned-changed`) check whole output.
 Every step: [docs/how-it-works.md](docs/how-it-works.md).
 
+Unattended: [herd supervise](docs/architecture.md).
+
 ## Settings
 
 Optional, in `herd.toml`: [all settings](https://github.com/Beovulfo/herd-sdlc/wiki/Settings).
@@ -109,7 +111,7 @@ A supermarket route optimizer, 6 runs per arm, mean ± sd.
 
 The 0.3.1 and no-plugin columns used emulated sessions; the 0.12.1 arm, real headless ones: the method differs.
 In 0.14.0, a Sonnet design with a Haiku build scored 39.3 of 40 stores (tiers S, M, L), against 38.0 for Haiku alone.
-The [changelog](CHANGELOG.md) gives no run count. [bus-transfer](examples/bus-transfer) has no recorded legs yet.
+The [changelog](CHANGELOG.md) gives no run count. [bus-transfer](examples/bus-transfer) has no recorded legs.
 
 ## Use cases
 

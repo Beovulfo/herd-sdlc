@@ -111,7 +111,7 @@ class TestCost(Base):
         began = time.monotonic()
         r = self.supervise("tokens", max_tokens=100, grace=0.3)
         self.assertLess(time.monotonic() - began, 2.5)
-        self.assertEqual((r["verdict"], r["stop_reason"], r["tokens"]), ("incomplete", "token-limit", 150))
+        self.assertEqual((r["verdict"], r["stop_reason"], r["tokens"]), ("incomplete", "token-limit", 125))  # cached and reasoning are inside
 
     def test_both_limits_refused(self):
         p = self.cli("--max-cost", "1", "--max-tokens", "5", "--", *S.agent("failing"))

@@ -24,7 +24,7 @@ EXIT = {"complete": 0, "incomplete": 1, "cancelled": 3}
 LIMIT_EXIT = 4  # stopped by --max-minutes, --max-cost or --max-tokens
 LIMITS = ("time-limit", "cost-limit", "token-limit")
 PROMPT = "{prompt}"  # replaced in the agent command by --prompt, then by the next attempt's brief
-TOKEN_KEYS = ("input_tokens", "cached_input_tokens", "output_tokens", "reasoning_output_tokens")  # codex exec --json
+TOKEN_KEYS = ("input_tokens", "output_tokens")  # codex exec --json: cached input is part of input, reasoning of output
 
 
 def _tasks(h, root):

@@ -13,6 +13,9 @@ Container, use its normal provisioning process. With a local coding agent, set u
 locally. Herd uses the workspace it receives; it does not interpret or run Dev Container
 configuration, install project packages, start services or change environment settings.
 
+Agents running Herd must read the [shipped environment guide](../plugin/skills/run/environment.md)
+before intake. It covers discovery, writing a contract when requested, and handling missing requirements.
+
 ## Read-only preflight
 
 Run the plugin CLI in the customer project root (on Codex, follow the

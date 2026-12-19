@@ -164,6 +164,39 @@ command = "custom lint {file}"
         self.assertNotIn("herd-demo", git("worktree", "list"))
         self.assertFalse((self.root / ".herd/active").exists())
 
+    def test_codex_customer_contract_through_herd_done(self):
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True, text=True)
+
+        def herd_call(*args, expected=0):
+            result = self.call(*args)
+            self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+            return result.stdout + result.stderr
+
+        git("init", "-b", "main")
+        git("config", "user.email", "test@example.invalid")
+        git("config", "user.name", "Herd test")
+        self.put("herd.toml", '[environment]\nrequired_tools = ["python3"]\n'
+                 'required_paths = ["deps/ready"]\n[test]\ncommand = "python3 verify.py"\n')
+        self.put(".gitignore", "deps/\n")
+        self.put("app.txt", "old\n")
+        self.put("verify.py", 'from pathlib import Path\nassert Path("app.txt").read_text() == "new\\n"\n')
+        git("add", ".")
+        git("commit", "-m", "Customer baseline")
+        self.assertIn("blocked", herd_call("preflight", expected=1))
+        self.assertIn("deps/ready", herd_call("init", "greeting", "Change greeting",
+                                             "--quick", "python3 verify.py", expected=1))
+        self.assertFalse((self.root / ".herd").exists())
+        self.put("deps/ready")  # simulate the customer's external environment setup
+        self.assertIn("requirements-present", herd_call("preflight"))
+        herd_call("init", "greeting", "Change greeting", "--quick", "python3 verify.py")
+        self.assertIn("failing, as expected", herd_call("verify", "--red"))
+        self.put("app.txt", "new\n")
+        git("add", "app.txt")
+        git("commit", "-m", "Change greeting")
+        herd_call("verify")
+        self.assertIn("evidence is fresh and passing", herd_call("done"))
+
     def test_reopen_checks_current_environment(self):
         result = self.call("init", "demo", "Demo")
         self.assertEqual(result.returncode, 0, result.stderr)

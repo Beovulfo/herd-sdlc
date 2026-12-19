@@ -22,6 +22,7 @@ Dev Container is a source of requirements, not something Herd launches or provis
 Use the cloud environment's setup mechanism to satisfy the project's prerequisites and make the
 Herd plugin available through the host's supported plugin installation mechanism.
 
-Run `herd preflight` using the plugin's CLI in the customer checkout. For exact usage and
-optional strict validation, see the [environment contract](environment.md). A successful
+Run `herd preflight` using the plugin's CLI in the customer checkout. Follow the
+[agent environment guide](../plugin/skills/run/environment.md) for deriving prerequisites from the repository.
+For exact usage and optional strict validation, see the [environment contract](environment.md). A successful
 preflight is not a substitute for the project's executable checks.

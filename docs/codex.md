@@ -13,3 +13,7 @@ Codex designs and builds in the current session, takes the verbatim request via 
 
 Codex may require approval for Git metadata changes such as creating the task branch, updating the
 local exclude file, or committing. Approve only the Git operations needed by the task.
+
+To run Codex unattended and check the result from outside its session:
+`python3 <plugin folder>/scripts/herd.py supervise -- codex exec "Use the herd run skill: <goal>"`. It exits 0 only when
+Herd's own rules find the task done ([how it works](how-it-works.md#supervising-an-unattended-run)).

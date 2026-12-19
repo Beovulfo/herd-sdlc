@@ -8,7 +8,7 @@ fresh, passing evidence and the run rules: red first, the standard attacks and f
 import sys
 
 if sys.version_info < (3, 11):  # keep this block parseable by old Pythons: it runs before tomllib is imported
-    if sys.argv[1:2] in (["lint"], ["preinit"], ["guard"], ["design-hook"]):
+    if sys.argv[1:2] in (["lint"], ["preinit"], ["guard"], ["design-hook"], ["stop-record"]):
         sys.exit(0)  # a hook must never break the session; the CLI says why below
     sys.exit("herd needs Python 3.11 or newer, found " + sys.version.split()[0])
 if sys.argv[1:2] == ["preinit"]:  # the PreToolUse hook runs before every Bash command: leave before the imports
@@ -3397,7 +3397,8 @@ def stop_line(rec):
 GUARD_STATE = ("evidence.json", "notes.jsonl", "start.json", "red.json", "frozen.json", "green.json", "fails.json",
                "stopped.json", "cancelled", "started", "request.md", "base", "branch", "pr",
                "design.json", "owned.json", "evidence.md",  # evidence.md: written by `herd done` (#382)
-               "supervise.json", "acceptance.json")  # written by `herd supervise` (#385, #386)
+               "supervise.json", "acceptance.json",  # written by `herd supervise` (#385, #386)
+               "stops.jsonl", "done-refused")  # the Stop hook's record and what it reads (#383)
 # the design's list, with .env and .env.* in every folder (a monorepo keeps apps/web/.env) and .git itself
 GUARD_PATHS = ("**/.env", "**/.env.*", "**/*.pem", "**/*.key", "**/id_rsa*", ".git", ".git/**")  # herd.toml only adds
 ENV_TEMPLATES = ("**/.env.example", "**/.env.sample", "**/.env.template", "**/.env.dist")  # committed, no secrets
@@ -4333,6 +4334,8 @@ USAGE = {
     "rules": "herd rules [--names]   (the refusals by rule group; --names: the group names only)",
     "resume-brief": "herd resume-brief [slug]   (read-only: whether an unfinished task can be resumed here, and the "
                     "prompt that continues it; exit 1 with the reason when it cannot)",
+    "stop-record": "herd stop-record   (the Stop hook: never blocks; with an active task, appends one line to its "
+                   "stops.jsonl, reads hook JSON on stdin)",
     "supervise": "herd supervise [--task SLUG] [--json] [--grace S] [--attempts N] [--max-minutes M] "
                  "[--max-cost USD | --max-tokens T] [--acceptance DIR --acceptance-cmd CMD] [--prompt TEXT] "
                  "-- <agent command...>   (run an agent, then decide from Herd's state, and from hidden acceptance "
@@ -4409,7 +4412,7 @@ def main(argv):  # noqa: C901
     try:
         root = find_root(Path.cwd())
     except FileNotFoundError:  # the folder was deleted under the process: a hook must still exit 0
-        return 0 if argv[:1] in (["lint"], ["preinit"], ["guard"], ["design-hook"]) else 1
+        return 0 if argv[:1] in (["lint"], ["preinit"], ["guard"], ["design-hook"], ["stop-record"]) else 1
     cmd, args = (argv[0], argv[1:]) if argv else ("status", [])
     if cmd in ("help", "-h", "--help"):
         print(__doc__ + "\nCommands:\n" + "\n".join(f"  {u}" for u in USAGE.values()))
@@ -4589,6 +4592,10 @@ def main(argv):  # noqa: C901
                 ev = None if probs else refresh_head(root, slug, load_evidence(root, slug))
             if probs:
                 print("not done: " + "; ".join(probs), file=sys.stderr)
+                try:  # what the Stop hook's record reads (issue #383)
+                    (_dir(root, slug) / "done-refused").write_text(json.dumps({"at": now(), "problems": len(probs)}) + "\n")
+                except OSError:
+                    pass
                 return 1
             if _git(root, "status", "--porcelain", "--", *OWN_FILES).strip():  # work outside a commit, allowed
                 print("warning: uncommitted work: the evidence names the commit plus uncommitted changes; "
@@ -4658,6 +4665,12 @@ def main(argv):  # noqa: C901
                     print(json.dumps(out))
             except Exception as e:  # noqa: BLE001 - a hook must never break the session
                 print(f"herd guard: allowed after an error: {e!r}"[:300].replace("\n", " "), file=sys.stderr)
+        elif cmd == "stop-record":  # Stop hook (issue #383): never blocks; an error records nothing, with one stderr line
+            try:
+                import herd_supervise
+                herd_supervise.stop_record(sys.modules[__name__], json.loads(sys.stdin.read() or "{}"))
+            except Exception as e:  # noqa: BLE001 - a hook must never break the session
+                print(f"herd stop-record: nothing recorded after an error: {e!r}"[:300].replace("\n", " "), file=sys.stderr)
         elif cmd == "design-brief":
             if args:
                 raise UsageError(f"unexpected argument `{args[0]}`")

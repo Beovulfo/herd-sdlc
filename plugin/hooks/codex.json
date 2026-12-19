@@ -33,6 +33,17 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "HERD_HOST=codex python3 \"${PLUGIN_ROOT}/scripts/herd.py\" stop-record",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }

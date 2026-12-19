@@ -1,4 +1,4 @@
-"""Issue #297: the Stop gate is removed. Its hook and `herd gate` are gone; `herd done` and `herd cancel` still work."""
+"""Issue #297: the Stop gate is removed (issue #383 adds a Stop hook that only records, tests/test_stop_hook.py). Its hook and `herd gate` are gone; `herd done` and `herd cancel` still work."""
 import json
 import subprocess
 import sys
@@ -14,9 +14,10 @@ HOOKS = Path(herd.__file__).resolve().parents[1] / "hooks" / "hooks.json"
 
 
 class HooksFile(unittest.TestCase):
-    def test_hooks_json_parses_and_has_no_stop_event(self):
+    def test_hooks_json_parses_and_its_stop_event_only_records(self):
         hooks = json.loads(HOOKS.read_text(encoding="utf-8"))["hooks"]
-        self.assertNotIn("Stop", hooks)
+        stop = [h["command"] for group in hooks["Stop"] for h in group["hooks"]]  # issue #383: measure, never block
+        self.assertEqual([c.rsplit(" ", 1)[-1] for c in stop], ["stop-record"])
         self.assertIn("SubagentStop", hooks)  # the design hook stays
         self.assertNotIn('herd.py" gate', HOOKS.read_text(encoding="utf-8"))
 

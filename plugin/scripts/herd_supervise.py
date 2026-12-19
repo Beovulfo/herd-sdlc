@@ -520,3 +520,26 @@ def accept_problem(acc):
     if acc["failing"]:
         return "hidden acceptance tests failed: " + ", ".join(acc["failing"])
     return f"the acceptance command exited {acc['exit_code']}; no failing test names were found in its output"
+
+
+# ---- the Stop hook (issue #383, measure first) ---------------------------------------------------------------------
+
+def stop_record(h, hook):
+    """Never blocks: with an active task, append one line to its stops.jsonl (the session, whether `herd done` was
+    tried and refused, and the open problems from stored evidence: 1 when there is none or it is stale, else the
+    failing criteria). The evals count early stops from it before blocking is decided. No task: nothing written."""
+    hook = hook if isinstance(hook, dict) else {}
+    root = h._active_root(hook)
+    slug = h.active_slug(root) if root else None
+    if not slug or not (h._dir(root, slug) / "task.toml").exists() or h.cancelled(root, slug):
+        return None
+    d, ev = h._dir(root, slug), h.load_evidence(root, slug)
+    stale = ev is not None and h._stale(root, slug, ev)
+    rec = {"at": h.now(), "host": "codex" if os.environ.get("HERD_HOST") == "codex" else "claude",
+           "session": hook.get("session_id"), "task": slug, "done_tried": (d / "done-refused").exists(),
+           "evidence": "none" if ev is None else "stale" if stale else "fresh",
+           "problems": 1 if ev is None or stale else sum(r.get("status") == "failing" for r in ev["results"]),
+           "stop_hook_active": bool(hook.get("stop_hook_active"))}
+    with open(d / "stops.jsonl", "a") as f:
+        f.write(json.dumps(rec) + "\n")
+    return rec

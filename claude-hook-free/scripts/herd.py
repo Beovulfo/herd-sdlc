@@ -56,14 +56,21 @@ def _active_root(hook):
     return None
 
 
+BASH_WRITE_HINTS = (">", "sed", "tee", "mv", "cp", "rm", "touch", "truncate", "install", "rsync", "ln", "dd",
+                    "chmod", "chown", "chgrp", "patch", "apply", "python", "pypy", "node", "ruby", "perl", "deno", "bun")
+
+
 def _run_session(hook):
-    """Whether an edit tool's session log mentions /herd:run: then the guard checks that `herd init` ran first
-    (init_first). Standard library only, before the imports: the guard's fast path with no active task."""
+    """Whether an edit tool's or Bash command's session log mentions /herd:run: then the guard checks that `herd init`
+    ran first (init_first). Standard library only, before the imports: the guard's fast path with no active task."""
     import os
     hook = hook if isinstance(hook, dict) else {}
     log = hook.get("transcript_path")
-    if hook.get("tool_name") not in ("Edit", "Write", "MultiEdit", "NotebookEdit") or not isinstance(log, str) or not log:
+    if hook.get("tool_name") not in ("Edit", "Write", "MultiEdit", "NotebookEdit", "Bash") or not isinstance(log, str) or not log:
         return False
+    cmd = (hook.get("tool_input") or {}).get("command") if isinstance(hook.get("tool_input"), dict) else None
+    if hook.get("tool_name") == "Bash" and not (isinstance(cmd, str) and any(t in cmd for t in BASH_WRITE_HINTS)):
+        return False  # a command that cannot write (ls, grep, git diff) needs no log read
     try:
         with open(log, "rb") as f:
             return os.environ.get("HERD_HOST") != "codex" and b"herd:run" in f.read()
@@ -3475,7 +3482,7 @@ RULES = (
     ("guard-hook-command", "guard", "a herd hook command (preinit, guard, design-hook) is run by hand"),
     ("guard-command", "guard", "a command the guard forbids (git push, reset --hard, gh pr merge and the rest)"),
     ("guard-protected-path", "guard", "a protected path (.env, keys, .git, or [guard] protected_paths)"),
-    ("guard-init-first", "guard", "an edit in the project after /herd:run before `herd init` or `herd reopen` ran"),
+    ("guard-init-first", "guard", "an edit in the project (edit tools or a shell write) after /herd:run before `herd init` or `herd reopen` ran"),
     ("guard-done-final", "guard", "an edit in the project after this /herd:run session's `herd done`, before `herd reopen`"),
     ("done-uncommitted", "commit", "`herd done` with uncommitted work while pull requests are on"),
     ("fix-diff-limit", "fix-route", "a fix task changed more code files or added more lines than FIX_LIMIT, or its size is unknown"),
@@ -3800,7 +3807,8 @@ def _protected(root, cwd, path, globs):
 
 def guard(root, hook):  # noqa: C901
     """PreToolUse hook on Bash and the edit tools. None allows; a dict is the deny output. Bash and edits are
-    checked only while a task is active; with none, only edits after /herd:run before `herd init` (init_first).
+    checked only while a task is active; with none, only edits and shell writes after /herd:run before `herd init`
+    (init_first).
     Each denial during a task is a `guard` note.
     It reads command text, so bash -c, scripts and aliases pass (a Non-Goal)."""
     if not isinstance(hook, dict):
@@ -3874,17 +3882,26 @@ def init_first(hook):  # noqa: C901
     so red first could never be proven), or whose last successful one of init, reopen and `herd done` is done (the
     evidence is final: a change needs `herd reopen`). None otherwise: a session that never ran /herd:run, an edit
     outside the project (a plan in the home folder), or while init or reopen is the latest.
-    Subagent and meta lines are skipped. ponytail: edits through Bash (sed, cat >) are not seen."""
-    if os.environ.get("HERD_HOST") == "codex" or hook.get("tool_name") not in EDIT_TOOLS:
+    A Bash command counts as an edit when it writes into the project (_bash_writes: redirections, sed -i, tee, cp,
+    mv and the rest, or inline python/node/ruby/perl code that writes files); read-only commands and herd's own pass.
+    Subagent and meta lines are skipped. ponytail: a script file run by Bash that writes is not seen."""
+    tool = hook.get("tool_name")
+    if os.environ.get("HERD_HOST") == "codex" or (tool not in EDIT_TOOLS and tool != "Bash"):
         return None
     inp = hook.get("tool_input") if isinstance(hook.get("tool_input"), dict) else {}
-    path, log = inp.get("file_path") or inp.get("notebook_path"), hook.get("transcript_path")
+    log = hook.get("transcript_path")
+    path = inp.get("command") if tool == "Bash" else inp.get("file_path") or inp.get("notebook_path")
     if not (isinstance(path, str) and path and isinstance(log, str) and log):
         return None
     cwd = hook.get("cwd") if isinstance(hook.get("cwd"), str) and hook.get("cwd") else os.getcwd()
     base = os.path.realpath(os.environ.get("CLAUDE_PROJECT_DIR") or cwd)
-    full = os.path.realpath(os.path.join(cwd, os.path.expanduser(path)))
-    if full != base and not full.startswith(base.rstrip(os.sep) + os.sep):
+
+    def inside(full):
+        return full == base or full.startswith(base.rstrip(os.sep) + os.sep)
+    if tool == "Bash":
+        if not any(inside(full) for full in _bash_writes(path, cwd)):
+            return None
+    elif not inside(os.path.realpath(os.path.join(cwd, os.path.expanduser(path)))):
         return None
     asked, state, pending = False, None, {}  # state: "started" (init or reopen), "done", or None
     try:
@@ -3925,9 +3942,44 @@ def init_first(hook):  # noqa: C901
     if not rule_on("guard-init-first"):
         return None
     return "herd init first", ("Herd guard: this session ran /herd:run and no `herd init` has run since, so no task is "
-                               "active and red first cannot be proven. Run `herd init <slug> \"<goal>\" --request "
+                               "active and red first cannot be proven. Shell commands that write into the project "
+                               "(sed -i, cat >, tee, a python heredoc) count as edits too. Run `herd init <slug> \"<goal>\" --request "
                                "\"<the request, verbatim>\"` first (run skill step 1; `--quick` for the quick route), "
                                "or `herd reopen <slug>` to continue a task, then edit.")
+
+
+INTERPRETERS = re.compile(r"(python[\d.]*|pypy3?|node|nodejs|ruby|perl|deno|bun)")
+SCRIPT_WRITE = re.compile(r"""open\((?:[^)]*,)?\s*(?:mode\s*=\s*)?['"][rbt]*[wax+]|\.write_(?:text|bytes)\(|"""
+                          r"""\bfs\.(?:writeFile|appendFile|rename|unlink|copyFile)|writeFileSync|appendFileSync|"""
+                          r"""\bshutil\.(?:copy|move)|\bos\.(?:rename|replace|remove|unlink)\b|File\.(?:write|open)""")
+SCRIPT_PATH = re.compile(r"""(?:open|Path|writeFileSync|appendFileSync|File\.write)\(\s*r?['"]([^'"]+)['"]""")
+
+
+def _bash_writes(command, cwd):
+    """Real paths a Bash command writes (for init_first): the targets _written finds in each simple command, with `cd`
+    and `pushd` followed and sed's own script left out; `git apply` and `patch` (not --check or --dry-run) write the
+    folder they run in; inline interpreter code (`python3 - <<EOF`, `-c`, `-e`) that writes files writes the paths
+    it names in open(...) or Path(...), else the folder it runs in. A herd command writes only through redirections."""
+    out, here = [], cwd
+    for words in _segments(command):
+        name = Path(words[0]).name
+        if name in ("cd", "pushd") and len(words) > 1:
+            here = os.path.normpath(os.path.join(here, os.path.expanduser(words[1])))
+            continue
+        paths = _written(words)
+        if name == "sed" and not any(w in ("-e", "-f") or w.startswith(("--expression", "--file")) for w in words):
+            script = next((w for w in words[1:] if not w.startswith("-")), None)
+            paths = [p for p in paths if p != script]
+        if (name == "patch" or words[:2] == ["git", "apply"]) and not {"--check", "--dry-run", "--stat"} & set(words):
+            paths.append(".")
+        elif INTERPRETERS.fullmatch(name) and (len(words) == 1 or {"-", "-c", "-e", "<<", "<<<"} & set(words)
+                                               or any(SHORT.fullmatch(w) and "i" in w for w in words[1:])):
+            if name == "perl" and any(SHORT.fullmatch(w) and "i" in w for w in words[1:]):
+                paths.append(".")
+            elif SCRIPT_WRITE.search(command):
+                paths += SCRIPT_PATH.findall(command) or ["."]
+        out += [os.path.realpath(os.path.join(here, os.path.expanduser(p))) for p in paths]
+    return out
 
 
 def _deny(root, slug, tool, rule, reason):

@@ -4331,6 +4331,8 @@ USAGE = {
     "guard": "herd guard   (PreToolUse hook: denies edits to secrets, Herd's state and irreversible commands)",
     "triage": 'herd triage "<text>" [--json]   (a risk line, then the route: fix or standard)',
     "rules": "herd rules [--names]   (the refusals by rule group; --names: the group names only)",
+    "resume-brief": "herd resume-brief [slug]   (read-only: whether an unfinished task can be resumed here, and the "
+                    "prompt that continues it; exit 1 with the reason when it cannot)",
     "supervise": "herd supervise [--task SLUG] [--json] [--grace S] [--attempts N] [--max-minutes M] [--max-cost USD | "
                  "--max-tokens T] [--prompt TEXT] -- <agent command...>   (run an agent, then decide from Herd's "
                  "state whether its task is done; `{prompt}` in the command takes --prompt, then each retry's brief: "
@@ -4414,9 +4416,10 @@ def main(argv):  # noqa: C901
     if cmd not in USAGE:
         print(f"herd: unknown command `{cmd}`; run `herd help`", file=sys.stderr)
         return 2
-    if cmd == "supervise":
+    if cmd in ("supervise", "resume-brief"):
         import herd_supervise
-        return herd_supervise.main(sys.modules[__name__], root, args)
+        return (herd_supervise.main if cmd == "supervise" else herd_supervise.brief_main)(sys.modules[__name__], root,
+                                                                                         args)
     try:
         if cmd == "init":
             standard = "--standard" in args

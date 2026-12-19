@@ -157,12 +157,12 @@ def _write_record(h, base, slug, report):
         print(f"herd supervise: could not write supervise.json: {e}", file=sys.stderr)
 
 
-def run(h, root, argv, task=None, grace=10.0, stdio=None, attempts=1, max_minutes=None, max_cost=None,
-        max_tokens=None, prompt=None, brief=None):
+def run(h, root, argv, task=None, grace=10.0, stdio=None, attempts=1, max_minutes=None, max_cost=None,  # noqa: C901
+        max_tokens=None, prompt=None):
     """Run argv up to `attempts` times and return the report (a dict). OSError when argv cannot start.
 
-    `{prompt}` in argv is replaced by `prompt` on the first attempt and by brief(h, base, slug, report) on later
-    ones. A stop by a limit ends the run with that stop reason, and the verdict is never complete."""
+    `{prompt}` in argv is replaced by `prompt` on the first attempt and by the resume brief (retry_prompt) on later
+    ones, which run in the task's checkout. A stop by a limit ends the run with that stop reason, and the verdict is never complete."""
     before, began = _tasks(h, root), time.time()
     deadline = None if max_minutes is None else time.monotonic() + max_minutes * 60
     echo = None if stdio == subprocess.DEVNULL else sys.stdout
@@ -233,7 +233,7 @@ def run(h, root, argv, task=None, grace=10.0, stdio=None, attempts=1, max_minute
             _write_record(h, report["task_root"], report["task"], report)
         if rec["stop_reason"] is not None:
             break
-        text = brief(h, report["task_root"], report["task"], report) if brief else (prompt or "")
+        text = retry_prompt(h, report["task_root"], report["task"], report, prompt or "")
     return report
 
 
@@ -304,7 +304,7 @@ def main(h, root, args):  # noqa: C901 - one branch per option
         return 2
     try:
         report = run(h, root, argv, task=task, grace=10.0 if grace is None else grace, attempts=attempts or 1,
-                     max_minutes=minutes, max_cost=cost, max_tokens=tokens, prompt=prompt, brief=None)
+                     max_minutes=minutes, max_cost=cost, max_tokens=tokens, prompt=prompt)
     except OSError as e:
         print(f"herd supervise: could not start `{argv[0]}`: {e}", file=sys.stderr)
         return 2
@@ -333,3 +333,98 @@ def print_report(report):
         print(f"note: {report['cost_note']}")
     if report["note"]:
         print(f"note: {report['note']}")
+
+
+# ---- resume (issue #384) ----------------------------------------------------------------------------------------
+
+def _git_ok(root, *args):
+    return subprocess.run(["git", *args], cwd=root, capture_output=True).returncode == 0
+
+
+def resume_brief(h, root, slug, done_ok=False, failing=()):  # noqa: C901 - one refusal per unsafe state
+    """(the continuation prompt, None) when task `slug` can be resumed in the checkout `root`, else (None, why).
+    Read-only. done_ok: a task `herd done` finished is resumed through `herd reopen` (supervise, after its acceptance
+    tests failed; `failing` names them, never their source)."""
+    d = h._dir(root, slug)
+    if not (d / "task.toml").exists():
+        return None, f"no task {slug} in {root}"
+    if h.cancelled(root, slug):
+        return None, f"task {slug} was cancelled: start a new task with `herd init`"
+    try:
+        start = json.loads((d / "start.json").read_text())
+        if not isinstance(start, dict):
+            raise ValueError("not a JSON object")
+        ev, task = h.load_evidence(root, slug), h.load_task(root, slug)
+        h.load_notes(root, slug)
+    except h.STATE_ERRORS as e:
+        return None, (f"the state of task {slug} is lost or unreadable ({e}): cancel it (`herd cancel {slug}`) and "
+                      "start a new task")
+    active = h.active_slug(root)
+    done = active != slug and (d / "evidence.md").exists()
+    if done and not done_ok:
+        return None, f"task {slug} is done (`herd done` passed): nothing to resume; `herd reopen {slug}` to change it"
+    if active != slug and not done:
+        return None, f"task {slug} is not the active task here (.herd/active names {active or 'no task'})"
+    if _git_ok(root, "rev-parse", "--git-dir"):
+        want, here = h.task_branch_name(root, slug), h._branch(root)
+        if _git_ok(root, "rev-parse", "--verify", "-q", f"refs/heads/{want}") and here != want:
+            return None, f"this checkout is on {here}, and task {slug} works on {want}: run `git switch {want}` first"
+        head = start.get("head")
+        if head and not _git_ok(root, "cat-file", "-e", f"{head}^{{commit}}"):
+            return None, (f"the commit task {slug} started from ({str(head)[:12]}) is gone, so red first cannot be "
+                          "checked: cancel it and start a new task")
+    try:
+        probs = h.done_problems(Path(root), slug)
+        stale = ev is not None and h._stale(root, slug, ev)
+    except h.STATE_ERRORS as e:
+        return None, f"the evidence of task {slug} cannot be read ({e!r}): cancel it and start a new task"
+    if ev is None:
+        step = "design (no `herd verify` yet)"
+        nxt = ("finish the criteria and checks in task.toml, run `herd status` and follow its Design and Build lines, "
+               "then `herd verify` (the first verify must fail: red first)")
+    elif done:
+        step = "done, but the acceptance tests that `herd supervise` runs failed"
+        nxt = f"`herd reopen {slug}`, fix the code, then `herd verify` and `herd done`"
+    elif probs:
+        step = "evidence (verified, not done)"
+        nxt = "fix the open problems, then `herd verify` and `herd done`"
+    else:
+        step = "evidence (fresh and passing, `herd done` not run)"
+        nxt = "`herd done`"
+    lines = [f"Resume Herd task {slug} in {root}. It was started by an earlier session that stopped. Do not run "
+             "`herd init` and do not start a new task: continue this one with Herd's run skill.",
+             f"Goal: {task.get('goal', '')}", f"Route: {h._route_of(root, slug) or 'standard'}", f"Step reached: {step}",
+             "Criteria:"]
+    lines += ([f"- {r.get('id')}: {'stale' if stale else 'fresh'}, {r.get('status')}" for r in ev["results"]]
+              if ev else ["- none verified yet"])
+    shown = [] if done else probs
+    lines += ["Open problems:"] + ([f"- {p}" for p in shown] or ["- none"])
+    if failing:
+        lines += ["Hidden acceptance tests that failed (names only; their source is not shown): "
+                  + ", ".join(failing)]
+    lines.append(f"Next: {nxt}")
+    return "\n".join(lines), None
+
+
+def brief_main(h, root, args):
+    slug = h._slug_arg(root, args[:1])
+    if len(args) > 1:
+        print("usage: herd resume-brief [slug]", file=sys.stderr)
+        return 2
+    text, why = resume_brief(h, root, slug)
+    if why:
+        print(f"herd resume-brief: not safe to resume: {why}", file=sys.stderr)
+        return 1
+    print(text)
+    return 0
+
+
+def retry_prompt(h, base, slug, report, prompt):
+    """The next attempt's prompt: the resume brief of the task, else the first prompt with what went wrong."""
+    if slug:
+        text, why = resume_brief(h, base, slug, done_ok=True)
+        if text:
+            return text
+        return f"{prompt}\n\nThe previous attempt left task {slug}, which cannot be resumed: {why}"
+    return (f"{prompt}\n\nA previous attempt ended without a Herd task: "
+            + "; ".join(report["problems"]))

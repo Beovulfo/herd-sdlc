@@ -85,6 +85,14 @@ def main(scenario):  # noqa: C901 - one branch per scenario
         say({"type": "turn.completed", "usage": {"input_tokens": 100, "cached_input_tokens": 20,
                                                  "output_tokens": 25, "reasoning_output_tokens": 5}})
         time.sleep(30)
+    elif scenario == "crash":  # killed after init and one verify; the next attempt finishes from the brief
+        n = len(list(root.glob("prompt-*"))) + 1
+        (root / f"prompt-{n}").write_text(sys.argv[2] if len(sys.argv) > 2 else "")
+        if n == 1:
+            ensure(root, check="test -f greet.txt")
+            T.run_herd(root, "verify")
+            os.kill(os.getpid(), signal.SIGKILL)
+        finish(root)
     elif scenario == "complete-hang":  # done passes, then the agent keeps running past the deadline
         start(root)
         finish(root)

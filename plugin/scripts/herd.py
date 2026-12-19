@@ -3397,7 +3397,7 @@ def stop_line(rec):
 GUARD_STATE = ("evidence.json", "notes.jsonl", "start.json", "red.json", "frozen.json", "green.json", "fails.json",
                "stopped.json", "cancelled", "started", "request.md", "base", "branch", "pr",
                "design.json", "owned.json", "evidence.md",  # evidence.md: written by `herd done` (#382)
-               "supervise.json")  # written by `herd supervise` (#385)
+               "supervise.json", "acceptance.json")  # written by `herd supervise` (#385, #386)
 # the design's list, with .env and .env.* in every folder (a monorepo keeps apps/web/.env) and .git itself
 GUARD_PATHS = ("**/.env", "**/.env.*", "**/*.pem", "**/*.key", "**/id_rsa*", ".git", ".git/**")  # herd.toml only adds
 ENV_TEMPLATES = ("**/.env.example", "**/.env.sample", "**/.env.template", "**/.env.dist")  # committed, no secrets
@@ -4333,10 +4333,11 @@ USAGE = {
     "rules": "herd rules [--names]   (the refusals by rule group; --names: the group names only)",
     "resume-brief": "herd resume-brief [slug]   (read-only: whether an unfinished task can be resumed here, and the "
                     "prompt that continues it; exit 1 with the reason when it cannot)",
-    "supervise": "herd supervise [--task SLUG] [--json] [--grace S] [--attempts N] [--max-minutes M] [--max-cost USD | "
-                 "--max-tokens T] [--prompt TEXT] -- <agent command...>   (run an agent, then decide from Herd's "
-                 "state whether its task is done; `{prompt}` in the command takes --prompt, then each retry's brief: "
-                 "exit 0 complete, 1 incomplete, 2 usage, 3 cancelled, 4 stopped by a limit)",
+    "supervise": "herd supervise [--task SLUG] [--json] [--grace S] [--attempts N] [--max-minutes M] "
+                 "[--max-cost USD | --max-tokens T] [--acceptance DIR --acceptance-cmd CMD] [--prompt TEXT] "
+                 "-- <agent command...>   (run an agent, then decide from Herd's state, and from hidden acceptance "
+                 "tests run in a copy, whether its task is done; `{prompt}` in the command takes --prompt, then each "
+                 "retry's brief: exit 0 complete, 1 incomplete, 2 usage, 3 cancelled, 4 stopped by a limit)",
 }
 
 

@@ -7,11 +7,15 @@ read only from the agent's own structured output. A run stopped by a limit is ne
 recorded in the task folder's supervise.json, which only the supervisor writes (GUARD_STATE).
 
 Standard library only. Python 3.11+."""
+import hashlib
 import json
 import os
+import re
+import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -148,21 +152,28 @@ def _stamp(t):
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
 
 
-def _write_record(h, base, slug, report):
+def _write_json(path, data):
     try:
-        path = h._dir(base, slug) / "supervise.json"
-        path.write_text(json.dumps({k: report[k] for k in ("verdict", "stop_reason", "limits", "cost_usd", "tokens",
-                                                           "cost_note", "attempts")}, indent=2) + "\n")
+        path.write_text(json.dumps(data, indent=2) + "\n")
     except OSError as e:  # the verdict stands: only the record is lost
-        print(f"herd supervise: could not write supervise.json: {e}", file=sys.stderr)
+        print(f"herd supervise: could not write {path.name}: {e}", file=sys.stderr)
+
+
+def _write_record(h, base, slug, report):
+    _write_json(h._dir(base, slug) / "supervise.json",
+                {k: report[k] for k in ("verdict", "stop_reason", "limits", "cost_usd", "tokens", "cost_note",
+                                        "attempts")})
 
 
 def run(h, root, argv, task=None, grace=10.0, stdio=None, attempts=1, max_minutes=None, max_cost=None,  # noqa: C901
-        max_tokens=None, prompt=None):
+        max_tokens=None, prompt=None, acceptance=None, acceptance_cmd=None):
     """Run argv up to `attempts` times and return the report (a dict). OSError when argv cannot start.
 
     `{prompt}` in argv is replaced by `prompt` on the first attempt and by the resume brief (retry_prompt) on later
-    ones, which run in the task's checkout. A stop by a limit ends the run with that stop reason, and the verdict is never complete."""
+    ones, which run in the task's checkout. With `acceptance` (a folder outside the repository), an attempt whose
+    done_problems() is empty is complete only when `acceptance_cmd` passes in a copy of the tree with that folder's
+    files written over it (issue #386). A stop by a limit ends the run with that stop reason, and the verdict is
+    never complete."""
     before, began = _tasks(h, root), time.time()
     deadline = None if max_minutes is None else time.monotonic() + max_minutes * 60
     echo = None if stdio == subprocess.DEVNULL else sys.stdout
@@ -170,7 +181,7 @@ def run(h, root, argv, task=None, grace=10.0, stdio=None, attempts=1, max_minute
                                 ("max_tokens", max_tokens)) if v is not None}
     report = {"verdict": "incomplete", "task": None, "task_root": None, "exit_code": None, "signal": None,
               "seconds": 0.0, "problems": [], "note": "", "stop_reason": None, "limits": limits,
-              "cost_usd": None, "tokens": None, "cost_note": "", "attempts": []}
+              "cost_usd": None, "tokens": None, "cost_note": "", "acceptance": None, "attempts": []}
     done_cost = done_tokens = 0.0
 
     def limit_of(usage):
@@ -205,6 +216,13 @@ def run(h, root, argv, task=None, grace=10.0, stdio=None, attempts=1, max_minute
                 verdict = "cancelled"
             elif not cancelled:
                 probs = h.done_problems(Path(base), slug)
+                if not probs and stop is None and acceptance:
+                    left = None if deadline is None else max(1.0, deadline - time.monotonic())
+                    acc = accept(base, acceptance, acceptance_cmd, timeout=min(left or ACCEPT_TIMEOUT, ACCEPT_TIMEOUT))
+                    _write_json(h._dir(base, slug) / "acceptance.json", acc)
+                    report["acceptance"] = acc
+                    rec["acceptance"] = {k: acc[k] for k in ("passed", "exit_code", "failing")}
+                    probs = [p for p in [accept_problem(acc)] if p]
                 if not probs and stop is None:
                     verdict = "complete"
                     md = h._dir(base, slug) / "evidence.md"
@@ -259,7 +277,8 @@ def exit_code(report):
 
 
 USAGE = ("usage: herd supervise [--task SLUG] [--json] [--grace S] [--attempts N] [--max-minutes M] "
-         "[--max-cost USD | --max-tokens T] [--prompt TEXT] -- <agent command, {prompt} where the prompt goes...>")
+         "[--max-cost USD | --max-tokens T] [--acceptance DIR --acceptance-cmd CMD] [--prompt TEXT] "
+         "-- <agent command, {prompt} where the prompt goes...>")
 
 
 def _number(h, opts, flag, kind, least):
@@ -290,8 +309,19 @@ def main(h, root, args):  # noqa: C901 - one branch per option
         minutes, opts = _number(h, opts, "--max-minutes", float, 0)
         cost, opts = _number(h, opts, "--max-cost", float, 0)
         tokens, opts = _number(h, opts, "--max-tokens", int, 1)
+        adir, opts = h._opt(opts, "--acceptance")
+        acmd, opts = h._opt(opts, "--acceptance-cmd")
         if opts:
             raise ValueError(f"unexpected argument `{opts[0]}`")
+        if (adir is None) != (acmd is None):
+            raise ValueError("--acceptance and --acceptance-cmd go together")
+        if adir is not None:
+            adir = Path(adir).resolve()
+            if not adir.is_dir():
+                raise ValueError(f"--acceptance {adir} is not a folder")
+            if adir.is_relative_to(Path(root).resolve()):
+                raise ValueError(f"--acceptance {adir} is inside the repository: the agent could read it; keep the "
+                                 "acceptance tests outside")
         if cost is not None and tokens is not None:
             raise ValueError("give --max-cost or --max-tokens, not both")
         if (attempts or 1) > 1 and not any(PROMPT in a for a in argv):
@@ -304,7 +334,8 @@ def main(h, root, args):  # noqa: C901 - one branch per option
         return 2
     try:
         report = run(h, root, argv, task=task, grace=10.0 if grace is None else grace, attempts=attempts or 1,
-                     max_minutes=minutes, max_cost=cost, max_tokens=tokens, prompt=prompt)
+                     max_minutes=minutes, max_cost=cost, max_tokens=tokens, prompt=prompt, acceptance=adir,
+                     acceptance_cmd=acmd)
     except OSError as e:
         print(f"herd supervise: could not start `{argv[0]}`: {e}", file=sys.stderr)
         return 2
@@ -331,6 +362,9 @@ def print_report(report):
     print(f"cost: {total}" + (f", tokens: {report['tokens']}" if report["tokens"] is not None else ""))
     if report["cost_note"]:
         print(f"note: {report['cost_note']}")
+    if report["acceptance"]:
+        acc = report["acceptance"]
+        print(f"acceptance: {'passed' if acc['passed'] else 'failed'} (`{acc['command']}`, exit {acc['exit_code']})")
     if report["note"]:
         print(f"note: {report['note']}")
 
@@ -421,10 +455,68 @@ def brief_main(h, root, args):
 
 def retry_prompt(h, base, slug, report, prompt):
     """The next attempt's prompt: the resume brief of the task, else the first prompt with what went wrong."""
+    failing = (report.get("acceptance") or {}).get("failing") or ()
     if slug:
-        text, why = resume_brief(h, base, slug, done_ok=True)
+        text, why = resume_brief(h, base, slug, done_ok=True, failing=failing)
         if text:
             return text
         return f"{prompt}\n\nThe previous attempt left task {slug}, which cannot be resumed: {why}"
     return (f"{prompt}\n\nA previous attempt ended without a Herd task: "
             + "; ".join(report["problems"]))
+
+
+# ---- acceptance (issue #386) ------------------------------------------------------------------------------------
+
+SKIP = {".git", ".herd", "__pycache__", ".pytest_cache", ".ruff_cache"}  # as examples/herd-history/history_verify.py
+FAILED = re.compile(r"^(?:FAIL|ERROR): (\S+)|^(?:FAILED|ERROR) ([^\s(]\S*?)(?: - .*)?$", re.M)  # unittest, pytest
+ACCEPT_TIMEOUT = 900
+
+
+def _files(base):
+    out = {}
+    for cur, dirs, files in os.walk(base):
+        dirs[:] = sorted(d for d in dirs if d not in SKIP)
+        for f in sorted(files):
+            full = Path(cur) / f
+            out[full.relative_to(base).as_posix()] = full
+    return out
+
+
+def dir_hash(adir):
+    """sha256 of DIR's file names and bytes: which acceptance tests the verdict used."""
+    digest = hashlib.sha256()
+    for rel, path in sorted(_files(adir).items()):
+        digest.update(rel.encode() + b"\0" + path.read_bytes() + b"\0")
+    return digest.hexdigest()
+
+
+def accept(root, adir, cmd, timeout=ACCEPT_TIMEOUT):
+    """Copy the working tree of `root` (no .git, no .herd) to a temporary folder, write the files of `adir` over it,
+    run `cmd` there and delete the copy. `root` is never written. Returns the record for acceptance.json."""
+    with tempfile.TemporaryDirectory(prefix="herd-acceptance-") as tmp:
+        work = Path(tmp) / "work"
+        shutil.copytree(root, work, symlinks=True, ignore=lambda _d, names: [n for n in names if n in SKIP])
+        for rel, src in _files(adir).items():
+            (work / rel).parent.mkdir(parents=True, exist_ok=True)
+            if (work / rel).is_symlink():
+                (work / rel).unlink()  # a link the agent left must not carry the test outside the copy
+            shutil.copyfile(src, work / rel)
+        try:
+            p = subprocess.run(cmd, shell=True, cwd=work, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                               errors="replace", timeout=timeout)
+            code, out = p.returncode, p.stdout + "\n" + p.stderr
+        except subprocess.TimeoutExpired:
+            code, out = None, ""
+    failing = sorted({a or b for a, b in FAILED.findall(out)})
+    return {"at": _stamp(time.time()), "dir_sha256": dir_hash(adir), "command": cmd, "exit_code": code,
+            "passed": code == 0, "failing": failing, "timed_out": code is None}
+
+
+def accept_problem(acc):
+    if acc["passed"]:
+        return None
+    if acc["timed_out"]:
+        return "the acceptance tests did not finish in time"
+    if acc["failing"]:
+        return "hidden acceptance tests failed: " + ", ".join(acc["failing"])
+    return f"the acceptance command exited {acc['exit_code']}; no failing test names were found in its output"

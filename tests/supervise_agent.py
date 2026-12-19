@@ -43,8 +43,8 @@ def start(root, slug="t1", check="test -f greet.txt"):
         herd.add_note(root, slug, "tried", f"{a} attack", attack=a, check=T.OK, **T.PROGRAMS.get(a, {}))
 
 
-def finish(root):
-    (root / "greet.txt").write_text("hello")
+def finish(root, text="hello"):
+    (root / "greet.txt").write_text(text)
     assert T.run_herd(root, "verify").returncode == 0
     p = T.run_herd(root, "done")
     assert p.returncode == 0, p.stderr
@@ -93,6 +93,18 @@ def main(scenario):  # noqa: C901 - one branch per scenario
             T.run_herd(root, "verify")
             os.kill(os.getpid(), signal.SIGKILL)
         finish(root)
+    elif scenario in ("greet-wrong", "greet-right"):  # both pass the builder's own criterion; one is wrong
+        start(root)
+        finish(root, "helo" if scenario == "greet-wrong" else "hello")
+    elif scenario == "learns":  # wrong at first; right once the brief names the failing acceptance test
+        prompt = sys.argv[2] if len(sys.argv) > 2 else ""
+        (root / f"prompt-{len(list(root.glob('prompt-*'))) + 1}").write_text(prompt)
+        if "test_greeting" not in prompt:
+            start(root)
+            finish(root, "helo")
+        else:
+            assert T.run_herd(root, "reopen", "t1").returncode == 0
+            finish(root)
     elif scenario == "complete-hang":  # done passes, then the agent keeps running past the deadline
         start(root)
         finish(root)

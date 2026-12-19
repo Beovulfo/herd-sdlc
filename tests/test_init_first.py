@@ -116,10 +116,51 @@ class InitFirst(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertDenied(json.loads(p.stdout))
         self.assertFalse((self.root / ".herd").exists())  # no task, so no note is written
-        hook = {**self.hook(), "tool_name": "Bash", "tool_input": {"command": "echo hi > src/app.py"}}
-        p = subprocess.run([sys.executable, str(Path(herd.__file__)), "guard"], cwd=self.root, capture_output=True,
-                           text=True, input=json.dumps(hook))
-        self.assertEqual((p.returncode, p.stdout), (0, ""))
+        for cmd, denied in (("echo hi > src/app.py", True), ("ls src && git diff", False), ("python3 -m unittest", False)):
+            hook = {**self.hook(), "tool_name": "Bash", "tool_input": {"command": cmd}}
+            p = subprocess.run([sys.executable, str(Path(herd.__file__)), "guard"], cwd=self.root, capture_output=True,
+                               text=True, input=json.dumps(hook))
+            self.assertEqual(p.returncode, 0, p.stderr)
+            if denied:
+                self.assertDenied(json.loads(p.stdout))
+            else:
+                self.assertEqual(p.stdout, "", cmd)
+
+
+class InitFirstBash(unittest.TestCase):
+    """0.23.1: Sonnet eval runs (herd-pr1, herd-118, herd-125) skipped `herd init` and made every edit through Bash
+    (`sed -i`, a python heredoc), which the guard did not see. A shell write into the project now counts as an edit."""
+
+    setUp, assertDenied = InitFirst.setUp, InitFirst.assertDenied
+
+    def run_bash(self, cmd, *lines):
+        self.log.write_text("".join(x + "\n" for x in (user(command("fix x")),) + lines), encoding="utf-8")
+        return herd.guard(None, {"cwd": str(self.root), "tool_name": "Bash", "transcript_path": str(self.log),
+                                 "tool_input": {"command": cmd}})
+
+    def test_shell_writes_into_the_project_are_denied_before_init(self):
+        heredoc = "python3 - <<'PY'\nimport pathlib\np = pathlib.Path('src/app.py')\np.write_text('x')\nPY"
+        for cmd in ("sed -i 's/a/b/' src/app.py", "sed -i.bak -e 's/a/b/' src/app.py", "cat > src/new.py <<'EOF'\nx\nEOF",
+                    "echo x >> README.md", "printf x | tee src/app.py", "cp /tmp/x src/app.py", "mv a.py b.py",
+                    heredoc, "python3 -c \"open('src/app.py', 'w').write('x')\"",
+                    "node -e \"require('fs').writeFileSync('out.js', 'x')\"", "perl -pi -e 's/a/b/' src/app.py",
+                    "git apply fix.diff", "cd src && echo x > app.py", f"echo x > {self.root}/src/app.py"):
+            self.assertDenied(self.run_bash(cmd))
+
+    def test_read_only_commands_and_writes_outside_the_project_pass(self):
+        for cmd in ("ls -la && git status && git diff", "grep -rn foo src 2>/dev/null | head", "cat src/app.py",
+                    "python3 -m unittest discover -s tests 2>&1 | tail -5", "sed -n '1,20p' src/app.py",
+                    "sed 's/a/b/' src/app.py > /tmp/out", "echo x > /tmp/notes.md", "cd /tmp && echo x > y",
+                    "python3 - <<'PY'\nprint(open('src/app.py').read())\nPY", "git apply --check fix.diff",
+                    "python3 -c \"open('/tmp/x', 'w').write('1')\"", "sed -i 's/a/b/' /tmp/x",
+                    INIT, 'python3 "/p/scripts/herd.py" status'):
+            self.assertIsNone(self.run_bash(cmd), cmd)
+
+    def test_shell_writes_pass_after_init_and_are_denied_after_done(self):
+        self.assertIsNone(self.run_bash("sed -i 's/a/b/' src/app.py", bash(INIT, "a1"), result("a1")))
+        out = self.run_bash("sed -i 's/a/b/' src/app.py", bash(INIT, "a1"), result("a1"),
+                            bash('python3 "/p/scripts/herd.py" done', "a2"), result("a2"))
+        self.assertIn("herd reopen", out["hookSpecificOutput"]["permissionDecisionReason"])
 
 
 if __name__ == "__main__":

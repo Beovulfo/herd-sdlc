@@ -2,6 +2,16 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.23.1
+
+- The guard's `herd init` first rule (guard-init-first) and its after-`herd done` rule (guard-done-final) now see
+  shell writes, not only the edit tools. In three Sonnet eval runs (herd-pr1, herd-118, herd-125) every edit went
+  through Bash (`sed -i`, a python heredoc), so the guard never fired and `herd init` was skipped. While a
+  /herd:run session has no successful `herd init` or `herd reopen`, a Bash command that writes into the project is
+  denied: redirections (`>`, `>>`), `sed -i`, `perl -i`, `tee`, `cp`, `mv`, `rm`, `touch`, `git apply`, `patch`,
+  and inline python, node or ruby code (`-c`, `-e`, a heredoc) that writes files. Read-only commands, test runs,
+  writes outside the project (`/tmp`) and herd's own commands pass. A script file that writes is still not seen.
+
 ## 0.23.0
 
 Runtime reliability for unattended runs (issues #383, #384, #385, #386).

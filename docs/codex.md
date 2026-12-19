@@ -20,3 +20,41 @@ Herd's own rules find the task done ([how it works](how-it-works.md#supervising-
 `codex exec` and `--max-tokens T` to supervise to cap tokens: Codex reports tokens, not dollars, in its
 `turn.completed` events. The plugin's Stop hook (trusted with the others in `/hooks`) never blocks: it appends one
 line to the active task's `stops.jsonl` when a turn ends before `herd done`.
+
+## Live supervisor verification (#390)
+
+Use a normal Codex CLI logged in with ChatGPT (not an API key), with Herd installed and enabled as above. From a
+checkout of this repository, prepare four disposable Git projects in a **new** directory outside your source tree:
+
+```sh
+python3 scripts/verify_codex_supervise.py /tmp/herd-codex-check --prepare
+```
+
+Open Codex in `/tmp/herd-codex-check/stop` and trust the installed Herd plugin's hooks through `/hooks`, then exit.
+Trust the plugin hooks in the other fixture projects too if Codex asks. Do not copy hooks into a project, pass a
+`hooks.Stop` override, or bypass hook trust. Run the four real checks (five model turns in total if successful):
+
+```sh
+python3 scripts/verify_codex_supervise.py /tmp/herd-codex-check
+```
+
+Use `--case stop`, `--case token`, `--case retry` or `--case acceptance` to run a single case. Use a fresh output
+directory for another run; existing evidence is not overwritten. The driver invokes the installed plugin CLI and the
+real `codex exec --trust --json --sandbox workspace-write`, with a three-minute deadline per case. It prepares the
+red evidence before turning the task over to Codex, so each check tests the supervisor rather than task design.
+It does not change `herd.py`, disable rules, or use a fake agent. Hidden tests are outside the acceptance project's
+checkout; this is a fixture, not a security sandbox that isolates test source from a malicious agent.
+
+| Case | Expected supervisor result |
+| --- | --- |
+| Stop | Exit 1; task remains incomplete; a new native Codex Stop record appears. |
+| Token | Exit 4; `token-limit`; recorded tokens equal input plus output from the real JSON events. |
+| Retry | Exit 0; first `done` refused; second prompt equals `herd resume-brief`; same task passes `done`. |
+| Acceptance | Exit 1; `herd done` passes but the external `test_greeting` fails. |
+
+Each `<case>-evidence/` contains the exact commands (including the actual prompt for each attempt), raw CLI output,
+exit code, `supervise.json`, the applicable Stop/acceptance record, and `result.json`. A run with missing Codex turns
+is `BLOCKED`, not a pass and not proof of a Herd defect. Only `PASS` for all four cases satisfies #390. Review the
+synthetic logs for incidental local paths or sensitive data before attaching them to a public issue; never attach
+Codex credentials, configuration or entire session logs. If a cloud executor cannot start a nested Codex sandbox,
+run this on a normal local Codex installation instead.

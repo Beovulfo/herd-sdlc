@@ -20,3 +20,26 @@ Herd's own rules find the task done ([how it works](how-it-works.md#supervising-
 `codex exec` and `--max-tokens T` to supervise to cap tokens: Codex reports tokens, not dollars, in its
 `turn.completed` events. The plugin's Stop hook (trusted with the others in `/hooks`) never blocks: it appends one
 line to the active task's `stops.jsonl` when a turn ends before `herd done`.
+
+### Supervise a Codex Cloud attempt from your checkout
+
+Initialize the Herd task locally and record the failing criterion with
+`herd verify --red`. Run the following from the root of that task's checkout,
+using the script from this branch:
+
+```sh
+python3 /path/to/herd-sdlc/scripts/supervise_cloud.py \
+  --allow-file greet.txt --attempts 2 'Create greet.txt containing hello.'
+```
+
+The host sends the prompt and the current contents of each allowed text file to
+Codex Cloud. Each turn returns a Git patch. The host applies it to the allowed
+paths, runs Herd verification and writes evidence locally. Retry prompts come
+from Herd's resume brief. Use `--env ID` to select a Cloud environment and
+`--acceptance DIR --acceptance-cmd CMD` to run hidden tests on the host.
+
+The task directory contains the supervisor report and a private cloud attempt
+directory with CLI events and the remote thread ID. Treat these logs as task data.
+A completed remote turn reports zero tokens on the tested CLI, so the entry
+point rejects token budgets before starting a turn. Interrupting the local CLI
+ends local supervision. Remote cancellation has not been confirmed.

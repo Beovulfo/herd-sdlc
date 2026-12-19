@@ -28,6 +28,7 @@ def launch(prompt, directory, environment=None):
                         counts = [usage.get(key) for key in ("input_tokens", "output_tokens")]
                         if all(type(count) is int and count >= 0 for count in counts) and sum(counts):
                             report["tokens"] = sum(counts)
+                            report["usage"] = {key: usage[key] for key in ("input_tokens", "output_tokens")}
                         report["status"] = "turn_completed"
                 code = child.wait()
                 report["exit_code"] = code

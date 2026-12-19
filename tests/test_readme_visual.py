@@ -12,7 +12,8 @@ BEFORE_WORDS = 1382  # `wc -w README.md` on main before the rewrite
 # then for the `--branch` row of the settings table (0.18.1)
 # then for the Evals section (#376)
 # then for the architecture diagram and its two lines (0.23.0)
-LIMIT = 1434
+# then for the Evals section's results, what they changed and continuous evaluation (README refresh, 0.23.0)
+LIMIT = 1781
 MOVED = "docs/how-it-works.md"
 # facts the old README carried that now live in docs/how-it-works.md
 MOVED_FACTS = ["--covered-by", "--expect", "--fresh", "herd done` refuses a design", "No second model reviews",
@@ -227,7 +228,9 @@ class TestNumbers(unittest.TestCase):  # recount
     def test_every_number_comes_from_a_source(self):
         corpus = " ".join(read(n) for n in ("examples/supermarket-route/BENCHMARK.md", "CHANGELOG.md",
                                             "plugin/.claude-plugin/plugin.json", "docs/PRD.md",
-                                            "plugin/skills/run/adversarial.md"))
+                                            "plugin/skills/run/adversarial.md", "docs/evals.md", "docs/eval-cases.md",
+                                            *sorted(str(p.relative_to(ROOT)) for p in
+                                                    (ROOT / "evals" / "results").glob("*/README.md"))))
         text = re.sub(r"https?://\S+|\([\w./#-]+\)", " ", read("README.md"))
         text = re.sub(r"```mermaid.*?```", " ", text, flags=re.S)
         missing = [n for n in re.findall(r"\d+(?:\.\d+)*", text) if n not in corpus]

@@ -61,7 +61,7 @@ class TestDocsSync(unittest.TestCase):
         self.assertIn(f"version {VERSION},", read("docs/PRD.md"))
 
     def test_readme_is_short(self):
-        self.assertLessEqual(len(read("README.md").splitlines()), 202)  # 150, plus the architecture diagram (0.23.0)
+        self.assertLessEqual(len(read("README.md").splitlines()), 228)  # 150, the architecture diagram (0.23.0), eval results
         self.assertIn("6 attacks", read("README.md"))
 
     def test_readme_settings_have_the_real_defaults(self):

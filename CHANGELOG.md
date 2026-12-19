@@ -24,6 +24,9 @@ Runtime reliability for unattended runs (issues #383, #384, #385, #386).
   Claude Code and Codex. No task: nothing written. The hook-free editions have none; supervise is their fallback.
   `herd done` records a refusal in `done-refused`.
 - `supervise.json`, `acceptance.json`, `stops.jsonl` and `done-refused` are guarded Herd state.
+- The README has an Architecture section with a diagram of the human, `herd supervise`, the coding agent (Claude
+  Code or Codex) with its hooks, the CLI, its state and GitHub; `docs/architecture.md` explains each part. The
+  README tests now allow two diagrams, 202 lines (was 150) and 1434 words (was 1160) to fit it.
 
 ## 0.22.0
 

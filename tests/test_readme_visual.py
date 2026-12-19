@@ -11,7 +11,8 @@ BEFORE_WORDS = 1382  # `wc -w README.md` on main before the rewrite
 # then for the bare-model columns and their limits in the Benchmark section (#201)
 # then for the `--branch` row of the settings table (0.18.1)
 # then for the Evals section (#376)
-LIMIT = 1160
+# then for the architecture diagram and its two lines (0.23.0)
+LIMIT = 1434
 MOVED = "docs/how-it-works.md"
 # facts the old README carried that now live in docs/how-it-works.md
 MOVED_FACTS = ["--covered-by", "--expect", "--fresh", "herd done` refuses a design", "No second model reviews",
@@ -118,7 +119,7 @@ class TestSize(unittest.TestCase):  # C1
 class TestDiagram(unittest.TestCase):  # C2
     def setUp(self):
         found = re.findall(r"```mermaid\n(.*?)```", read("README.md"), re.S)
-        self.assertEqual(len(found), 1)
+        self.assertEqual(len(found), 2)  # the run flow, then the architecture diagram (0.23.0)
         self.diagram = found[0]
 
     def test_flow_has_every_step(self):

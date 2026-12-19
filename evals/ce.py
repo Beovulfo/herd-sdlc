@@ -16,6 +16,9 @@ The gate is relative: the stored baseline is itself over several absolute caps o
 CE run fails only when Herd got worse than it. FAIL when the resolve rate drops (the suite rule: more than 5 points
 with a paired 95% CI below 0), when false done, regressions or unfinished runs rise more than 10 points over the
 baseline and are over their cap, or on any test tampering. Cost and time per resolved case are reported, not gated.
+One run cannot tell tampering from noise, so `run` reruns each case that weakened a test once (records in
+suite-<block>-<model>-rerun.jsonl) and gates on the rerun: a case blocks only when it tampers twice.
+`gate --reruns FILE ...` does the same with stored reruns. `run --no-rerun` skips the reruns.
 """
 import argparse
 import json
@@ -114,19 +117,64 @@ def gate(cand_records, base_records):
     return worst, lines
 
 
+def tampered(records):
+    """Instances whose run weakened an existing test."""
+    return sorted({r["instance"] for r in records if r.get("tests_weakened")})
+
+
+def with_reruns(records, reruns):
+    """The records to gate: a case that tampered and was rerun is judged by its rerun alone."""
+    redo = {r["instance"]: r for r in reruns}
+    first = tampered(records)
+    return [redo[r["instance"]] if r["instance"] in redo and r["instance"] in first else r for r in records]
+
+
 def shown(path):
     """A path relative to the repository when it is inside it, so a committed report names no home folder."""
     path = Path(path).resolve()
     return str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else path.name
 
 
-def gate_text(cand_files, base_files):
+def gate_text(cand_files, base_files, rerun_files=()):
     cand, base = metrics.load_records(cand_files), metrics.load_records(base_files)
+    reruns = metrics.load_records(rerun_files) if rerun_files else []
+    first = tampered(cand)
+    cand = with_reruns(cand, reruns)
     verdict, lines = gate(cand, base)
+    redo = {r["instance"]: r for r in reruns}
+    for i in first:
+        if i in redo:
+            again = "weakened a test again" if redo[i].get("tests_weakened") else "was clean"
+            lines.append(f"- rerun: {i} weakened a test in its first run; its rerun {again} and is the run gated")
     text = "## Results\n\n" + metrics.markdown(metrics.suite_metrics(cand))
     text += "\n## Against the baseline\n\nBaseline: " + ", ".join(shown(f) for f in base_files) + "\n\n"
     text += "\n".join(lines) + f"\n\nVerdict: {verdict}\n"
     return verdict, text
+
+
+def run_block(ns, tiers, block, ids, dest):
+    """Run cases of one block once each through suite.py; returns its exit code."""
+    argv = [sys.executable, str(HERE / "suite.py"), "run", "--block", block, "--herd-tag", ns.herd_tag,
+            "--model", tiers["model"], "--runs", "1", "--jobs", str(tiers["jobs"]), "--split", "all",
+            "--max-usd", f"{tiers['usd_per_run'] * len(ids):.2f}", "--out", str(dest), "--instances", *ids]
+    if ns.dry_run:
+        argv.append("--dry-run")
+    return subprocess.run(argv).returncode
+
+
+def rerun_tampered(ns, tiers, out, files):
+    """Rerun once each case that weakened a test; the rerun record files, or an exit code when a run failed."""
+    reruns = []
+    for block, dest in files.items():
+        ids = tampered(metrics.load_records([dest]))
+        if ids:
+            print(f"{block}: {', '.join(ids)} weakened a test; rerunning once before gating")
+            again = out / f"suite-{block}-{tiers['model']}-rerun.jsonl"
+            code = run_block(ns, tiers, block, ids, again)
+            if code:
+                return code
+            reruns.append(again)
+    return reruns
 
 
 def cmd_run(ns):
@@ -137,7 +185,7 @@ def cmd_run(ns):
     per_run = tiers["usd_per_run"]
     ids = [i for ids in todo.values() for i in ids]
     print(f"tier {ns.tier}: {len(ids)} cases x 1 run, budget {per_run} USD per run, "
-          f"at most {per_run * len(ids):.2f} USD")
+          f"at most {per_run * len(ids):.2f} USD, plus {per_run} USD for each case that weakens a test and is rerun")
     if not ns.dry_run:
         if not shutil.which("claude"):
             print("claude is not on PATH: run this where Claude Code is installed and signed in", file=sys.stderr)
@@ -148,14 +196,9 @@ def cmd_run(ns):
     files = []
     for block, block_ids in todo.items():
         dest = out / f"suite-{block}-{tiers['model']}.jsonl"
-        argv = [sys.executable, str(HERE / "suite.py"), "run", "--block", block, "--herd-tag", ns.herd_tag,
-                "--model", tiers["model"], "--runs", "1", "--jobs", str(tiers["jobs"]), "--split", "all",
-                "--max-usd", f"{per_run * len(block_ids):.2f}", "--out", str(dest), "--instances", *block_ids]
-        if ns.dry_run:
-            argv.append("--dry-run")
-        r = subprocess.run(argv)
-        if r.returncode:
-            return r.returncode
+        code = run_block(ns, tiers, block, block_ids, dest)
+        if code:
+            return code
         files.append(dest)
     if ns.dry_run:
         return 0
@@ -163,14 +206,17 @@ def cmd_run(ns):
     if not base:
         print("no baseline records under evals/results; nothing to gate against", file=sys.stderr)
         return 2
-    verdict, text = gate_text(files, base)
+    reruns = [] if ns.no_rerun else rerun_tampered(ns, tiers, out, dict(zip(todo, files)))
+    if isinstance(reruns, int):
+        return reruns
+    verdict, text = gate_text(files, base, reruns)
     (out / "report.md").write_text(text, encoding="utf-8")
     print(text, end="")
     return 1 if verdict == "FAIL" else 0
 
 
 def cmd_gate(ns):
-    verdict, text = gate_text(ns.files, ns.baseline)
+    verdict, text = gate_text(ns.files, ns.baseline, ns.reruns or ())
     if ns.out:
         Path(ns.out).write_text(text, encoding="utf-8")
     print(text, end="")
@@ -188,9 +234,11 @@ def main(argv=None):
     r.add_argument("--out-dir")
     r.add_argument("--baseline", nargs="*")
     r.add_argument("--dry-run", action="store_true")
+    r.add_argument("--no-rerun", action="store_true", help="gate on the first runs even when one tampered")
     g = sub.add_parser("gate")
     g.add_argument("files", nargs="+")
     g.add_argument("--baseline", nargs="+", required=True)
+    g.add_argument("--reruns", nargs="*", help="rerun records of cases that tampered in FILES")
     g.add_argument("--out")
     ns = ap.parse_args(argv)
     if ns.cmd == "plan":

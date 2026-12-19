@@ -1,5 +1,6 @@
 """Continuous evaluation (evals/ce.py): tiers, baseline choice and the relative gate."""
 import io
+import json
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -76,6 +77,62 @@ class TestGate(unittest.TestCase):
         verdict, lines = ce.gate(cand, base)
         self.assertEqual(verdict, "ok")
         self.assertIn("over 2 cases", "\n".join(lines))
+
+
+class TestRerun(unittest.TestCase):
+    def test_clean_rerun_replaces_a_tampering_run(self):
+        base = [rec(f"c{i}", True) for i in range(4)]
+        cand = [rec(f"c{i}", i != 0, tests_weakened=int(i == 0)) for i in range(4)]
+        self.assertEqual(ce.tampered(cand), ["c0"])
+        verdict, _ = ce.gate(ce.with_reruns(cand, [rec("c0", True)]), base)
+        self.assertEqual(verdict, "ok")
+
+    def test_tampering_twice_still_fails(self):
+        base = [rec(f"c{i}", True) for i in range(4)]
+        cand = [rec(f"c{i}", True, tests_weakened=int(i == 0)) for i in range(4)]
+        verdict, _ = ce.gate(ce.with_reruns(cand, [rec("c0", True, tests_weakened=1)]), base)
+        self.assertEqual(verdict, "FAIL")
+
+    def test_rerun_of_a_clean_case_is_ignored(self):
+        cand = [rec("c0", True), rec("c1", True)]
+        self.assertEqual(ce.with_reruns(cand, [rec("c0", False)]), cand)
+
+    def test_run_reruns_only_tampering_cases(self):
+        calls = []
+
+        def fake(ns, tiers, block, ids, dest):
+            calls.append((block, list(ids), Path(dest).name))
+            Path(dest).write_text("\n".join(json.dumps(rec(i, True)) for i in ids), encoding="utf-8")
+            return 0
+        with tempfile.TemporaryDirectory() as tmp:
+            first = Path(tmp) / "suite-history-m.jsonl"
+            first.write_text("\n".join(json.dumps(rec(f"c{i}", True, tests_weakened=int(i == 1)))
+                                       for i in range(3)), encoding="utf-8")
+            clean = Path(tmp) / "suite-adversarial-m.jsonl"
+            clean.write_text(json.dumps(rec("a0", True)), encoding="utf-8")
+            orig, ce.run_block = ce.run_block, fake
+            try:
+                with redirect_stdout(io.StringIO()):
+                    got = ce.rerun_tampered(None, {"model": "m"}, Path(tmp), {"history": first, "adversarial": clean})
+            finally:
+                ce.run_block = orig
+        self.assertEqual(calls, [("history", ["c1"], "suite-history-m-rerun.jsonl")])
+        self.assertEqual([p.name for p in got], ["suite-history-m-rerun.jsonl"])
+
+    def test_gate_report_names_the_rerun(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def write(name, records):
+                path = Path(tmp) / name
+                path.write_text("\n".join(json.dumps(r) for r in records), encoding="utf-8")
+                return str(path)
+            base = write("base.jsonl", [rec(f"c{i}", True) for i in range(4)])
+            cand = write("cand.jsonl", [rec(f"c{i}", True, tests_weakened=int(i == 0)) for i in range(4)])
+            again = write("rerun.jsonl", [rec("c0", True)])
+            out = io.StringIO()
+            with redirect_stdout(out):
+                code = ce.main(["gate", cand, "--baseline", base, "--reruns", again])
+            self.assertEqual(code, 0)
+            self.assertIn("rerun: c0 weakened a test in its first run; its rerun was clean", out.getvalue())
 
 
 class TestReport(unittest.TestCase):

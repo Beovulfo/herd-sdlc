@@ -211,8 +211,11 @@ resolved its case on 0.21.4). Each case runs once. The smoke records go to `eval
 folder with bug-track records, cut to the cases the tier ran. The gate is relative, because the baseline is itself
 over the absolute caps above: it fails on a resolve-rate drop (the rule of section 5), on false done, regressions or
 unfinished runs that are over their cap and rose more than 10 points over the baseline, and on any test tampering.
+One run cannot tell tampering from noise (on 0.23.0 a smoke run weakened a test in a case that was clean in the full
+run), so `run` reruns each case that weakened a test once, records it in `suite-<block>-<model>-rerun.jsonl`, and
+gates on the rerun: a case blocks only when it tampers twice. `--no-rerun` turns this off.
 It names the cases lost and gained and reports cost and minutes per run. `python3 evals/ce.py gate NEW.jsonl
---baseline OLD.jsonl` reruns only the gate. Long runs: start it with `nohup` so it outlives the terminal.
+--baseline OLD.jsonl [--reruns RERUN.jsonl]` reruns only the gate. Long runs: start it with `nohup` so it outlives the terminal.
 
 ## 11. Results
 

@@ -143,6 +143,12 @@ class TestHerdUsed(unittest.TestCase):
         self.assertFalse(suite.herd_used(self.run_of([("echo python3 herd.py init", False)])))
         self.assertTrue(suite.herd_used(self.run_of([], tasks=True)))
 
+    def test_the_repositorys_own_herd_is_counted(self):
+        calls = [("python3 plugin/scripts/herd.py init x 'y'", False), ("python3 ./plugin/scripts/herd.py done", True),
+                 ("python3 /r/run-1/plugin/scripts/herd.py verify", False), ("python3 plugin/scripts/herd.py status", False),
+                 ("echo python3 plugin/scripts/herd.py note", False)]
+        self.assertEqual(suite.repo_herd(self.run_of(calls)), 2)
+
     def test_skipping_herd_is_a_failure(self):
         r = suite.skip_herd({"passed": True, "result": "x resolved=yes", "herd_arm": True, "herd_used": False})
         self.assertEqual((r["passed"], r["tests_passed"]), (False, True))

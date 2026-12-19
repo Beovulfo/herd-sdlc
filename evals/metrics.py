@@ -15,6 +15,7 @@ with optional extra fields:
   herd_done              true when herd done accepted the task (null or missing: unknown)
   herd_arm, herd_used    the run was asked to use Herd; it did (a successful herd init). A Herd-arm run that skipped
                          Herd is not resolved (passed false); tests_passed keeps what the tests alone said
+  repo_herd              herd-history only: task commands run with the repository's own (older) herd.py
   turns, tokens          from the run's result line
   finished               false when the run timed out, was killed or its log has no result line
   looped                 true when one command failed 3 or more times in a row (re-triggering without progress)

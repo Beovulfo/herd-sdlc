@@ -13,3 +13,15 @@ Codex designs and builds in the current session, takes the verbatim request via 
 
 Codex may require approval for Git metadata changes such as creating the task branch, updating the
 local exclude file, or committing. Approve only the Git operations needed by the task.
+
+## Codex Cloud
+
+Configure the customer's repository environment in Codex Cloud before running Herd. The
+customer owns its runtime, dependencies, setup scripts, secrets and services. A repository's
+Dev Container is a source of requirements, not something Herd launches or provisions.
+Use the cloud environment's setup mechanism to satisfy the project's prerequisites and make the
+Herd plugin available through the host's supported plugin installation mechanism.
+
+Run `herd preflight` using the plugin's CLI in the customer checkout. For exact usage and
+optional strict validation, see the [environment contract](environment.md). A successful
+preflight is not a substitute for the project's executable checks.

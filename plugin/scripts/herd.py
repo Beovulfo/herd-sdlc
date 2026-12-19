@@ -108,6 +108,7 @@ except ImportError:  # ponytail: Windows has no flock; parallel inits there can 
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import herd_detect
+import herd_preflight
 import herd_triage
 
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,40}")
@@ -709,6 +710,7 @@ def init_task(root, slug, goal, quick_check=None, request=None, seen_in=None, fi
         raise ValueError(f"task {other} is still active in this checkout: finish it (`herd done`), cancel it, "
                          f"or start this one in its own worktree with --worktree")
     standard = read_models(root)  # refused before anything is written
+    herd_preflight.require(root)  # customer prerequisites, before task state writes
     models = FIX_MODELS | explicit_models(root) if fix else standard
     if hook_free and not codex:  # the hook-free Claude package: one Sonnet session, no model split
         models = HOOK_FREE_MODELS
@@ -794,6 +796,7 @@ def reopen_task(root, slug, standard=False):
     start = _state(d / "start.json", None)
     if start is None:
         raise ValueError(f"start.json of task {slug} is missing or unreadable: start a new task with `herd init`")
+    herd_preflight.require(root)
     toml = _to_standard(root, slug, start) if standard else None  # refused before anything is written
     same_session = _same_session(start)
     session = None if same_session else _seen_session(root)
@@ -4304,6 +4307,7 @@ USAGE = {
     "check": "herd check [slug]",
     "note": 'herd note --found|--fixed [--closes N (the open note it resolves)]|--open|--decision|--late-red|--human-change|--owned-changed|--test-change|--tried [--attack bad-input|collision|one-bad-part|recount|refusal|other-reading --check "<command>" [--timeout S] | --covered-by <criterion id> (recount, refusal, other-reading) [--refuses "<command>"] [--example "<command>" [--cases DIR (inside owned/, each {in} a case)] | --expect "<text>" [--expect-changed "<reason>"]]] "text"',
     "detect": "herd detect",
+    "preflight": "herd preflight   (report project commands and missing declared environment prerequisites; read-only)",
     "lint": "herd lint [--suggest]   (without --suggest: the PostToolUse hook, reads hook JSON on stdin)",
     "verify": "herd verify [slug] [--verbose] [--fresh] [--red] [--only <id>]   (an unchanged tree runs no check unless --fresh; "
               "--red: before any code, exit 0 only if every check fails; "
@@ -4451,6 +4455,10 @@ def main(argv):  # noqa: C901
                 raise
             except ValueError as e:  # refused by add_note: it names the flag; show the usage too
                 raise UsageError(str(e)) from None
+        elif cmd == "preflight":
+            if args:
+                raise UsageError
+            return herd_preflight.command(root)
         elif cmd == "detect":
             print(json.dumps(herd_detect.detect(root), indent=2))
         elif cmd == "lint":

@@ -58,6 +58,14 @@ A check is a shell command: exit 0 means pass. Your criteria are quoted verbatim
 Hand-solved cases (`--cases`, changed with `--owned-changed`) check whole output.
 Every step: [docs/how-it-works.md](docs/how-it-works.md).
 
+## Development environment
+
+Your repository and execution platform own the development environment. Herd does not build
+Dev Containers, install project dependencies or start services. Run `herd preflight` to see
+project markers, check command proposals and missing declared prerequisites. An optional
+`[environment]` contract in `herd.toml` blocks intake when required tools or paths are missing.
+[Environment contract and Codex Cloud setup](docs/environment.md).
+
 ## Settings
 
 Optional, in `herd.toml`: [all settings](https://github.com/Beovulfo/herd-sdlc/wiki/Settings).
@@ -68,6 +76,7 @@ Optional, in `herd.toml`: [all settings](https://github.com/Beovulfo/herd-sdlc/w
 | `[models]` | Full plugin on Claude Code: `design = "sonnet"`, `build = "haiku"`; fix route: haiku for both. Hook-free Claude: sonnet for both. Codex: its session |
 | `[worktree] required = true` | off |
 | `[pr] open = true` | off; `herd verify` refreshes description; `--draft`, `--milestone NAME` |
+| `[environment]` | optional tool/path requirements; strict when declared, no provisioning |
 | `[test] command` | `uv run pytest` with `uv.lock`, else `pytest` |
 | `herd init --branch <name>` | branch `herd/<slug>` |
 
@@ -130,7 +139,7 @@ New here? Try a [good first issue](https://github.com/Beovulfo/herd-sdlc/labels/
 
 ## Status
 
-Version 0.21.7 ([changelog](CHANGELOG.md)). CI tests Python 3.11–3.13.
+Version 0.21.8 ([changelog](CHANGELOG.md)). CI tests Python 3.11–3.13.
 Not yet done: many live runs across project types, and issue-to-pull-request automation on GitHub.
 Checks run as shell commands with your permissions: read a task file as you read code.
 

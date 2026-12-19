@@ -381,6 +381,15 @@ class TestGuardReviewFindings(Base):
             reason = self.assertDenied(self.edit(self.root / ".herd/tasks/t1" / name))
             self.assertIn(f"`.herd/tasks/t1/{name}`", reason)
 
+    def test_evidence_md_is_state(self):  # issue #382: only `herd done` writes the report
+        d = ".herd/tasks/t1"
+        for tool in ("Edit", "Write"):
+            reason = self.assertDenied(self.edit(self.root / d / "evidence.md", tool), tool)
+            self.assertIn("`herd done`", reason)
+        for cmd in (f"echo done > {d}/evidence.md", f"cat x | tee {d}/evidence.md", f"rm {d}/evidence.md"):
+            self.assertDenied(self.bash(cmd), cmd)
+        self.assertIsNone(self.bash(f"cat {d}/evidence.md"))
+
     def test_guard_notes_do_not_crowd_the_pr_notes(self):
         for _ in range(herd.MAX_PR_NOTES + 5):
             self.bash("git push")

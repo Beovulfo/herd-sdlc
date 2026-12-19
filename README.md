@@ -121,7 +121,7 @@ The [changelog](CHANGELOG.md) gives no run count. [bus-transfer](examples/bus-tr
 ## Learn more
 
 - Wiki: [How Herd works](https://github.com/Beovulfo/herd-sdlc/wiki/How-Herd-works), [Example](https://github.com/Beovulfo/herd-sdlc/wiki/Example), [Attacks](https://github.com/Beovulfo/herd-sdlc/wiki/Attacks), [Hooks and guard](https://github.com/Beovulfo/herd-sdlc/wiki/Hooks-and-guard), [Commands](https://github.com/Beovulfo/herd-sdlc/wiki/Commands), [Benchmark](https://github.com/Beovulfo/herd-sdlc/wiki/Benchmark), [Design and roadmap](https://github.com/Beovulfo/herd-sdlc/wiki/Design-and-roadmap)
-- [Design eval](examples/design-eval/README.md), [requirements](docs/PRD.md), [changelog](CHANGELOG.md)
+- [Running unattended](docs/how-it-works.md#supervising-an-unattended-run), [design eval](examples/design-eval/README.md), [requirements](docs/PRD.md), [changelog](CHANGELOG.md)
 
 ## Contributing
 
@@ -130,7 +130,7 @@ New here? Try a [good first issue](https://github.com/Beovulfo/herd-sdlc/labels/
 
 ## Status
 
-Version 0.21.7 ([changelog](CHANGELOG.md)). CI tests Python 3.11–3.13.
+Version 0.22.0 ([changelog](CHANGELOG.md)). CI tests Python 3.11–3.13.
 Not yet done: many live runs across project types, and issue-to-pull-request automation on GitHub.
 Checks run as shell commands with your permissions: read a task file as you read code.
 

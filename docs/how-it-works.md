@@ -6,7 +6,7 @@ The detail behind the [README](../README.md): the problem, each step of a run, m
 
 Most agent workflows ask people to write long requirement lists, then trust the agent when it says "done". Herd flips that: you give a goal and, if you like, success criteria; the agent returns the code and **evidence** (command output, commit SHA, timestamps). You review evidence, not process.
 
-- **Done means proven.** `herd done` refuses to finish until every check passes, with evidence newer than the last edit and the run rules met. Herd cannot keep a session from ending before `herd done`; `herd status` says what is still open. A test file the task added or changed is run by `herd done` on its own (only those files, never the suite) with the repository's test command: `[test] command` in herd.toml, else the python test command of `herd detect` (pytest). One with a failing test is refused, and the refusal names it. A runner that cannot start, such as a pytest that is not installed, is a warning on stderr, not a refusal (issue #330).
+- **Done means proven.** `herd done` refuses to finish until every check passes, with evidence newer than the last edit and the run rules met. A session can still end before `herd done`; `herd status` says what is still open, and `herd supervise` (below) checks from outside the session. A test file the task added or changed is run by `herd done` on its own (only those files, never the suite) with the repository's test command: `[test] command` in herd.toml, else the python test command of `herd detect` (pytest). One with a failing test is refused, and the refusal names it. A runner that cannot start, such as a pytest that is not installed, is a warning on stderr, not a refusal (issue #330).
 - **Your words stay yours.** Criteria you write are quoted verbatim and never weakened. When the request lists them under a `Success criteria`, `Acceptance criteria` or `Expected` heading, `herd done` refuses while a sentence of one is in no human criterion, so the cases an item names are not dropped.
 - **Caveats surface early.** The agent must try to break its own work and log what it finds.
 - **Light.** A small Python CLI on the standard library, no dependencies, plain-text task files.
@@ -127,3 +127,24 @@ The task is a route optimizer for picking a shopping list in a supermarket, run 
 In 0.14.0 (see [changelog](../CHANGELOG.md)), end to end, a Sonnet design with a Haiku build scored 39.3 of 40 stores on tiers S, M, L, against 38.0 for Haiku alone; the changelog does not state the run count for this.
 
 Full results and limits: [BENCHMARK.md](../examples/supermarket-route/BENCHMARK.md). The [bus-transfer](../examples/bus-transfer) task and its hidden verifier exist, but there are no recorded legs in the repository yet. The [refactor-bench](../examples/refactor-bench) task (six RefactorBench flask refactors, scored by AST test and flask suite) exists too, with no recorded legs yet.
+
+## Supervising an unattended run
+
+`herd supervise [--task SLUG] [--json] [--grace S] -- <agent command...>` runs a coding agent from a terminal and
+decides afterwards, from Herd's own state, whether its task is done (issue #382). It does not build a prompt or pick
+a model: the command after `--` is the launcher, for example `claude -p "/herd:run <goal>"` or
+`codex exec "<prompt>"`.
+
+1. Before the launch it notes every task here and in this checkout's worktrees.
+2. The agent runs in its own process group, with stdin closed and its output shown as usual. SIGINT or SIGTERM to
+   the supervisor sends SIGTERM to the whole group, waits `--grace` seconds (10 by default), then sends SIGKILL.
+3. After the agent exits, the task is the one that was started or changed (`--task` names it instead). None, or more
+   than one, is `incomplete` with the reason.
+4. The verdict: `cancelled` if the supervisor was stopped or the task was cancelled (`herd cancel`); `complete` if
+   `done_problems()`, the rule set `herd done` refuses with, finds nothing; otherwise `incomplete`, with the problems.
+
+The verdict never comes from `evidence.md`, a missing `.herd/active`, the agent's final message or its exit code. An
+agent that passes `herd done` and then edits code is `incomplete`: the evidence is stale. An agent that exits
+non-zero with valid evidence is `complete`, and the exit code is shown. Exit codes: 0 complete, 1 incomplete,
+2 usage error or the command could not start, 3 cancelled. `--json` prints the report as one object. On Windows only
+the agent itself is stopped, not its children.

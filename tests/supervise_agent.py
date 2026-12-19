@@ -1,0 +1,102 @@
+"""A fake coding agent for tests/test_supervise.py: `python3 supervise_agent.py <scenario>`, run in a repository.
+
+It does what an agent would do through Herd's CLI, with no model: start a task, verify, finish, cancel, cheat. The
+design rules are stubbed as in tests.test_herd_cli.Base, which the supervising test process stubs the same way."""
+import os
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from tests import test_herd_cli as T  # noqa: E402
+from scripts import herd  # noqa: E402
+
+TOML = '''goal = "Add a greeting"
+test_budget = "One file check"
+known_limits = "Only the file is checked"
+inputs = []
+
+[[criteria]]
+id = "C1"
+text = "Given a name, when greet runs, then greet.txt exists"
+source = "human"
+coverage = "Proves greet.txt exists; not what it says"
+check = "test -f greet.txt"
+'''
+CLAIM = "done: evidence is fresh and passing (1 of 1 criteria proven)"
+
+
+def stub():
+    for name, value in (("has_answers", True), ("design_problems", []), ("unlogged_attacks", [])):
+        mock.patch.object(herd, name, return_value=value).start()
+
+
+def start(root, slug="t1", check="test -f greet.txt"):
+    herd.init_task(root, slug, "Add a greeting")
+    (herd._dir(root, slug) / "task.toml").write_text(TOML.replace("test -f greet.txt", check))
+    T.unmark_owned(root, slug)
+    for a in herd.ATTACKS:
+        herd.add_note(root, slug, "tried", f"{a} attack", attack=a, check=T.OK, **T.PROGRAMS.get(a, {}))
+
+
+def finish(root):
+    (root / "greet.txt").write_text("hello")
+    assert T.run_herd(root, "verify").returncode == 0
+    p = T.run_herd(root, "done")
+    assert p.returncode == 0, p.stderr
+
+
+def main(scenario):  # noqa: C901 - one branch per scenario
+    stub()
+    root = Path.cwd()
+    if scenario == "nothing":
+        print(CLAIM)
+    elif scenario == "failing":
+        start(root, check="test -f missing.txt")
+        T.run_herd(root, "verify")
+    elif scenario == "handmade":  # every claim an agent could make, with failing evidence
+        start(root, check="test -f missing.txt")
+        T.run_herd(root, "verify")
+        (herd._dir(root, "t1") / "evidence.md").write_text("# Evidence\n\n" + CLAIM + "\n")
+        (root / ".herd" / "active").unlink()
+        print(CLAIM)
+    elif scenario == "two":
+        start(root, "t1")
+        herd.cancel_task(root, "t1", "replaced")
+        start(root, "t2")
+    elif scenario in ("complete", "complete-exit-1"):
+        start(root)
+        finish(root)
+        return 1 if scenario == "complete-exit-1" else 0
+    elif scenario == "changed-after-done":  # herd-pr187: done passed, then the work kept changing
+        start(root)
+        finish(root)
+        (root / "greet.txt").write_text("changed after done")
+    elif scenario == "verified-no-done":
+        start(root)
+        (root / "greet.txt").write_text("hello")
+        T.run_herd(root, "verify")
+    elif scenario == "worktree":
+        path, *_ = herd.init_worktree(root, "wt", "Add a greeting")
+        os.chdir(path)
+        (herd._dir(path, "wt") / "task.toml").write_text(TOML)
+        T.unmark_owned(path, "wt")
+        for a in herd.ATTACKS:
+            herd.add_note(path, "wt", "tried", f"{a} attack", attack=a, check=T.OK, **T.PROGRAMS.get(a, {}))
+        finish(Path(path))
+    elif scenario == "cancel":
+        start(root)
+        T.run_herd(root, "cancel", "--reason", "the human stopped it")
+    elif scenario == "hang":  # ignores SIGTERM, with a child in its process group
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        child = subprocess.Popen(["sleep", "30"])
+        (root / "pids").write_text(f"{os.getpid()} {child.pid}\n")
+        time.sleep(30)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1]))

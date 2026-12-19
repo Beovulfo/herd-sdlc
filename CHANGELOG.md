@@ -2,6 +2,20 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.22.0
+
+`herd supervise` checks a run from outside the agent's session (issue #382).
+
+- `herd supervise [--task SLUG] [--json] [--grace S] -- <agent command...>` runs a coding agent in its own process
+  group, waits, then decides from Herd's state whether the task it started or changed is done: exit 0 complete,
+  1 incomplete, 2 usage or launch failure, 3 cancelled. SIGINT or SIGTERM sends SIGTERM to the agent's group, then
+  SIGKILL after the grace period. Nothing the agent writes or says decides done: not `evidence.md`, not a missing
+  `.herd/active`, not its final message or exit code. An agent that passes `herd done` and then keeps editing, as
+  herd-pr187 did in the 0.21.4 eval run, is reported incomplete with stale evidence, also in the hook-free editions.
+- New `done_problems()`: every refusal of `herd done`, with no writes. `herd done` and `herd supervise` both use it.
+  `herd done` behaves as before.
+- The guard now denies an agent's edits to a task's `evidence.md`, which only `herd done` writes.
+
 ## 0.21.7
 
 Against false done, from the 0.21.4 bug-track rerun on Haiku (12 of 14 `herd done` passes on history were wrong).

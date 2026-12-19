@@ -3396,7 +3396,7 @@ def stop_line(rec):
 # `request.md` (the human's words) and `.herd/active` (removing it switches the guard off). task.toml is the agent's.
 GUARD_STATE = ("evidence.json", "notes.jsonl", "start.json", "red.json", "frozen.json", "green.json", "fails.json",
                "stopped.json", "cancelled", "started", "request.md", "base", "branch", "pr",
-               "design.json", "owned.json")
+               "design.json", "owned.json", "evidence.md")  # evidence.md: written by `herd done` (#382)
 # the design's list, with .env and .env.* in every folder (a monorepo keeps apps/web/.env) and .git itself
 GUARD_PATHS = ("**/.env", "**/.env.*", "**/*.pem", "**/*.key", "**/id_rsa*", ".git", ".git/**")  # herd.toml only adds
 ENV_TEMPLATES = ("**/.env.example", "**/.env.sample", "**/.env.template", "**/.env.dist")  # committed, no secrets
@@ -3777,8 +3777,8 @@ def _protected(root, cwd, path, globs):
         if state and rule_on("guard-herd-state"):
             name = "/".join((".herd",) + tuple(rest))
             return (rest[-1] if len(rest) == 3 else name,
-                    f"Herd guard: `{name}` is Herd's own state, written only by the herd CLI: run `herd verify` or "
-                    "`herd note`.")
+                    f"Herd guard: `{name}` is Herd's own state, written only by the herd CLI: run "
+                    + ("`herd done`." if rest and rest[-1] == "evidence.md" else "`herd verify` or `herd note`."))
     try:
         rel = full.relative_to(os.path.realpath(root)).as_posix()
     except ValueError:  # outside the project
@@ -4189,6 +4189,17 @@ def weakened_lines(root, slug, start, notes):
     return out
 
 
+def done_problems(root, slug):
+    """Every refusal of `herd done`, with no writes: problems() plus uncommitted work while pull requests are on.
+    `herd done` and `herd supervise` both decide with it, so they cannot disagree (issue #382)."""
+    probs = problems(root, slug)
+    if (not probs and (pr_wanted(root) or (_dir(root, slug) / "pr").exists()) and rule_on("done-uncommitted")
+            and _git(root, "status", "--porcelain", "--", *OWN_FILES).strip()):
+        probs = ["commit the work first: pull requests are on, and the pull request must hold exactly the verified "
+                 "code (commit, then `herd done`)"]
+    return probs
+
+
 def problems(root, slug):  # noqa: C901
     """Reasons the task is not done, from stored evidence. Empty list means done."""
     ev = load_evidence(root, slug)
@@ -4319,6 +4330,8 @@ USAGE = {
     "guard": "herd guard   (PreToolUse hook: denies edits to secrets, Herd's state and irreversible commands)",
     "triage": 'herd triage "<text>" [--json]   (a risk line, then the route: fix or standard)',
     "rules": "herd rules [--names]   (the refusals by rule group; --names: the group names only)",
+    "supervise": "herd supervise [--task SLUG] [--json] [--grace S] -- <agent command...>   (run an agent, then decide "
+                 "from Herd's state whether its task is done: exit 0 complete, 1 incomplete, 2 usage, 3 cancelled)",
 }
 
 
@@ -4398,6 +4411,9 @@ def main(argv):  # noqa: C901
     if cmd not in USAGE:
         print(f"herd: unknown command `{cmd}`; run `herd help`", file=sys.stderr)
         return 2
+    if cmd == "supervise":
+        import herd_supervise
+        return herd_supervise.main(sys.modules[__name__], root, args)
     try:
         if cmd == "init":
             standard = "--standard" in args
@@ -4562,16 +4578,12 @@ def main(argv):  # noqa: C901
             verbose = "--verbose" in args
             slug = _slug_arg(root, [a for a in args if a != "--verbose"])
             with git_state_once():  # the freshness check and the head refresh share one git read
-                probs = problems(root, slug)
+                probs = done_problems(root, slug)
                 ev = None if probs else refresh_head(root, slug, load_evidence(root, slug))
             if probs:
                 print("not done: " + "; ".join(probs), file=sys.stderr)
                 return 1
-            if _git(root, "status", "--porcelain", "--", *OWN_FILES).strip():  # work outside a commit
-                if (pr_wanted(root) or (_dir(root, slug) / "pr").exists()) and rule_on("done-uncommitted"):
-                    print("not done: commit the work first: pull requests are on, and the pull request must hold "
-                          "exactly the verified code (commit, then `herd done`)", file=sys.stderr)
-                    return 1
+            if _git(root, "status", "--porcelain", "--", *OWN_FILES).strip():  # work outside a commit, allowed
                 print("warning: uncommitted work: the evidence names the commit plus uncommitted changes; "
                       "commit on the task branch if the project allows it", file=sys.stderr)
             notes = load_notes(root, slug)

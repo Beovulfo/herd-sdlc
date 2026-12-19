@@ -78,6 +78,12 @@ class TestGate(unittest.TestCase):
         self.assertIn("over 2 cases", "\n".join(lines))
 
 
+class TestReport(unittest.TestCase):
+    def test_baseline_paths_name_no_home_folder(self):
+        self.assertEqual(ce.shown(ce.HERE / "results" / "x.jsonl"), "evals/results/x.jsonl")
+        self.assertEqual(ce.shown("/somewhere/private/base.jsonl"), "base.jsonl")
+
+
 class TestRun(unittest.TestCase):
     def test_dry_run_starts_nothing(self):
         out = io.StringIO()

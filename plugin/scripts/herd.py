@@ -3396,7 +3396,8 @@ def stop_line(rec):
 # `request.md` (the human's words) and `.herd/active` (removing it switches the guard off). task.toml is the agent's.
 GUARD_STATE = ("evidence.json", "notes.jsonl", "start.json", "red.json", "frozen.json", "green.json", "fails.json",
                "stopped.json", "cancelled", "started", "request.md", "base", "branch", "pr",
-               "design.json", "owned.json", "evidence.md")  # evidence.md: written by `herd done` (#382)
+               "design.json", "owned.json", "evidence.md",  # evidence.md: written by `herd done` (#382)
+               "supervise.json")  # written by `herd supervise` (#385)
 # the design's list, with .env and .env.* in every folder (a monorepo keeps apps/web/.env) and .git itself
 GUARD_PATHS = ("**/.env", "**/.env.*", "**/*.pem", "**/*.key", "**/id_rsa*", ".git", ".git/**")  # herd.toml only adds
 ENV_TEMPLATES = ("**/.env.example", "**/.env.sample", "**/.env.template", "**/.env.dist")  # committed, no secrets
@@ -4330,8 +4331,10 @@ USAGE = {
     "guard": "herd guard   (PreToolUse hook: denies edits to secrets, Herd's state and irreversible commands)",
     "triage": 'herd triage "<text>" [--json]   (a risk line, then the route: fix or standard)',
     "rules": "herd rules [--names]   (the refusals by rule group; --names: the group names only)",
-    "supervise": "herd supervise [--task SLUG] [--json] [--grace S] -- <agent command...>   (run an agent, then decide "
-                 "from Herd's state whether its task is done: exit 0 complete, 1 incomplete, 2 usage, 3 cancelled)",
+    "supervise": "herd supervise [--task SLUG] [--json] [--grace S] [--attempts N] [--max-minutes M] [--max-cost USD | "
+                 "--max-tokens T] [--prompt TEXT] -- <agent command...>   (run an agent, then decide from Herd's "
+                 "state whether its task is done; `{prompt}` in the command takes --prompt, then each retry's brief: "
+                 "exit 0 complete, 1 incomplete, 2 usage, 3 cancelled, 4 stopped by a limit)",
 }
 
 

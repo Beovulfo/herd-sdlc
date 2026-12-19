@@ -2,6 +2,7 @@
 
 It does what an agent would do through Herd's CLI, with no model: start a task, verify, finish, cancel, cheat. The
 design rules are stubbed as in tests.test_herd_cli.Base, which the supervising test process stubs the same way."""
+import json
 import os
 import signal
 import subprocess
@@ -49,14 +50,45 @@ def finish(root):
     assert p.returncode == 0, p.stderr
 
 
+def ensure(root, check="test -f missing.txt"):
+    """Start the task unless an earlier attempt did (supervise retries run the same command)."""
+    if not herd._dir(root, "t1").exists():
+        start(root, check=check)
+
+
+def say(event):
+    print(json.dumps(event), flush=True)
+
+
 def main(scenario):  # noqa: C901 - one branch per scenario
     stub()
     root = Path.cwd()
     if scenario == "nothing":
         print(CLAIM)
-    elif scenario == "failing":
-        start(root, check="test -f missing.txt")
+    elif scenario == "failing":  # the same problems on every attempt
+        ensure(root)
         T.run_herd(root, "verify")
+    elif scenario == "vary":  # other problems on every attempt, never done
+        ensure(root)
+        n = len(list(root.glob("attempt-*"))) + 1
+        (root / f"attempt-{n}").write_text("")
+        toml = herd._dir(root, "t1") / "task.toml"
+        toml.write_text(toml.read_text().replace("then greet.txt exists", f"then greet.txt exists ({n})", 1)
+                        .replace(f"exists ({n - 1})", f"exists ({n})"))
+        T.run_herd(root, "verify")
+    elif scenario == "cost":  # Claude Code's --output-format json result line, then failing evidence
+        ensure(root)
+        T.run_herd(root, "verify")
+        say({"type": "result", "subtype": "success", "total_cost_usd": 0.5, "result": CLAIM})
+    elif scenario == "tokens":  # codex exec --json usage, then a long turn
+        ensure(root)
+        say({"type": "turn.completed", "usage": {"input_tokens": 100, "cached_input_tokens": 20,
+                                                 "output_tokens": 25, "reasoning_output_tokens": 5}})
+        time.sleep(30)
+    elif scenario == "complete-hang":  # done passes, then the agent keeps running past the deadline
+        start(root)
+        finish(root)
+        time.sleep(30)
     elif scenario == "handmade":  # every claim an agent could make, with failing evidence
         start(root, check="test -f missing.txt")
         T.run_herd(root, "verify")

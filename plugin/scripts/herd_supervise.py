@@ -1,6 +1,10 @@
-"""herd supervise (issue #382): run a coding agent, wait for it, then decide from Herd's own state whether its task
-is done. The verdict is never read from evidence.md, .herd/active, the agent's output or its exit code: it is
+"""herd supervise (issues #382, #385): run a coding agent, wait for it, then decide from Herd's own state whether its
+task is done. The verdict is never read from evidence.md, .herd/active, the agent's output or its exit code: it is
 done_problems(), the rule `herd done` itself refuses with, recomputed after the agent exits.
+
+Limits (issue #385): up to --attempts runs, one --max-minutes deadline over all of them, and a cost or token budget
+read only from the agent's own structured output. A run stopped by a limit is never complete. Each attempt is
+recorded in the task folder's supervise.json, which only the supervisor writes (GUARD_STATE).
 
 Standard library only. Python 3.11+."""
 import json
@@ -8,10 +12,15 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
 EXIT = {"complete": 0, "incomplete": 1, "cancelled": 3}
+LIMIT_EXIT = 4  # stopped by --max-minutes, --max-cost or --max-tokens
+LIMITS = ("time-limit", "cost-limit", "token-limit")
+PROMPT = "{prompt}"  # replaced in the agent command by --prompt, then by the next attempt's brief
+TOKEN_KEYS = ("input_tokens", "cached_input_tokens", "output_tokens", "reasoning_output_tokens")  # codex exec --json
 
 
 def _tasks(h, root):
@@ -36,10 +45,14 @@ def _kill(proc, sig):
         pass
 
 
-def _wait(proc, stop, grace):
-    """Wait for the agent; once the supervisor is stopped, SIGKILL the group after `grace` seconds."""
+def _wait(proc, stop, grace, limit=lambda: None):
+    """Wait for the agent. Once the supervisor is stopped (a signal in `stop`) or `limit()` names a limit, SIGTERM
+    the group, then SIGKILL it after `grace` seconds."""
     deadline = None
     while proc.poll() is None:
+        if not stop and (why := limit()):
+            stop.append(why)
+            _kill(proc, signal.SIGTERM)
         if stop and deadline is None:
             deadline = time.monotonic() + grace
         if deadline is not None and time.monotonic() > deadline:
@@ -65,11 +78,49 @@ def _pick(before, after, task):
     return found, ""
 
 
-def run(h, root, argv, task=None, grace=10.0, stdio=None):
-    """Run argv in its own process group and return the report (a dict). OSError when argv cannot start."""
-    before, began = _tasks(h, root), time.time()
-    proc = subprocess.Popen(argv, cwd=root, stdin=subprocess.DEVNULL, stdout=stdio, stderr=stdio,
-                            start_new_session=True)
+class Usage:
+    """What the agent reported about its own cost, from its structured output only: Claude Code's
+    `--output-format json` or `stream-json` (`total_cost_usd`) and `codex exec --json` (`turn.completed` usage)."""
+
+    def __init__(self):
+        self.cost, self.tokens = None, None
+
+    def line(self, text):
+        try:
+            ev = json.loads(text)
+        except ValueError:
+            return
+        if not isinstance(ev, dict):
+            return
+        cost = ev.get("total_cost_usd")
+        if isinstance(cost, (int, float)) and not isinstance(cost, bool):
+            self.cost = float(cost)  # cumulative for the agent's run: the last one counts
+        usage = ev.get("usage")
+        if ev.get("type") == "turn.completed" and isinstance(usage, dict):
+            self.tokens = (self.tokens or 0) + sum(v for k in TOKEN_KEYS if isinstance(v := usage.get(k), int))
+
+
+def _read(stream, usage, echo):
+    for raw in iter(stream.readline, b""):
+        if echo is not None:
+            echo.write(raw.decode("utf-8", "replace"))
+            echo.flush()
+        usage.line(raw.decode("utf-8", "replace"))
+
+
+def _total(attempts, key):
+    vals = [a[key] for a in attempts]
+    return None if any(v is None for v in vals) else round(sum(vals), 6)
+
+
+def _attempt(h, root, cwd, argv, grace, echo, limit_of):
+    """Run one attempt in its own process group. Returns (record, the stop: a signal number, a limit name or None).
+    OSError when argv cannot start."""
+    usage, began = Usage(), time.time()
+    proc = subprocess.Popen(argv, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=None if echo is not None else subprocess.DEVNULL, start_new_session=True)
+    reader = threading.Thread(target=_read, args=(proc.stdout, usage, echo), daemon=True)
+    reader.start()
     stop = []
 
     def on_signal(signum, _frame):
@@ -79,39 +130,152 @@ def run(h, root, argv, task=None, grace=10.0, stdio=None):
 
     old = {s: signal.signal(s, on_signal) for s in (signal.SIGINT, signal.SIGTERM)}
     try:
-        _wait(proc, stop, grace)
+        _wait(proc, stop, grace, lambda: limit_of(usage))
     finally:
         for s, handler in old.items():
             signal.signal(s, handler)
+    reader.join(2)  # ponytail: a child that keeps stdout open past the kill is left to the daemon thread
+    if not reader.is_alive():
+        proc.stdout.close()
     code = proc.returncode
-    found, why = _pick(before, _tasks(h, root), task)
-    report = {"verdict": "cancelled" if stop else "incomplete", "task": None, "task_root": None,
-              "exit_code": code if code >= 0 else None, "signal": -code if code < 0 else None,
-              "seconds": round(time.time() - began, 1),
-              "problems": ([f"the supervisor was stopped by {signal.Signals(stop[0]).name}"] if stop else [])
-              + ([why] if why else []), "note": ""}
-    if why:
-        return report
-    base, slug = found[0]
-    report.update(task=slug, task_root=base)
-    if stop:
-        return report
-    if h.cancelled(base, slug):
-        report["verdict"] = "cancelled"
-        return report
-    report["problems"] = h.done_problems(Path(base), slug)
-    if not report["problems"]:
-        report["verdict"] = "complete"
-        md = h._dir(base, slug) / "evidence.md"
-        if not md.exists() or md.stat().st_mtime < began:  # a note only: evidence.md never decides the verdict
-            report["note"] = "`herd done` was not run; the evidence passes the rules `herd done` applies"
+    rec = {"start": _stamp(began), "end": _stamp(time.time()), "exit_code": code if code >= 0 else None,
+           "signal": -code if code < 0 else None, "seconds": round(time.time() - began, 1),
+           "cost_usd": usage.cost, "tokens": usage.tokens, "problems": [], "stop_reason": None}
+    return rec, (stop[0] if stop else None)
+
+
+def _stamp(t):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
+
+
+def _write_record(h, base, slug, report):
+    try:
+        path = h._dir(base, slug) / "supervise.json"
+        path.write_text(json.dumps({k: report[k] for k in ("verdict", "stop_reason", "limits", "cost_usd", "tokens",
+                                                           "cost_note", "attempts")}, indent=2) + "\n")
+    except OSError as e:  # the verdict stands: only the record is lost
+        print(f"herd supervise: could not write supervise.json: {e}", file=sys.stderr)
+
+
+def run(h, root, argv, task=None, grace=10.0, stdio=None, attempts=1, max_minutes=None, max_cost=None,
+        max_tokens=None, prompt=None, brief=None):
+    """Run argv up to `attempts` times and return the report (a dict). OSError when argv cannot start.
+
+    `{prompt}` in argv is replaced by `prompt` on the first attempt and by brief(h, base, slug, report) on later
+    ones. A stop by a limit ends the run with that stop reason, and the verdict is never complete."""
+    before, began = _tasks(h, root), time.time()
+    deadline = None if max_minutes is None else time.monotonic() + max_minutes * 60
+    echo = None if stdio == subprocess.DEVNULL else sys.stdout
+    limits = {k: v for k, v in (("attempts", attempts), ("max_minutes", max_minutes), ("max_cost", max_cost),
+                                ("max_tokens", max_tokens)) if v is not None}
+    report = {"verdict": "incomplete", "task": None, "task_root": None, "exit_code": None, "signal": None,
+              "seconds": 0.0, "problems": [], "note": "", "stop_reason": None, "limits": limits,
+              "cost_usd": None, "tokens": None, "cost_note": "", "attempts": []}
+    done_cost = done_tokens = 0.0
+
+    def limit_of(usage):
+        if deadline is not None and time.monotonic() >= deadline:
+            return "time-limit"
+        if max_tokens is not None and usage.tokens is not None and done_tokens + usage.tokens > max_tokens:
+            return "token-limit"
+        return None
+
+    cwd, text = root, prompt or ""
+    for n in range(1, attempts + 1):
+        rec, stop = _attempt(h, root, cwd, [a.replace(PROMPT, text) for a in argv], grace, echo, limit_of)
+        rec["attempt"] = n
+        report["attempts"].append(rec)
+        report.update(exit_code=rec["exit_code"], signal=rec["signal"])
+        done_cost += rec["cost_usd"] or 0
+        done_tokens += rec["tokens"] or 0
+        if stop is None and max_cost is not None and rec["cost_usd"] is not None and done_cost > max_cost:
+            stop = "cost-limit"
+        if stop is None and max_tokens is not None and done_tokens > max_tokens:
+            stop = "token-limit"
+        found, why = _pick(before, _tasks(h, root), task or report["task"])
+        cancelled = isinstance(stop, int)
+        probs = ([f"the supervisor was stopped by {signal.Signals(stop).name}"] if cancelled else []) + (
+            [why] if why else [])
+        verdict = "cancelled" if cancelled else "incomplete"
+        if not why:
+            base, slug = found[0]
+            report.update(task=slug, task_root=base)
+            cwd = base
+            if not cancelled and h.cancelled(base, slug):
+                verdict = "cancelled"
+            elif not cancelled:
+                probs = h.done_problems(Path(base), slug)
+                if not probs and stop is None:
+                    verdict = "complete"
+                    md = h._dir(base, slug) / "evidence.md"
+                    if not md.exists() or md.stat().st_mtime < began:  # a note only: never decides the verdict
+                        report["note"] = ("`herd done` was not run; the evidence passes the rules `herd done` "
+                                          "applies")
+        if stop in LIMITS:
+            probs = probs + [f"stopped by {stop} ({_limit_text(stop, limits)})"]
+        rec["problems"] = probs
+        previous = report["attempts"][-2]["problems"] if n > 1 else None
+        if verdict != "incomplete" or stop is not None:
+            rec["stop_reason"] = stop if stop in LIMITS else verdict if verdict != "incomplete" else "cancelled"
+        elif deadline is not None and time.monotonic() >= deadline:  # no time left for another attempt
+            rec["stop_reason"] = "time-limit"
+            probs.append(f"stopped by time-limit ({_limit_text('time-limit', limits)})")
+        elif probs == previous:
+            rec["stop_reason"] = "no-progress"
+        elif n == attempts:
+            rec["stop_reason"] = "attempts"
+        report.update(verdict=verdict, problems=probs, stop_reason=rec["stop_reason"])
+        report["cost_usd"] = _total(report["attempts"], "cost_usd")
+        report["tokens"] = _total(report["attempts"], "tokens")
+        report["seconds"] = round(time.time() - began, 1)
+        report["cost_note"] = _cost_note(report, max_cost, max_tokens)
+        if report["task"]:
+            _write_record(h, report["task_root"], report["task"], report)
+        if rec["stop_reason"] is not None:
+            break
+        text = brief(h, report["task_root"], report["task"], report) if brief else (prompt or "")
     return report
 
 
-USAGE = "usage: herd supervise [--task SLUG] [--json] [--grace S] -- <agent command...>"
+def _limit_text(stop, limits):
+    return {"time-limit": f"--max-minutes {limits.get('max_minutes')}",
+            "cost-limit": f"--max-cost {limits.get('max_cost')}",
+            "token-limit": f"--max-tokens {limits.get('max_tokens')}"}[stop]
 
 
-def main(h, root, args):
+def _cost_note(report, max_cost, max_tokens):
+    notes = []
+    if report["cost_usd"] is None and max_cost is not None:
+        notes.append("cost: unknown (the agent printed no `total_cost_usd`, as Claude Code's --output-format json "
+                     "does): the --max-cost limit was not enforced")
+    if report["tokens"] is None and max_tokens is not None:
+        notes.append("tokens: unknown (the agent printed no `turn.completed` usage, as `codex exec --json` does): "
+                     "the --max-tokens limit was not enforced")
+    return "; ".join(notes)
+
+
+def exit_code(report):
+    return LIMIT_EXIT if report["stop_reason"] in LIMITS else EXIT[report["verdict"]]
+
+
+USAGE = ("usage: herd supervise [--task SLUG] [--json] [--grace S] [--attempts N] [--max-minutes M] "
+         "[--max-cost USD | --max-tokens T] [--prompt TEXT] -- <agent command, {prompt} where the prompt goes...>")
+
+
+def _number(h, opts, flag, kind, least):
+    value, opts = h._opt(opts, flag)
+    if value is None:
+        return None, opts
+    try:
+        n = kind(value)
+    except ValueError:
+        raise ValueError(f"`{flag} {value}` needs a number")
+    if n < least or n != n:
+        raise ValueError(f"`{flag} {value}` must be at least {least}")
+    return n, opts
+
+
+def main(h, root, args):  # noqa: C901 - one branch per option
     if "--" not in args or args.index("--") == len(args) - 1:
         print(USAGE, file=sys.stderr)
         return 2
@@ -120,27 +284,52 @@ def main(h, root, args):
     opts = [a for a in opts if a != "--json"]
     try:
         task, opts = h._opt(opts, "--task")
-        grace, opts = h._opt(opts, "--grace")
-        grace = 10.0 if grace is None else float(grace)
+        prompt, opts = h._opt(opts, "--prompt")
+        grace, opts = _number(h, opts, "--grace", float, 0)
+        attempts, opts = _number(h, opts, "--attempts", int, 1)
+        minutes, opts = _number(h, opts, "--max-minutes", float, 0)
+        cost, opts = _number(h, opts, "--max-cost", float, 0)
+        tokens, opts = _number(h, opts, "--max-tokens", int, 1)
         if opts:
             raise ValueError(f"unexpected argument `{opts[0]}`")
+        if cost is not None and tokens is not None:
+            raise ValueError("give --max-cost or --max-tokens, not both")
+        if (attempts or 1) > 1 and not any(PROMPT in a for a in argv):
+            raise ValueError("--attempts above 1 needs {prompt} in the agent command: later attempts get the "
+                             "resume brief there")
+        if prompt is not None and not any(PROMPT in a for a in argv):
+            raise ValueError("--prompt needs {prompt} in the agent command")
     except (h.UsageError, ValueError) as e:
         print(f"herd supervise: {e}\n{USAGE}", file=sys.stderr)
         return 2
     try:
-        report = run(h, root, argv, task=task, grace=grace)
+        report = run(h, root, argv, task=task, grace=10.0 if grace is None else grace, attempts=attempts or 1,
+                     max_minutes=minutes, max_cost=cost, max_tokens=tokens, prompt=prompt, brief=None)
     except OSError as e:
         print(f"herd supervise: could not start `{argv[0]}`: {e}", file=sys.stderr)
         return 2
     if as_json:
         print(json.dumps(report))
     else:
-        how = f"exit code {report['exit_code']}" if report["signal"] is None else f"signal {report['signal']}"
-        print(f"herd supervise: the agent ended with {how} after {report['seconds']} s")
-        if report["task"]:
-            print(f"task: {report['task']} ({report['task_root']})")
-        print(f"verdict: {report['verdict']}")
-        print("".join(f"  - {p}\n" for p in report["problems"]), end="")
-        if report["note"]:
-            print(f"note: {report['note']}")
-    return EXIT[report["verdict"]]
+        print_report(report)
+    return exit_code(report)
+
+
+def print_report(report):
+    for a in report["attempts"]:
+        how = f"exit code {a['exit_code']}" if a["signal"] is None else f"signal {a['signal']}"
+        cost = f", cost {a['cost_usd']} USD" if a["cost_usd"] is not None else ""
+        tokens = f", {a['tokens']} tokens" if a["tokens"] is not None else ""
+        print(f"herd supervise: attempt {a['attempt']}: the agent ended with {how} after {a['seconds']} s{cost}{tokens}")
+    if report["task"]:
+        print(f"task: {report['task']} ({report['task_root']})")
+    print(f"verdict: {report['verdict']}")
+    print("".join(f"  - {p}\n" for p in report["problems"]), end="")
+    if report["stop_reason"] not in (None, "complete", "cancelled"):
+        print(f"stop reason: {report['stop_reason']}")
+    total = "unknown" if report["cost_usd"] is None else f"{report['cost_usd']} USD"
+    print(f"cost: {total}" + (f", tokens: {report['tokens']}" if report["tokens"] is not None else ""))
+    if report["cost_note"]:
+        print(f"note: {report['cost_note']}")
+    if report["note"]:
+        print(f"note: {report['note']}")

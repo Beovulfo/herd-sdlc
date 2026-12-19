@@ -1,0 +1,26 @@
+# Architecture
+
+How the pieces of Herd 0.23.0 connect: the human, `herd supervise` outside the agent's session, the coding agent
+(Claude Code or Codex with the Herd plugin), the `herd` CLI, its state in `.herd/tasks/<slug>/`, and the repository
+with GitHub.
+
+The diagram is in the [README](../README.md#architecture). What each part does:
+
+- **Human.** Writes the goal and success criteria (each with a check), may keep hidden acceptance tests in a folder
+  outside the repository, and reviews the evidence and the pull request. Herd never merges.
+- **`herd supervise`.** Launches `claude -p` or `codex exec` in its own process group and decides done afterwards
+  from `done_problems()` (the rules `herd done` applies) and, with `--acceptance DIR --acceptance-cmd CMD`, from the
+  hidden tests run in a temporary copy of the tree. `--attempts`, `--max-minutes` and `--max-cost` (Claude Code) or
+  `--max-tokens` (Codex) bound the run; a retry gets `herd resume-brief` as its prompt. Each attempt is recorded in
+  `supervise.json`. Exit codes: 0 complete, 1 incomplete, 2 usage, 3 cancelled, 4 stopped by a limit.
+- **Coding agent.** The run skill drives the task. On Claude Code the `herd-designer` and `herd-builder` subagents
+  run on the `[models]` design and build models. Hooks: preinit, guard, lint and the Stop record on both hosts, and
+  the design hook (SubagentStop) on Claude Code. The Stop record never blocks: it appends one line to `stops.jsonl`
+  when a turn ends while a task is active. The hook-free editions have no hooks; supervise is their fallback.
+- **`herd` CLI and state.** `init`, `check`, `verify`, `done`, `status`, `reopen`, `cancel`, `pr` and `resume-brief`
+  read and write `.herd/tasks/<slug>/`. `task.toml` is the agent's; everything else is Herd's, and the guard denies
+  an agent's edits to it.
+- **Repository and GitHub.** Checks run in the working tree on the task's branch; `herd pr` pushes it and opens or
+  updates the pull request through `gh`, ready only when CI is green.
+
+Detail: [how it works](how-it-works.md), and [running unattended](how-it-works.md#supervising-an-unattended-run).

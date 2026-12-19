@@ -2,6 +2,32 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.23.0
+
+Runtime reliability for unattended runs (issues #383, #384, #385, #386).
+
+- `herd supervise --attempts N --max-minutes M --max-cost USD | --max-tokens T` (#385). One deadline over all
+  attempts; at it the agent's process group gets SIGTERM, then SIGKILL after `--grace`. Cost is read only from the
+  agent's structured output (Claude Code `total_cost_usd`, `codex exec --json` `turn.completed` tokens), else it is
+  `unknown` and the limit is not enforced. A run over a limit is never complete and exits 4. Retries stop early with
+  `no-progress` when the problems repeat. `supervise.json` in the task folder records each attempt.
+- `herd resume-brief [slug]` (#384): read-only; refuses with one line (exit 1) a cancelled, done or lost task, a
+  checkout on another branch or a start commit that is gone; otherwise prints the continuation prompt. Supervise
+  passes it to attempt 2 onward through `{prompt}` in the agent command (`--prompt TEXT` for the first). The run
+  skill uses it for a task an earlier session left unfinished.
+- `herd supervise --acceptance DIR --acceptance-cmd CMD` (#386): hidden acceptance tests from a folder outside the
+  repository run in a copy of the working tree after `done_problems()` passes; the checkout is never changed.
+  Complete needs both. A failure names the failing tests (names only) in the verdict and in the next attempt's brief.
+  `acceptance.json` records DIR's hash, the command, the exit code and the failing names.
+- A Stop hook that never blocks (#383, measure first): `herd stop-record` appends one line per early stop to the
+  active task's `stops.jsonl` (host, session, whether `herd done` was tried, evidence state, open problems), in
+  Claude Code and Codex. No task: nothing written. The hook-free editions have none; supervise is their fallback.
+  `herd done` records a refusal in `done-refused`.
+- `supervise.json`, `acceptance.json`, `stops.jsonl` and `done-refused` are guarded Herd state.
+- The README has an Architecture section with a diagram of the human, `herd supervise`, the coding agent (Claude
+  Code or Codex) with its hooks, the CLI, its state and GitHub; `docs/architecture.md` explains each part. The
+  README tests now allow two diagrams, 202 lines (was 150) and 1434 words (was 1160) to fit it.
+
 ## 0.22.0
 
 `herd supervise` checks a run from outside the agent's session (issue #382).

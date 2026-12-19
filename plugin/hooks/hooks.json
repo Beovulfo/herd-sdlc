@@ -1,5 +1,5 @@
 {
-  "description": "Herd hooks: before `herd init`, a Bash hook records the files the session already edited, for red first; the optional lint hook feeds lint errors back after edits; while a task is active, the guard denies edits to secrets and Herd's state files and irreversible git and GitHub commands, and after /herd:run it denies project edits until `herd init` has run and after `herd done` until `herd reopen`; when the herd-designer subagent stops, the design hook records its model from the session logs.",
+  "description": "Herd hooks: before `herd init`, a Bash hook records the files the session already edited, for red first; the optional lint hook feeds lint errors back after edits; while a task is active, the guard denies edits to secrets and Herd's state files and irreversible git and GitHub commands, and after /herd:run it denies project edits until `herd init` has run and after `herd done` until `herd reopen`; when the herd-designer subagent stops, the design hook records its model from the session logs; the Stop hook never blocks: with an active task it appends one line to the task's stops.jsonl, to count early stops.",
   "hooks": {
     "PostToolUse": [
       {
@@ -43,6 +43,17 @@
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/herd.py\" design-hook",
             "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/herd.py\" stop-record",
+            "timeout": 10
           }
         ]
       }

@@ -14,7 +14,7 @@ Reference files hold the detail of a step. When a step names one, open it and re
 
 ## Who designs, who builds
 
-Run `herd init` yourself (step 1) before any edit (a shell write such as `sed -i` or `cat >` counts as an edit), then `herd status`: it prints `Design:` and `Build:` lines (before init, `no active task`). The quick route has no design steps.
+Run `herd init` yourself (step 1) before any edit, then `herd status`: it prints `Design:` and `Build:` lines (before init, `no active task`). The quick route has no design steps.
 
 For a package with `scripts/hook-free`, read [hook-free.md](hook-free.md) before starting.
 

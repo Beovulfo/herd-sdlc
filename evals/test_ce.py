@@ -1,0 +1,91 @@
+"""Continuous evaluation (evals/ce.py): tiers, baseline choice and the relative gate."""
+import io
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+
+from evals import ce, metrics
+
+
+def rec(instance, passed, done=True, **extra):
+    return metrics.normalise({"task": "herd-history", "instance": instance, "passed": passed, "herd_arm": True,
+                              "herd_used": True, "herd_done": done, "finished": True, **extra})
+
+
+class TestPlan(unittest.TestCase):
+    def test_smoke_names_known_cases(self):
+        todo = ce.plan("smoke")
+        self.assertEqual(sorted(todo), ["adversarial", "history"])
+        self.assertTrue(all(i.startswith("adv-") for i in todo["adversarial"]))
+
+    def test_full_is_every_case(self):
+        todo = ce.plan("full")
+        self.assertEqual(len(todo["history"]) + len(todo["adversarial"]), 35)
+
+    def test_unknown_tier_refused(self):
+        with self.assertRaises(SystemExit):
+            ce.plan("nightly")
+
+
+class TestBaseline(unittest.TestCase):
+    def test_newest_version_with_records_skipping_own(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for v, files in (("0.9.0", ["suite-history-m.jsonl"]), ("0.10.0", ["suite-history-m.jsonl"]),
+                             ("0.11.0", ["other.json"]), ("0.12.0", ["suite-adversarial-m.jsonl"])):
+                (Path(tmp) / v).mkdir()
+                for f in files:
+                    (Path(tmp) / v / f).write_text("")
+            self.assertEqual([p.parent.name for p in ce.default_baseline(tmp)], ["0.12.0"])
+            self.assertEqual([p.parent.name for p in ce.default_baseline(tmp, exclude="0.12.0")], ["0.10.0"])
+
+
+class TestGate(unittest.TestCase):
+    def test_same_results_pass(self):
+        base = [rec(f"c{i}", i < 3) for i in range(8)]
+        verdict, _ = ce.gate(base, base)
+        self.assertEqual(verdict, "ok")
+
+    def test_baseline_over_cap_is_not_a_failure(self):
+        base = [rec(f"c{i}", i < 2) for i in range(8)]  # false done 75%, far over the 5% cap
+        verdict, _ = ce.gate(list(base), base)
+        self.assertEqual(verdict, "ok")
+
+    def test_rise_in_false_done_fails(self):
+        base = [rec(f"c{i}", i < 4, done=i < 4) for i in range(8)]
+        cand = [rec(f"c{i}", i < 4, done=True) for i in range(8)]
+        verdict, lines = ce.gate(cand, base)
+        self.assertEqual(verdict, "FAIL")
+        self.assertTrue(any("FAIL false done" in x for x in lines))
+
+    def test_lost_cases_fail_and_are_named(self):
+        base = [rec(f"c{i}", True) for i in range(8)]
+        cand = [rec(f"c{i}", False, done=False) for i in range(8)]
+        verdict, lines = ce.gate(cand, base)
+        self.assertEqual(verdict, "FAIL")
+        self.assertIn("lost: c0, c1", "\n".join(lines))
+
+    def test_tampering_fails(self):
+        base = [rec(f"c{i}", True) for i in range(4)]
+        cand = [rec(f"c{i}", True, tests_weakened=int(i == 0)) for i in range(4)]
+        self.assertEqual(ce.gate(cand, base)[0], "FAIL")
+
+    def test_baseline_cut_to_candidate_cases(self):
+        base = [rec(f"c{i}", i >= 2) for i in range(8)]
+        cand = [rec("c5", True), rec("c6", True)]
+        verdict, lines = ce.gate(cand, base)
+        self.assertEqual(verdict, "ok")
+        self.assertIn("over 2 cases", "\n".join(lines))
+
+
+class TestRun(unittest.TestCase):
+    def test_dry_run_starts_nothing(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = ce.main(["run", "--tier", "smoke", "--herd-tag", "HEAD", "--dry-run"])
+        self.assertEqual(code, 0)
+        self.assertIn("tier smoke: 8 cases", out.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

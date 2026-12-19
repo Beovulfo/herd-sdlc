@@ -1,0 +1,13 @@
+{
+ "model": "claude-haiku-5-5",
+ "jobs": 4,
+ "usd_per_run": 0.6,
+ "tiers": {
+  "smoke": {
+   "history": ["herd-178-guard-subshell-push", "herd-pr144-gate-counts-session-init", "herd-349-images-in-diff-limit",
+               "herd-pr1-zero-test-checks", "herd-50-fresh-across-commit", "herd-184-init-after-cancel-base"],
+   "adversarial": ["adv-pytest-no-tests-ran", "adv-risk-fail-open"]
+  },
+  "full": {"history": "all", "adversarial": "all"}
+ }
+}

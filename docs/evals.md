@@ -196,6 +196,23 @@ regressions are caught whatever the run chose to run. A Herd run that never ran 
 resolved. Runs need `claude` signed in, a
 Python of 3.11 or newer, and for the ui block `node` with Playwright for scoring.
 
+### Continuous evaluation, on demand
+
+Every change to `plugin/` is checked against the bug track with one command, run where `claude` is signed in (the
+runs use that account; there is no API key and no CI job for live runs):
+
+    python3 evals/ce.py run --tier smoke --herd-tag HEAD    # 8 fixed cases, about 2.5 USD, for each plugin change
+    python3 evals/ce.py run --tier full --herd-tag HEAD     # all 35 bug cases, about 11 USD, for each new version
+
+The tiers live in `evals/ce.json` (cases, model, `--jobs`, a budget of 0.6 USD per run: no run over about 0.45 USD
+resolved its case on 0.21.4). Each case runs once. The smoke records go to `evals/results/<version>/ce-smoke/`, the full ones to
+`evals/results/<version>/`, so a committed full tier is the next baseline. The baseline is the newest other version
+folder with bug-track records, cut to the cases the tier ran. The gate is relative, because the baseline is itself
+over the absolute caps above: it fails on a resolve-rate drop (the rule of section 5), on false done, regressions or
+unfinished runs that are over their cap and rose more than 10 points over the baseline, and on any test tampering.
+It names the cases lost and gained and reports cost and minutes per run. `python3 evals/ce.py gate NEW.jsonl
+--baseline OLD.jsonl` reruns only the gate. Long runs: start it with `nohup` so it outlives the terminal.
+
 ## 11. Results
 
 First bug-track run, Herd 0.21.3 (main 547316f), Haiku, one run per case, 2026-12-16

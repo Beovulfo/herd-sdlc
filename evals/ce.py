@@ -114,11 +114,17 @@ def gate(cand_records, base_records):
     return worst, lines
 
 
+def shown(path):
+    """A path relative to the repository when it is inside it, so a committed report names no home folder."""
+    path = Path(path).resolve()
+    return str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else path.name
+
+
 def gate_text(cand_files, base_files):
     cand, base = metrics.load_records(cand_files), metrics.load_records(base_files)
     verdict, lines = gate(cand, base)
     text = "## Results\n\n" + metrics.markdown(metrics.suite_metrics(cand))
-    text += "\n## Against the baseline\n\nBaseline: " + ", ".join(str(f) for f in base_files) + "\n\n"
+    text += "\n## Against the baseline\n\nBaseline: " + ", ".join(shown(f) for f in base_files) + "\n\n"
     text += "\n".join(lines) + f"\n\nVerdict: {verdict}\n"
     return verdict, text
 

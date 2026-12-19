@@ -467,7 +467,7 @@ def retry_prompt(h, base, slug, report, prompt):
 
 # ---- acceptance (issue #386) ------------------------------------------------------------------------------------
 
-SKIP = {".git", ".herd", "__pycache__", ".pytest_cache", ".ruff_cache"}  # as examples/herd-history/history_verify.py
+SKIP = {".git", ".herd", "__pycache__", ".pytest_cache", ".ruff_cache"}  # as the herd-history scorer skips
 FAILED = re.compile(r"^(?:FAIL|ERROR): (\S+)|^(?:FAILED|ERROR) ([^\s(]\S*?)(?: - .*)?$", re.M)  # unittest, pytest
 ACCEPT_TIMEOUT = 900
 

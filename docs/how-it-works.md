@@ -130,10 +130,16 @@ Full results and limits: [BENCHMARK.md](../examples/supermarket-route/BENCHMARK.
 
 ## Supervising an unattended run
 
-`herd supervise [--task SLUG] [--json] [--grace S] -- <agent command...>` runs a coding agent from a terminal and
-decides afterwards, from Herd's own state, whether its task is done (issue #382). It does not build a prompt or pick
-a model: the command after `--` is the launcher, for example `claude -p "/herd:run <goal>"` or
-`codex exec "<prompt>"`.
+```
+herd supervise [--task SLUG] [--json] [--grace S] [--attempts N] [--max-minutes M]
+               [--max-cost USD | --max-tokens T] [--acceptance DIR --acceptance-cmd CMD] [--prompt TEXT]
+               -- <agent command...>
+```
+
+runs a coding agent from a terminal and decides afterwards, from Herd's own state, whether its task is done (issues
+#382, #384, #385, #386). It does not pick a model: the command after `--` is the launcher, for example
+`claude -p {prompt} --output-format json` or `codex exec --json {prompt}`. `{prompt}`, as its own argument or inside
+one, takes `--prompt TEXT` on the first attempt and the resume brief on later ones.
 
 1. Before the launch it notes every task here and in this checkout's worktrees.
 2. The agent runs in its own process group, with stdin closed and its output shown as usual. SIGINT or SIGTERM to
@@ -141,10 +147,47 @@ a model: the command after `--` is the launcher, for example `claude -p "/herd:r
 3. After the agent exits, the task is the one that was started or changed (`--task` names it instead). None, or more
    than one, is `incomplete` with the reason.
 4. The verdict: `cancelled` if the supervisor was stopped or the task was cancelled (`herd cancel`); `complete` if
-   `done_problems()`, the rule set `herd done` refuses with, finds nothing; otherwise `incomplete`, with the problems.
+   `done_problems()`, the rule set `herd done` refuses with, finds nothing and the acceptance tests (below) pass;
+   otherwise `incomplete`, with the problems.
 
 The verdict never comes from `evidence.md`, a missing `.herd/active`, the agent's final message or its exit code. An
 agent that passes `herd done` and then edits code is `incomplete`: the evidence is stale. An agent that exits
 non-zero with valid evidence is `complete`, and the exit code is shown. Exit codes: 0 complete, 1 incomplete,
-2 usage error or the command could not start, 3 cancelled. `--json` prints the report as one object. On Windows only
-the agent itself is stopped, not its children.
+2 usage error or the command could not start, 3 cancelled, 4 stopped by a limit. `--json` prints the report as one
+object. On Windows only the agent itself is stopped, not its children.
+
+**Limits (issue #385).** `--attempts N` (default 1) starts the agent again after an `incomplete` verdict, up to N
+times; it needs `{prompt}` in the command. It stops early with `no-progress` when an attempt ends with the same
+problems as the one before. `--max-minutes M` is one deadline over all attempts: at the deadline the agent's group
+gets SIGTERM, then SIGKILL after the grace. `--max-cost USD` reads the agent's own cost from its structured output
+only: Claude Code's `--output-format json` or `stream-json` (`total_cost_usd`). `--max-tokens T` reads `codex exec
+--json` (`turn.completed` usage: input, cached input, output and reasoning tokens) and stops the agent mid-run. With
+no such output the cost is `unknown` and the report says the limit was not enforced; time and attempts still apply.
+A run over a limit is never `complete`, even when the evidence passes, and exits 4. `supervise.json` in the task
+folder records each attempt: start, end, exit code or signal, seconds, cost or tokens, problems, acceptance result
+and stop reason (`complete`, `cancelled`, `attempts`, `no-progress`, `time-limit`, `cost-limit`, `token-limit`).
+
+**Resuming (issue #384).** `herd resume-brief [slug]` is read-only. It refuses, with one line and exit 1, a task that
+was cancelled, is done (`herd reopen` changes one), has lost or unreadable state, whose checkout is on another
+branch, or whose start commit is gone. Otherwise it prints a continuation prompt: goal, route, the step reached,
+each criterion as fresh, stale or failing, the open problems and the next command. Attempt 2 onward gets it as its
+prompt and runs in the task's checkout. The run skill uses it when `herd status` shows a task an earlier session
+left unfinished.
+
+**Hidden acceptance tests (issue #386).** `--acceptance DIR --acceptance-cmd CMD` holds tests the builder never
+sees: DIR must be outside the repository. After an attempt whose `done_problems()` is empty, the working tree
+(without `.git` and `.herd`) is copied to a temporary folder, DIR's files are written over it, CMD runs there and the
+copy is deleted; the checkout is never changed. `acceptance.json` in the task folder records a hash of DIR, the
+command, the exit code and the failing test names (unittest `FAIL:` and `ERROR:` lines, pytest `FAILED` lines). A
+failure is `incomplete` and names the failing tests, never their source; the next attempt's brief lists those names
+and says to run `herd reopen` first. The tests must call only interfaces the request names: supervise cannot fix a
+vague request.
+
+**Early stops (issue #383).** The full plugins have a Stop hook, `herd stop-record`, that never blocks (the blocking
+gate was removed in issue #297). When a turn ends while a task is active, it appends one line to the task's
+`stops.jsonl`: host, session, whether `herd done` was tried and refused, the evidence state and the open problems
+from the stored evidence. With no active task it writes nothing. The evals count early stops from it before any
+blocking is decided. The hook-free editions have no Stop hook; `herd supervise` is their fallback.
+
+`supervise.json`, `acceptance.json`, `stops.jsonl` and `done-refused` are Herd's state: the guard denies an agent's
+edits to them.

@@ -6,71 +6,56 @@ with GitHub.
 
 ```mermaid
 flowchart TB
-    subgraph HUMAN["Human"]
-        H1["Goal and success criteria<br/>(each with a check)"]
-        H2["Hidden acceptance tests<br/>(a folder outside the repo)"]
-        H3["Reviews the evidence and the PR,<br/>merges"]
+    subgraph HUMAN["1. Human"]
+        direction LR
+        H1["Goal and success criteria,<br/>each with a check"]
+        H2["Hidden acceptance tests,<br/>in a folder outside the repo"]
+        H3["Reviews the evidence<br/>and the pull request, merges"]
     end
 
-    subgraph SUP["herd supervise (outside the agent's session)"]
-        S1["Attempt loop<br/>--attempts N, no-progress stop"]
-        S2["Limits<br/>--max-minutes, --max-cost or --max-tokens<br/>SIGTERM then SIGKILL of the agent's group"]
-        S3["Resume brief<br/>(herd resume-brief) for attempt 2+"]
-        S4["Acceptance run<br/>in a temporary copy of the tree"]
-        S5["Verdict from done_problems() and acceptance<br/>exit 0 complete, 1 incomplete, 3 cancelled, 4 limit"]
-        S1 --> S2
-        S1 --> S4 --> S5
-        S5 -->|incomplete| S3 --> S1
+    subgraph SUP["2. herd supervise: outside the agent's session"]
+        direction LR
+        S1["Launch attempt N<br/>own process group"]
+        S2["Limits<br/>--max-minutes, --max-cost,<br/>--max-tokens: SIGTERM, SIGKILL"]
+        S3["Verdict<br/>done_problems() + acceptance run<br/>in a temp copy of the tree"]
+        S4["Retry<br/>--attempts N, no-progress stop,<br/>prompt = resume brief"]
+        S1 --> S2 --> S3 -->|incomplete| S4 -->|next attempt| S1
     end
 
-    subgraph AGENT["Coding agent: Claude Code or Codex, with the Herd plugin"]
-        A1["Run skill /herd:run<br/>(criteria, red, build, attacks, done)"]
-        A2["Claude Code subagents<br/>herd-designer (design model)<br/>herd-builder (build model)"]
-        subgraph HOOKS["Hooks"]
-            K1["preinit (Bash)"]
-            K2["guard (PreToolUse)"]
-            K3["lint (after edits)"]
-            K4["design hook (SubagentStop, Claude Code)"]
-            K5["Stop record: never blocks"]
-        end
+    subgraph AGENT["3. Coding agent: Claude Code or Codex, with the Herd plugin"]
+        direction LR
+        A1["Run skill<br/>criteria, red, build,<br/>attacks, herd done"]
+        A2["Claude Code only:<br/>herd-designer, herd-builder<br/>subagents on the [models]"]
+        A3["Hooks<br/>preinit, guard, lint, Stop record<br/>+ design hook on Claude Code"]
         A1 --> A2
     end
 
-    subgraph CLI["herd CLI (plugin/scripts/herd.py)"]
-        C1["init, check, verify, done,<br/>status, reopen, cancel, pr"]
-        C2["resume-brief"]
+    subgraph HERD["4. herd CLI and its state"]
+        direction LR
+        C1["herd init, check, verify, done,<br/>status, reopen, cancel, pr,<br/>resume-brief"]
+        T1[".herd/tasks/SLUG<br/>task.toml, evidence.json, red.json,<br/>frozen.json, notes.jsonl, supervise.json,<br/>acceptance.json, stops.jsonl"]
+        C1 -->|writes| T1
     end
 
-    subgraph STATE[".herd/tasks/SLUG (Herd's state)"]
-        T1["task.toml (the agent's)"]
-        T2["evidence.json, red.json, frozen.json,<br/>notes.jsonl, evidence.md"]
-        T3["supervise.json, acceptance.json,<br/>stops.jsonl"]
+    subgraph REPO["5. Repository and GitHub"]
+        direction LR
+        R1["Working tree<br/>branch herd/SLUG"]
+        R2["gh: pull request<br/>with the evidence, CI"]
+        R1 -->|herd pr| R2
     end
 
-    subgraph REPO["Repository and GitHub"]
-        R1["Working tree, git branch herd/SLUG"]
-        R2["gh: pull request with the evidence, CI"]
-    end
-
-    H1 -->|request| A1
-    H1 -->|"--prompt"| S1
-    H2 -->|"--acceptance DIR"| S4
-    S1 -->|"launches claude -p or codex exec"| A1
+    H1 -->|"/herd:run or --prompt"| S1
+    H2 -->|"--acceptance DIR"| S3
+    S1 -->|"claude -p / codex exec"| A1
     A1 -->|runs| C1
-    A1 -->|edits| R1
-    C1 -->|"runs the checks"| R1
-    C1 -->|writes| T2
-    C1 -->|"herd pr"| R2
-    K2 -.->|"denies edits to"| T2
-    K2 -.->|"denies edits to"| T3
-    K5 -->|appends| T3
-    S5 -->|reads| T2
-    S4 -->|copies| R1
-    S5 -->|writes| T3
-    C2 -->|reads| T2
-    S3 --> C2
+    A1 -->|edits code| R1
+    C1 -->|runs the checks in| R1
+    A3 -.->|"guard: denies edits to"| T1
+    A3 -->|"Stop: appends a line to stops.jsonl"| T1
+    S3 -->|reads, records supervise.json| T1
+    S4 -->|herd resume-brief| C1
+    S3 -->|"verdict, exit code, cost"| H3
     R2 -->|"evidence, CI"| H3
-    S5 -->|"verdict, cost, minutes"| H3
 ```
 
 - **Human.** Writes the goal and success criteria (each with a check), may keep hidden acceptance tests in a folder

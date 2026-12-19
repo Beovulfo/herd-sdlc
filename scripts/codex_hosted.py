@@ -2,6 +2,9 @@
 """Run one hosted Codex turn over App Server stdio inside a host-enforced sandbox."""
 import argparse
 import json
+import os
+import tempfile
+from contextlib import ExitStack
 import subprocess
 import sys
 
@@ -54,8 +57,12 @@ if __name__ == "__main__":
                         help="confirm the host enforces filesystem and network isolation")
     parser.add_argument("prompt")
     args = parser.parse_args()
-    with subprocess.Popen(["codex", "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                          text=True) as server:
+    with ExitStack() as stack:
+        env = os.environ.copy()
+        if not env.get("CODEX_SQLITE_HOME"):
+            env["CODEX_SQLITE_HOME"] = stack.enter_context(tempfile.TemporaryDirectory(prefix="herd-codex-"))
+        server = stack.enter_context(subprocess.Popen(
+            ["codex", "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env))
         try:
             run(server, args.prompt)
         except (RuntimeError, ValueError, KeyError, OSError) as exc:

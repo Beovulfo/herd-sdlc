@@ -21,7 +21,7 @@ cfg() {  # $1: the fixes turned on, $3: the invariants
 run() {  # $1: label, $2: fixes on, $3: invariants (default all)
   mkdir -p out
   cfg "$2" out/"$1".cfg "${3:-$INVS}"
-  java -XX:+UseParallelGC -cp "$JAR" tlc2.TLC -deadlock -workers 1 -config out/"$1".cfg \
+  java -XX:+UseParallelGC -cp "$JAR" tlc2.TLC -noGenerateSpecTE -deadlock -workers 1 -config out/"$1".cfg \
        -metadir out/"$1".states HerdLifecycle.tla > out/"$1".txt 2>&1
   verdict=$(grep -o "Invariant [A-Za-z]* is violated" out/"$1".txt | head -1)
   [ -n "$verdict" ] || verdict=$(grep -o "No error has been found" out/"$1".txt | head -1)

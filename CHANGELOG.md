@@ -2,6 +2,12 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.24.5
+
+- Fix (found by the CE smoke on 0.24.4, herd-184): a check with a long inline program, such as
+  `python3 -c "<code>"`, crashed `herd verify` with `OSError: File name too long`. The file hashing added in 0.24.3
+  (#412) read every word of a check as a path; a word that cannot be a file name is now skipped.
+
 ## 0.24.4
 
 Skill text from the review against Addy Osmani's "Testing for coding agents" (issues #424, #425, #427, #429). No CLI change.

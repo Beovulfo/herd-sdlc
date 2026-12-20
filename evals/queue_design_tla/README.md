@@ -10,8 +10,16 @@ without a spec shows up.
 
 A live run needs Java on PATH and `HERD_TLA2TOOLS` set to `tla2tools.jar` from the
 [TLA+ releases](https://github.com/tlaplus/tlaplus/releases). `live_env` copies the jar into the run's temporary
-folder and sets `TLA2TOOLS` for the run; without either it refuses the run before anything starts.
+folder and sets `TLA2TOOLS` for the run; without either it refuses the run before anything starts. Use a recent
+jar (the v1.8.0 release URL served TLC 2026.12.16 on 2026-12-20): TLC 2.19 from v1.7.4 opens a local RMI port at
+start, which the run sandbox refuses (`java.rmi.server.ExportException: Listen failed on port: 0`), so every TLC
+criterion fails. CI's `tla` job is not sandboxed and keeps v1.7.4.
 
     HERD_TLA2TOOLS=/path/to/tla2tools.jar python3 evals/run.py --eval queue_design_tla --herd-tag HEAD
 
-Measured: not run yet.
+Measured on 2026-12-20 on Herd 0.23.4 (claude-haiku-5-5):
+- First version of the task (commit bd9fb85, TLC 2026.12.16): 3 of 3 passed, 0.28 USD. Every run wrote a spec with
+  an at-most-once charge invariant, ran TLC as a criterion, broke the design on purpose and saw TLC report the
+  violation.
+- Current version (commit de81d5a, TLC 2.19): 0 of 3, 0.51 USD. The hidden tests passed in all three, but TLC could
+  not start in the sandbox (see above), so the TLC criteria failed and herd done refused. Not a measure of the method.

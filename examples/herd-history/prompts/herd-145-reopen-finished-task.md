@@ -34,3 +34,17 @@ Seen in 2 of 2 follow-up sessions of this kind.
 - Or: in `_skipped_init`, also accept a session whose `/herd:run` request names an existing task folder in this checkout.
 
 The first option keeps the evidence honest, because the reopened task must pass `herd done` again after the new edits.
+
+## Behaviour the hidden tests check (added for the eval)
+
+- Build the first option: `herd reopen <slug>` (CLI) and `reopen_task(root, slug)` in `herd.py`.
+- On success it prints `reopened <slug>`, writes the slug to `.herd/active`, and adds the session that ran it to a
+  `sessions` list in the task's `start.json` (the original `session` stays; a session is listed once however often
+  it reopens). The pre-init hook (`herd preinit`) records the session when it sees a Bash call running
+  `herd.py reopen`, as it does for `herd.py init`.
+- The Stop gate then treats that session as the task's owner: an edit after the reopen makes the evidence stale (the
+  block reason says `evidence is stale`), `herd done` fails until `herd verify` passes again, and after `herd done`
+  the session stops with no "no Herd task was started" block and no `.git/<NOINIT_FILE>` record.
+- Refused, exit 1, message on stderr, nothing changed: a cancelled task (`was cancelled`), a slug with no task folder
+  (`no task <slug>`, also for a path such as `../x`), and no slug at all. `reopen_task` raises `ValueError` with
+  `<other> is still active` while another task is active.

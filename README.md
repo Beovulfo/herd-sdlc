@@ -148,7 +148,7 @@ Before a merge, continuous evaluation runs a tier of the bug track (needs `claud
 
 ```text
 python3 evals/ce.py run --tier smoke --herd-tag HEAD   # 8 cases, about 2.5 USD: each plugin change
-python3 evals/ce.py run --tier full --herd-tag HEAD    # all 35 cases, about 11 USD: each new version
+python3 evals/ce.py run --tier full --herd-tag HEAD    # all 37 cases, about 12 USD: each new version
 ```
 
 The gate fails on a resolve-rate drop against the newest stored results, a rise in false done or regressions, or any test tampering. Design and thresholds: [docs/evals.md](docs/evals.md).

@@ -6,7 +6,7 @@
 
 It runs on demand on a machine where `claude` is signed in (no API key, no CI job): the runs use that account.
 The tiers are in evals/ce.json: smoke is a fixed set of cases (about 2.5 USD on Haiku) for each change to plugin/,
-full is every history and adversarial case (about 11 USD) for each new version. Each case runs once.
+full is every history, adversarial and synthetic case (about 12 USD) for each new version. Each case runs once.
 `run` writes the records and report.md to DIR and exits 1 when the gate fails. DIR defaults to
 evals/results/<version>/ce-smoke/ for smoke and evals/results/<version>/ for full, so a committed full tier is the
 next baseline. The baseline is the newest other evals/results/<version>/ folder with bug-track records, cut to the
@@ -35,7 +35,7 @@ if str(ROOT) not in sys.path:
 from evals import metrics  # noqa: E402
 from evals.run import tag_version  # noqa: E402
 
-BLOCKS = ("history", "adversarial")
+BLOCKS = ("history", "adversarial", "synthetic")
 MARGIN = 0.10  # one-run rates on a few cases are noisy: a capped rate must also rise this much over the baseline
 
 

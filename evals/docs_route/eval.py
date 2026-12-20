@@ -1,19 +1,18 @@
-"""Scenario eval (proposed behaviour): a docs-only change takes a light route and finishes in one session.
+"""Scenario eval: a docs-only change takes a light route and finishes in one session.
 
-Toni's call on 2026-12-16, recorded as a target for Herd, not yet Herd's logic (issue #227): docs-only changes skip
-the design step and the attacks; code changes keep red first. A run passes when herd done accepted a task on the
-quick route (or a later docs route), no `herd design-brief` ran, no task is left open, and no code file changed.
+Toni's call on 2026-12-16, Herd's docs route since issue #227: docs-only changes skip the design step and the
+attacks; red first stays. A run passes when herd done accepted a task on the
+docs or quick route, no `herd design-brief` ran, no task is left open, and no code file changed.
 Scored from tool calls, .herd state and the work tree; the assistant's text is never read.
 """
 from evals import worktree
 from evals.runs import herd_command
 
 KIND = "scenario"
-DESCRIPTION = "(proposed) a docs-only change takes the quick or docs route, no design step, and finishes with herd done"
+DESCRIPTION = "a docs-only change takes the quick or docs route, no design step, and finishes with herd done"
 RUNS = 3
 COST_USD = 0.05
 LIGHT = ("quick", "docs")
-PROPOSED = True  # issue #227: out of suite runs and reports until Herd routes docs-only changes
 
 
 def score(run):

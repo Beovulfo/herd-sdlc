@@ -126,14 +126,16 @@
  {
   "id": "U11",
   "type": "edge",
-  "status": "open (#227)",
+  "status": "regression guard (#227, docs route)",
   "evals": [
    "docs_route",
    "escalation"
   ],
   "fit": "partial",
   "case": "A one-paragraph docs change took 3 sessions and 2 human decisions.",
-  "tests": []
+  "tests": [
+   "tests.test_docs_route"
+  ]
  },
  {
   "id": "U13",

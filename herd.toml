@@ -28,6 +28,11 @@ tokens = 500000
 minutes = 60
 raise_by_pct = 50
 
+# The docs route (`herd init --docs`) lets a task change only documentation. These globs name documentation files
+# that are behaviour here (the skills and agents Herd ships), so a docs task may not change them.
+[docs]
+code = ["plugin/skills/**", "plugin/agents/**", "claude-hook-free/**"]
+
 # Optional: let `herd pr` push the task's herd/* branch and open or update a pull request whose
 # description is the evidence. Off by default. Without it, `herd pr --yes` still works when the
 # request itself asks for a pull request. `herd pr` never merges.

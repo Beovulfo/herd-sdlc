@@ -15,7 +15,8 @@ BEFORE_WORDS = 1382  # `wc -w README.md` on main before the rewrite
 # then for the Evals section's results, what they changed and continuous evaluation (README refresh, 0.23.0)
 # then for the 0.23.0 rows of the bug-track table
 # then for the 0.23.1 rows and the shell-write guard row (0.23.2)
-LIMIT = 1871
+# then for the docs route sentence (issue #227)
+LIMIT = 1878
 MOVED = "docs/how-it-works.md"
 # facts the old README carried that now live in docs/how-it-works.md
 MOVED_FACTS = ["--covered-by", "--expect", "--fresh", "herd done` refuses a design", "No second model reviews",

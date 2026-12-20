@@ -4459,7 +4459,7 @@ def problems(root, slug):  # noqa: C901
     failing = [f"{r['id']} is failing: {r['text']}" for r in ev["results"] if r["status"] == "failing"]
     out = failing if rule_on("criterion-failing") else []
     notes = load_notes(root, slug)
-    start = _state(_dir(root, slug) / "start.json", {})
+    start = _state(Path(_dir(root, slug)) / "start.json", {})  # Path: tests mock _dir with a str
     with contextlib.nullcontext() if _once is not None else git_state_once():  # one git status for both rules
         if rule_on("added-tests-failing"):
             out += added_tests_failing(root, start)
@@ -4594,7 +4594,7 @@ USAGE = {
 
 def _init_says(root, slug, quick, fix):
     """What `herd init` prints last: the route line, then the next step."""
-    start = _state(_dir(root, slug) / "start.json", {})
+    start = _state(Path(_dir(root, slug)) / "start.json", {})  # Path: tests mock _dir with a str
     print("Regression baseline: " + herd_regression.describe(start.get("regression")))
     if line := start.get("route_line"):
         print(line)

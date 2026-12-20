@@ -2,6 +2,17 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.23.6
+
+From the CE smoke run on 0.23.5 (`evals/results/0.23.5/ce-smoke/`): the regression rerun added in 0.23.4 timed out
+at 300 s on a loaded machine and then refused every later `herd done`, and one agent waited on a backgrounded
+`herd done` until the 30-minute cap.
+
+- A baseline that was unavailable at `herd init` is no longer a dead end: `herd done` runs the frozen suite command
+  once more in a temporary worktree of the task's start commit (never on the modified code) and keeps it in
+  `start.json` when it is recorded. A second failure is still a refusal, with both reasons.
+- The run skill tells the agent to give `herd done` a 10-minute shell timeout and wait for it in the foreground.
+
 ## 0.23.5
 
 Hardening from an end-to-end review: every fix has a test that fails on 0.23.4.

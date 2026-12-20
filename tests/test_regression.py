@@ -1,4 +1,6 @@
+import json
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -74,3 +76,55 @@ class TestRegression(unittest.TestCase):
         self.assertEqual(r.plan(self.root)["command"], 'uv run pytest --junitxml="$HERD_REGRESSION_REPORT"')
         (self.root / "herd.toml").write_text('[test]\ncommand = "make test"\n')
         self.assertEqual(r.plan(self.root)["status"], "not-checked")
+
+
+class TestRebuild(unittest.TestCase):
+    """A baseline that was unavailable at init is taken again at `herd done` from the start commit, never from the
+    modified code, and kept in start.json."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name).resolve()
+        for cmd in (["init", "-q"], ["config", "user.email", "t@example.com"], ["config", "user.name", "t"]):
+            subprocess.run(["git", *cmd], cwd=self.root, check=True)
+        (self.root / "ok").write_text("passed")
+        subprocess.run(["git", "add", "-A"], cwd=self.root, check=True)
+        subprocess.run(["git", "commit", "-qm", "init"], cwd=self.root, check=True)
+        self.head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.root, capture_output=True,
+                                   text=True).stdout.strip()
+        report = "<testsuite><testcase classname='a' name='b'/></testsuite>"
+        fail = "<testsuite><testcase classname='a' name='b'><failure/></testcase></testsuite>"
+        cmd = (f'if grep -q passed ok; then echo "{report}" > "$HERD_REGRESSION_REPORT"; exit 0; '
+               f'else echo "{fail}" > "$HERD_REGRESSION_REPORT"; exit 1; fi')
+        self.unavailable = {"spec": {"command": cmd, "timeout_s": 5, "format": "junit"}, "status": "unavailable",
+                            "reason": "suite timed out after 5s"}
+
+    def test_rebuilt_from_the_start_commit_and_compared(self):
+        (self.root / "ok").write_text("broken")  # the agent's change breaks the existing test
+        new = r.rebuild(self.root, self.unavailable, self.head)
+        self.assertEqual((new["status"], new["tests"]), ("recorded", {"a::b": "passed"}))
+        self.assertIn(self.head[:12], new["rebuilt"])
+        self.assertEqual(r.compare(self.root, new)[0], ["existing test regressed: a::b (failed)"])
+        self.assertEqual(subprocess.run(["git", "worktree", "list"], cwd=self.root, capture_output=True,
+                                        text=True).stdout.count("\n"), 1)  # the temporary worktree is gone
+
+    def test_done_keeps_the_rebuilt_baseline(self):
+        d = herd._dir(self.root, "t")
+        d.mkdir(parents=True)
+        (d / "start.json").write_text(json.dumps({"head": self.head, "regression": self.unavailable}))
+        got = herd._rebuild_baseline(self.root, "t", self.unavailable, None)
+        self.assertEqual(got["status"], "recorded")
+        self.assertEqual(herd.regression_baseline(self.root, "t"), got)
+
+    def test_no_start_commit_or_a_second_failure_stays_a_refusal(self):
+        self.assertIsNone(r.rebuild(self.root, self.unavailable, None))
+        slow = dict(self.unavailable, spec=dict(self.unavailable["spec"], command="exit 3"))
+        d = herd._dir(self.root, "t")
+        d.mkdir(parents=True)
+        (d / "start.json").write_text(json.dumps({"head": self.head, "regression": slow}))
+        got = herd._rebuild_baseline(self.root, "t", slow, None)
+        self.assertEqual(got["status"], "unavailable")
+        self.assertIn("again on the start commit at herd done", got["reason"])
+        self.assertTrue(r.compare(self.root, got)[0][0].startswith("regression baseline unavailable: "))
+

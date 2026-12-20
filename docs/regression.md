@@ -33,9 +33,14 @@ The command and timeout are frozen at init; changing project configuration later
 For a project with no supported discoverable suite, Herd explicitly records **not checked** (not a pass);
 configure a report-producing command for another runner. To consciously opt out before opening a task, set
 `[regression] enabled = false`. Older tasks without a baseline are explicitly not checked so they remain
-resumable. If a configured or automatically selected suite cannot produce its baseline, fix the environment
-or configuration and start a fresh task from the original pre-change checkout. Never take a new baseline from
-already modified code just to pass the gate.
+resumable. If a configured or automatically selected suite cannot produce its baseline at init (a timeout on a
+loaded machine, say), `herd done` runs the frozen command once more in a temporary worktree of the task's start
+commit, never on the modified code, and keeps that baseline in `start.json` when it succeeds. Uncommitted changes
+present at init are not in that commit. If it still fails, fix the environment or configuration and start a fresh
+task from the original pre-change checkout. Never take a new baseline from already modified code just to pass the
+gate.
+
+`herd done` can take as long as the suite: agents should give that call a long shell timeout and wait for it.
 
 ## Evidence and limits
 

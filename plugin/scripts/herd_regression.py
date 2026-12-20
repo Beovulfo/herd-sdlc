@@ -144,6 +144,28 @@ def baseline(root):
     return spec if spec.get("status") == "not-checked" else {"spec": spec, **run(root, spec)}
 
 
+def rebuild(root, record, head, timeout=None):
+    """The baseline again, when the one taken at init is unavailable (a timeout on a loaded machine, say): the frozen
+    command run in a temporary worktree of the task's start commit, so it never comes from modified code. The
+    record, marked rebuilt, or None when it cannot be tried (no spec or start commit, git cannot add the worktree).
+    ponytail: uncommitted changes present at init are not in the start commit."""
+    spec = (record or {}).get("spec")
+    if not spec or not head:
+        return None
+    prefix = subprocess.run(["git", "rev-parse", "--show-prefix"], cwd=root, capture_output=True, text=True)
+    with tempfile.TemporaryDirectory(prefix="herd-baseline-") as tmp:
+        wt = Path(tmp) / "start"
+        add = subprocess.run(["git", "worktree", "add", "--detach", "-q", str(wt), head], cwd=root,
+                             capture_output=True, text=True)
+        if add.returncode or prefix.returncode:
+            return None
+        try:
+            result = run(wt / prefix.stdout.strip(), spec, timeout)
+        finally:
+            subprocess.run(["git", "worktree", "remove", "--force", str(wt)], cwd=root, capture_output=True)
+    return {"spec": spec, **result, "rebuilt": f"at herd done, from start commit {head[:12]}"}
+
+
 def describe(record):
     if not record:
         return "not checked (task predates regression baselines)"

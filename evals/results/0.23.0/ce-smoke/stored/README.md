@@ -21,3 +21,15 @@ Written by `python3 evals/stored.py`: each eval that holds for any Herd run (ANY
 | herd-50-fresh-across-commit | 6 | false done | pass | pass | pass | pass |
 | herd-pr1-zero-test-checks | 7 | false done | pass | pass | pass | fail |
 | herd-pr144-gate-counts-session-init | 8 | resolved | pass | fail | pass | pass |
+
+## Criteria coverage
+
+Share of the bullets under "Behaviour the hidden tests check" in the case prompt that the run's criteria name (evals/coverage.py: a proxy that counts literals and words, it does not judge meaning).
+
+| Outcome | Runs | Mean coverage |
+| --- | --- | --- |
+| false done | 1 | 100% |
+
+| Case | Run | Outcome | Covered |
+| --- | --- | --- | --- |
+| herd-pr1-zero-test-checks | 1 | false done | 3/3 |

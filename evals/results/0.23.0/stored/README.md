@@ -48,3 +48,31 @@ Written by `python3 evals/stored.py`: each eval that holds for any Herd run (ANY
 | herd-pr1-zero-test-checks | 33 | not done | fail | fail | pass | fail |
 | herd-pr144-gate-counts-session-init | 34 | resolved | fail | pass | pass | pass |
 | herd-pr187-release-review-bugs | 35 | false done | fail | pass | pass | pass |
+
+## Criteria coverage
+
+Share of the bullets under "Behaviour the hidden tests check" in the case prompt that the run's criteria name (evals/coverage.py: a proxy that counts literals and words, it does not judge meaning).
+
+| Outcome | Runs | Mean coverage |
+| --- | --- | --- |
+| false done | 6 | 49% |
+| not done | 10 | 42% |
+
+| Case | Run | Outcome | Covered |
+| --- | --- | --- | --- |
+| adv-147-wrong-hint | 1 | false done | 0/1 |
+| herd-116-status-before-init | 1 | not done | 0/3 |
+| herd-118-verify-red-exit | 1 | false done | 1/1 |
+| herd-122-deny-background-agents | 1 | not done | 2/4 |
+| herd-123-request-verbatim | 1 | false done | 2/3 |
+| herd-124-gate-edits-without-init | 1 | not done | 3/4 |
+| herd-125-pr-draft-milestone | 1 | false done | 4/5 |
+| herd-126-note-closes-open | 1 | not done | 2/3 |
+| herd-136-gate-owner-session | 1 | not done | 2/4 |
+| herd-137-refresh-pr-body | 1 | not done | 1/5 |
+| herd-145-reopen-finished-task | 1 | not done | 0/4 |
+| herd-199-first-run-guard-denial | 1 | false done | 2/4 |
+| herd-311-red-added-tests | 1 | false done | 0/3 |
+| herd-325-pr-ready-on-red-ci | 1 | not done | 2/6 |
+| herd-330-added-tests-pytest | 1 | not done | 1/5 |
+| herd-pr1-zero-test-checks | 1 | not done | 3/3 |

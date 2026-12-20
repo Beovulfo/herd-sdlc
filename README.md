@@ -192,7 +192,7 @@ In 0.14.0, a Sonnet design with a Haiku build scored 39.3 of 40 stores (tiers S,
 
 ## Settings
 
-Optional, in `herd.toml`: [all settings](https://github.com/Beovulfo/herd-sdlc/wiki/Settings).
+In `herd.toml`: [settings](https://github.com/Beovulfo/herd-sdlc/wiki/Settings).
 
 | Table | Default |
 | --- | --- |
@@ -200,7 +200,7 @@ Optional, in `herd.toml`: [all settings](https://github.com/Beovulfo/herd-sdlc/w
 | `[models]` | Full plugin on Claude Code: `design = "sonnet"`, `build = "haiku"`; fix route: haiku for both. Hook-free Claude: sonnet for both. Codex: its session |
 | `[worktree] required = true` | off |
 | `[pr] open = true` | off; `herd verify` refreshes description; `--draft`, `--milestone NAME` |
-| `[test] command` | `uv run pytest` with `uv.lock`, else `pytest` |
+| `[test] command` | `uv run pytest` with `uv.lock`, else `pytest`; [regressions](docs/regression.md) |
 | `herd init --branch <name>` | branch `herd/<slug>` |
 
 ## Use cases
@@ -222,7 +222,7 @@ New here? Try a [good first issue](https://github.com/Beovulfo/herd-sdlc/labels/
 
 ## Status
 
-Version 0.23.3 ([changelog](CHANGELOG.md)). CI tests Python 3.11–3.13.
+Version 0.23.4 ([changelog](CHANGELOG.md)). CI tests Python 3.11–3.13.
 Not yet done: a three-run eval baseline, many live runs across project types, and issue-to-pull-request automation on GitHub.
 Checks run as shell commands with your permissions: read a task file as you read code.
 

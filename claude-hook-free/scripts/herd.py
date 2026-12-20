@@ -116,6 +116,7 @@ except ImportError:  # ponytail: Windows has no flock; parallel inits there can 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import herd_detect
 import herd_preflight
+import herd_regression
 import herd_triage
 
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,40}")
@@ -721,6 +722,7 @@ def init_task(root, slug, goal, quick_check=None, request=None, seen_in=None, fi
     models = FIX_MODELS | explicit_models(root) if fix else standard
     if hook_free and not codex:  # the hook-free Claude package: one Sonnet session, no model split
         models = HOOK_FREE_MODELS
+    regression = herd_regression.baseline(root)
     d.mkdir(parents=True)
     (d / "task.toml").write_text(text)
     (d / "started").write_text(now() + "\n")
@@ -736,7 +738,8 @@ def init_task(root, slug, goal, quick_check=None, request=None, seen_in=None, fi
     # a fix task keeps its route in start.json: load_task applies it, so editing task.toml cannot leave the fix route
     kept = ({"route": "fix", "standard_models": standard} if fix else {}) | ({"route_line": line} if line else {})
     (d / "start.json").write_text(json.dumps({"head": head, "risk": risk, "dirty": dirty,  # while unchanged
-                                              "stashes": _stash_shas(root), "models": models, "owned": 1}
+                                              "stashes": _stash_shas(root), "models": models, "owned": 1,
+                                              "regression": regression}
                                              | ({"host": "codex"} if codex else {})
                                              | ({"hook_free": True} if hook_free else {})
                                              | ({"session": session} if session else {})
@@ -2645,12 +2648,16 @@ def final_report(root, slug, ev, notes):
     stop = load_stop(root, slug)
     guarded = guard_line(notes)
     caveats = ([stop_line(stop)] if stop else []) + ([guarded] if guarded else []) + caveats
+    if ev.get("regression_summary", "").startswith("not checked"):
+        caveats.append("regression suite " + ev["regression_summary"])
     decisions = [n["text"] for n in notes if n["kind"] == "decision"]
     run = _example_run(ev)
     example = [f"Example: {_tick_span(run[0])}; expected {run[1]}; output tail: "
                f"{' / '.join(run[2].splitlines())[-200:] or '(none)'}"] if run else []
+    regression = ("; regression check: " + ev["regression_summary"]
+                  if ev.get("regression_summary") and not ev["regression_summary"].startswith("not checked") else "")
     return [f"Done: {done}.",
-            f"Proven: {len(proven)} of {len(results)} criteria; evidence in {where}.",
+            f"Proven: {len(proven)} of {len(results)} criteria{regression}; evidence in {where}.",
             f"Not proven: {'; '.join(gaps) if gaps else 'nothing open'}.",
             f"Caveats: {'; '.join(caveats) if caveats else 'none'}.",
             f"Decisions: {' | '.join(decisions) if decisions else 'none recorded'}.",
@@ -3408,7 +3415,7 @@ GUARD_STATE = ("evidence.json", "notes.jsonl", "start.json", "red.json", "frozen
                "stopped.json", "cancelled", "started", "request.md", "base", "branch", "pr",
                "design.json", "owned.json", "evidence.md",  # evidence.md: written by `herd done` (#382)
                "supervise.json", "acceptance.json",  # written by `herd supervise` (#385, #386)
-               "stops.jsonl", "done-refused")  # the Stop hook's record and what it reads (#383)
+               "stops.jsonl", "done-refused", "regression.json")  # the Stop hook's record and what it reads (#383)
 # the design's list, with .env and .env.* in every folder (a monorepo keeps apps/web/.env) and .git itself
 GUARD_PATHS = ("**/.env", "**/.env.*", "**/*.pem", "**/*.key", "**/id_rsa*", ".git", ".git/**")  # herd.toml only adds
 ENV_TEMPLATES = ("**/.env.example", "**/.env.sample", "**/.env.template", "**/.env.dist")  # committed, no secrets
@@ -3458,6 +3465,7 @@ RULES = (
     ("no-evidence", "evidence", "no evidence yet: `herd verify` has not run"),
     ("stale-evidence", "evidence", "the evidence is older than the workspace or task.toml"),
     ("criterion-failing", "evidence", "a criterion's check fails"),
+    ("regression", "evidence", "a previously passing suite test regressed or its baseline is unavailable"),
     ("added-tests-failing", "evidence", "an added or changed test file has a failing test (issue #311)"),
     ("existing-tests-changed", "evidence", "an existing test's checks were removed, changed or skipped with no "
      "`test-change` note quoting the request"),
@@ -4262,15 +4270,28 @@ def weakened_lines(root, slug, start, notes):
     return out
 
 
-def done_problems(root, slug):
-    """Every refusal of `herd done`, with no writes: problems() plus uncommitted work while pull requests are on.
+def done_problems(root, slug, check_regression=True, regression_timeout=None, regression_result=None):
+    """Every refusal of `herd done`, including a fresh regression check; Herd state is not written here.
     `herd done` and `herd supervise` both decide with it, so they cannot disagree (issue #382)."""
     probs = problems(root, slug)
     if (not probs and (pr_wanted(root) or (_dir(root, slug) / "pr").exists()) and rule_on("done-uncommitted")
             and _git(root, "status", "--porcelain", "--", *OWN_FILES).strip()):
         probs = ["commit the work first: pull requests are on, and the pull request must hold exactly the verified "
                  "code (commit, then `herd done`)"]
+    if not probs and check_regression and rule_on("regression"):
+        record = regression_baseline(root, slug)
+        probs, result = herd_regression.compare(root, record, regression_timeout)
+        if regression_result is not None:
+            regression_result.update(result)
+        if not probs and record and record.get("status") == "recorded":
+            # The suite itself may generate tracked files: never accept stale criterion evidence.
+            git_state(root, fresh=True)
+            probs = problems(root, slug)
     return probs
+
+
+def regression_baseline(root, slug):
+    return _state(_dir(root, slug) / "start.json", {}).get("regression")
 
 
 def problems(root, slug):  # noqa: C901
@@ -4419,6 +4440,7 @@ USAGE = {
 def _init_says(root, slug, quick, fix):
     """What `herd init` prints last: the route line, then the next step."""
     start = _state(_dir(root, slug) / "start.json", {})
+    print("Regression baseline: " + herd_regression.describe(start.get("regression")))
     if line := start.get("route_line"):
         print(line)
     if start.get("route") == "fix":
@@ -4658,14 +4680,21 @@ def main(argv):  # noqa: C901
                 print(f"cancelled at {c['at']}" + (f": {c['reason']}" if c["reason"] else ""))
                 return 0
             probs = problems(root, slug)
-            print("not done: " + "; ".join(probs) if probs else "done: evidence is fresh and passing")
+            record = regression_baseline(root, slug)
+            passing = ("criterion evidence is fresh and passing; run herd done" if record and
+                       record.get("status") != "not-checked" else "done: evidence is fresh and passing")
+            print("not done: " + "; ".join(probs) if probs else passing)
+            print("Regression baseline: " + herd_regression.describe(record))
             print("\n".join(([line] if (line := design_line(root, slug)) else []) + routing(root, slug)))
         elif cmd == "done":
             verbose = "--verbose" in args
             slug = _slug_arg(root, [a for a in args if a != "--verbose"])
+            regression = {}
             with git_state_once():  # the freshness check and the head refresh share one git read
-                probs = done_problems(root, slug)
+                probs = done_problems(root, slug, regression_result=regression)
                 ev = None if probs else refresh_head(root, slug, load_evidence(root, slug))
+            if regression:
+                (_dir(root, slug) / "regression.json").write_text(json.dumps(regression, indent=2) + "\n")
             if probs:
                 print("not done: " + "; ".join(probs), file=sys.stderr)
                 try:  # what the Stop hook's record reads (issue #383)
@@ -4678,11 +4707,16 @@ def main(argv):  # noqa: C901
                       "commit on the task branch if the project allows it", file=sys.stderr)
             notes = load_notes(root, slug)
             ev["design"] = design_line(root, slug)
-            text = report(ev, notes)
+            record = regression_baseline(root, slug)
+            summary = ("all baseline passes retained" if regression.get("status") == "recorded"
+                       else ("not checked (rule disabled)" if not rule_on("regression")
+                             else herd_regression.describe(record).replace("not-checked", "not checked", 1)))
+            text = report(ev, notes) + "\nRegression check: " + summary + "\n"
             (_dir(root, slug) / "evidence.md").write_text(text)
             (root / ".herd" / "active").unlink(missing_ok=True)
             if verbose:
                 print(text)
+            ev["regression_summary"] = summary
             proven = sum(r["status"] == "passing" and not r.get("zero_tests") for r in ev["results"])
             print(f"done: evidence is fresh and passing ({proven} of {len(ev['results'])} criteria proven)")
             print(f"report: {(_dir(root, slug) / 'evidence.md').relative_to(root)}")

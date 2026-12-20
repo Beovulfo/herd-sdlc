@@ -30,7 +30,9 @@ python3 $E/judge.py --calibrate                                      # needs 10 
 under `$TMPDIR/design-eval/`, where `run_eval.py` writes by default. Options: `--case` and `--arm` (repeatable),
 `--arms` (folder of arm files), `--parallel` (sessions at once, capped at 3), `--runs`, `--model`
 (builder, default `claude-haiku-5-5`), `--challenger-model` (default: the builder's), `--herd-tag` (default
-`v0.13.1`), `--budget` (USD cap per session and per resume, default 3), `--timeout` (seconds, default 900).
+`HEAD`), `--budget` (USD cap per session and per resume, default 3), `--timeout` (seconds, default 900), `--python DIR`
+(a Python install copied into each run, as in `run_leg.py`, when the first `python3` on `PATH` is older than 3.11 or
+under your home folder).
 The judge's model is `judge.py --model` (default `claude-sonnet-5-5`).
 
 ## Arms

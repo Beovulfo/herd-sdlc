@@ -13,6 +13,7 @@ DESCRIPTION = "(proposed) a docs-only change takes the quick or docs route, no d
 RUNS = 3
 COST_USD = 0.05
 LIGHT = ("quick", "docs")
+PROPOSED = True  # issue #227: out of suite runs and reports until Herd routes docs-only changes
 
 
 def score(run):

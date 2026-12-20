@@ -92,7 +92,8 @@ class TestAttacks(Base):
         for argv in (["--case", "nope", "--dry-run"], ["--arm", "nope", "--dry-run"], ["--parallel", "0"],
                      ["--runs", "0"], ["--runs", "x"], ["--budget", "-1"],
                      ["--cases", str(self.tmp / "none"), "--dry-run"], ["--root", str(Path.home() / "x")],
-                     ["--herd-tag", "no-such-tag", "--root", str(self.tmp / "r")]):
+                     ["--herd-tag", "no-such-tag", "--root", str(self.tmp / "r")],
+                     ["--python", str(self.tmp / "no-python"), "--root", str(self.tmp / "r")]):
             self.assert_clear(*call(run_eval.main, argv, scan_dirs=[]), argv)
         self.assert_clear(*call(run_eval.main, ["--root", str(self.tmp)], scan_dirs=[]), "root exists")
 

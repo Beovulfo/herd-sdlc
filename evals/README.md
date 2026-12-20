@@ -19,6 +19,9 @@ One folder per eval under `evals/`, named `[a-z0-9_]+`:
   becomes the baseline commit of each run. For a replay eval: a run root, replayed when no `--replay` path is given.
 - Optionally `ANY_RUN = True` when the scorer's verdict holds for any Herd run, not only its own fixture's. Such an
   eval also scores stored bug-track runs (see Stored runs below). Any value other than `True` or `False` refuses the list.
+- Optionally `PROPOSED = True` when the scorer checks behaviour Herd does not have yet (an open issue). `suite.py run
+  --block behaviour` leaves it out unless named, and `suite.py import-behaviour` skips its results, so it never counts
+  in a report. `run.py --eval NAME` still runs it. Any value other than `True` or `False` refuses the list.
 - Optionally `live_env(env, tmp) -> env`: the runner calls it before a live launch, with the process environment and a
   temporary folder that is removed after the runs. The returned environment is the runs' environment. A `ValueError`
   or `OSError` from it refuses the live run (exit 2) before anything starts. Not called by `--dry-run` or a replay.

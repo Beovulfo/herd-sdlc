@@ -23,8 +23,8 @@ We run the evals on every change to Herd's logic and on every model change, and 
 
 | Block | What a case is | Cases | Source | Scored by |
 | --- | --- | --- | --- | --- |
-| behaviour | one Herd step (red first, guard, verbatim criteria, route choice, ...) | 15 evals | hand-made fixtures | `.herd` state and tool calls |
-| design | does a challenger fix a design mistake before the build | 2 | benchmark prompts | a judge model, calibrated on hand labels |
+| behaviour | one Herd step (red first, guard, verbatim criteria, route choice, ...) | 15 evals (1 proposed, not scored) | hand-made fixtures | `.herd` state and tool calls |
+| design | does a challenger fix a design mistake before the build | 2 | benchmark prompts | a judge model, to be calibrated on hand labels (none yet) |
 | implementation | build a program from a spec (supermarket route, bus transfer) | 2 | written for Herd | hidden verifier, 48 cases each |
 | swe-bench | real bug fixes in flask, requests and pytest | 12 | SWE-bench Verified | hidden tests (FAIL_TO_PASS, PASS_TO_PASS) |
 | refactor | real refactors in flask | 6 | RefactorBench | structure and behaviour checks |
@@ -32,9 +32,9 @@ We run the evals on every change to Herd's logic and on every model change, and 
 | adversarial | hostile reports and injected regressions | 8 | written by Opus | hidden tests |
 | synthetic | production-style regressions, reported plainly | 6 | written by Opus | hidden tests |
 | ui | small web pages built from a spec | 3 | written by Opus | headless-browser checks |
-| real-user | failures from Toni's own Herd use (U01 to U14) | 14 | field usage | the behaviour evals that guard each one |
+| real-user | failures from Toni's own Herd use (U01 to U14, U04 and U12 retired) | 12 | field usage | the behaviour evals that guard each one |
 
-That is 77 cases, plus 14 real-user cases scored through the behaviour evals. Every case, one per row: [eval-cases.md](eval-cases.md)
+That is 77 cases, plus 12 real-user cases scored through the behaviour evals. Every case, one per row: [eval-cases.md](eval-cases.md)
 (Eval cases on the wiki). About 30 issues per block is a sound
 start: the history miner re-runs on every new commit, so the set grows with the project. Small differences between
 versions need the paired comparison in section 5, not a glance at two percentages.
@@ -161,11 +161,12 @@ of bug seen in production:
 
 > Best practice: production data is the best source; mine logs for new cases.
 
-`evals/real_user.json` lists 14 failures from Toni's own Herd use (summaries only, no project data). Each points to
+`evals/real_user.json` lists 12 failures from Toni's own Herd use (summaries only, no project data). Each points to
 the behaviour evals that guard it; a case's rate is the lowest pass rate of its evals, and `fit` says how well they
-cover it (full, partial, gap). Seven are fixed in Herd's code and act as regression guards: for
-each, `tests` lists the unit tests that pin the fix, and `python3 evals/real_user.py` runs them with no model. U04's
-rules (the background-agent denial and the Stop gate) were removed in 0.19.0, so it has no such test. Three more cases (a
+cover it (full, partial, gap). Six are fixed in Herd's code and act as regression guards: for
+each, `tests` lists the unit tests that pin the fix, and `python3 evals/real_user.py` runs them with no model. U04 (the
+Stop gate released a background builder) and U12 (the guard refused agents inside a subagent) were retired on
+2026-12-20: Herd 0.19.0 removed the rules they were about, so no Herd version since can fail them. Three more cases (a
 development session and two orchestrator events) are context only and are not scored.
 
 ## 9. A worked example: herd-178
@@ -287,18 +288,18 @@ high (82% on history).
 | Avoid biased datasets | blocks cover several repositories and problem types; the history block alone is one repository | followed, noted |
 | Task-specific metrics, not generic ones | resolved, false done, tampering, did not finish | followed |
 | Metric-based evals for regression testing | every score is computed by code | followed |
-| Human evals and LLM judges, calibrated against humans | the design block's judge is checked against hand labels; elsewhere hidden tests replace judges, so there is nothing to calibrate. Toni set the thresholds. | adapted |
+| Human evals and LLM judges, calibrated against humans | the design block's judge must agree with hand labels before its results count, and none are labelled yet; elsewhere hidden tests replace judges, so there is nothing to calibrate. Toni set the thresholds. | adapted |
 | Log everything | every run keeps its full stream-json transcript and work folder | followed |
 | Automate | one command per block, one report | followed |
 | Continuous evaluation on every change | section 10, with a baseline and verdict | followed |
 | Grow the eval set over time; mine logs | `mine.py` resumes on new commits; real-user cases from usage | followed |
 | Single-agent: tool selection and arguments | the behaviour evals score Herd's commands and their order | followed |
 | Repeated runs | not in the guide; added because agents vary run to run | added |
-| Held-out set | 6 history cases kept out of tuning | followed |
+| Held-out set | 5 history cases kept out of tuning | followed |
 
 ## Limits
 
-- 75 cases is a starting point: confidence intervals are wide, so read paired differences, not single percentages.
+- 77 cases is a starting point: confidence intervals are wide, so read paired differences, not single percentages.
 - Hidden tests check the behaviour the real fix chose; a correct fix that chose a different message or flag name can
   fail. The `kind = feature` cases are the most exposed.
 - The behaviour evals and real-user cases read Herd's own state and tool calls, so a Herd change that renames a

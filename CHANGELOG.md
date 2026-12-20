@@ -2,6 +2,20 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.24.3
+
+Skill text from the review against Addy Osmani's "Testing for coding agents" (issues #424, #425, #427, #429). No CLI change.
+
+- Evidence skill: with no `[regression] command`, draft at most 5 critical user journeys (the ones you would want to
+  be woken up at night for), each with its failure variants, for the human to confirm; the confirmed set becomes a
+  `[regression] command` proposal or human criteria (#424). Integration checks use real services, mocking only what
+  cannot be controlled; end-to-end checks seed data per test, select by label, stay hermetic and wait for a condition,
+  never a fixed `sleep` (#427).
+- Criteria skill, rule 6: each threshold or comparison in the request is tested at, just below and just above it, as
+  given and expected values, and a failing check prints the expected and actual values (#425).
+- adversarial.md: each property is paired with one that rules out the trivial answer; generated cases use
+  `random.Random(seed)`, print the seed and shrink a failure to its smallest case (#429).
+
 ## 0.24.1
 
 From the CE smoke run on 0.23.5 (`evals/results/0.23.5/ce-smoke/`): the regression rerun added in 0.23.4 timed out

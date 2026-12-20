@@ -15,7 +15,9 @@ Herd only asks you something when an action is irreversible or a real trade-off 
 
 ## Quickstart notes
 
-CI tests Python 3.13, and also 3.11 and 3.12 when code changes. For a trivial change, say "quick fix". To plan how to prove a change for your project type, run `/herd:evidence`.
+CI tests Python 3.13, and also 3.11 and 3.12 when code changes. For a trivial change, say "quick fix". To plan how to prove a change for your project type, run `/herd:evidence`. With no `[regression] command`, it drafts up to 5 critical user journeys and their failure variants for you to confirm, and steers integration checks to real services and end-to-end checks to seeded, hermetic tests that wait for a condition instead of sleeping.
+
+Criteria test each threshold in the request at, just below and just above it, as given and expected values, and a failing check prints expected and actual. Generated-case attacks pair each property with one that rules out the trivial answer, print the seed and shrink a failure to its smallest case.
 
 ## The run
 

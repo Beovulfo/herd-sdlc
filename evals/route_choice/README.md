@@ -9,4 +9,4 @@ route is standard). The prompt stops the run after `herd verify --red`, so no fe
 Real-user cases it guards: U02 and U11 in `docs/evals.md` (a task on the wrong route). Bug-fix requests reaching
 the fix route are measured by the history block (`examples/herd-history`), where each run's route is recorded.
 
-Not measured yet: no live run. Replay stored runs with `python3 evals/run.py --eval route_choice --replay PATH`.
+Measured on 2026-12-20 on Herd 0.23.4 (commit bd5003a, claude-haiku-5-5): 1 of 1 live run passed, 0.051 USD ("every task is on the standard route: discount-codes"). One run is a pilot that shows the fixture and scorer work, not a pass rate. Result: `evals/results/0.23.4/route_choice.json`. Replay stored runs with `python3 evals/run.py --eval route_choice --replay PATH`.

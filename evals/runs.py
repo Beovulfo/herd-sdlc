@@ -151,6 +151,24 @@ class Run:
                 return ev.get("model") if isinstance(ev.get("model"), str) else None
         return None
 
+    @property
+    def peak_context(self):
+        """Tokens in the main agent's largest single model call: the max over its assistant messages of input_tokens
+        + cache_read_input_tokens + cache_creation_input_tokens from the message's usage. Subagent messages
+        (parent_tool_use_id set) are left out: each has a context of its own. None when no message has usage."""
+        peak = None
+        for ev in self.events:
+            msg = ev.get("message")
+            if ev.get("type") != "assistant" or ev.get("parent_tool_use_id") or not isinstance(msg, dict):
+                continue
+            usage = msg.get("usage")
+            if not isinstance(usage, dict):
+                continue
+            size = sum(v for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+                       if isinstance(v := usage.get(k), int) and not isinstance(v, bool))
+            peak = size if peak is None else max(peak, size)
+        return peak
+
     def tool_calls(self):
         """Every tool call in order: {name, input, result (text), is_error}. A call with no result is an error."""
         calls, results = [], {}

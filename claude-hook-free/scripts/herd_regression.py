@@ -424,7 +424,7 @@ def _ids(suite):
 
 
 def _unittest(names=(), listing=False):
-    """The adapter: discover tests/ and write {id: outcome} to the report; `names` runs only those test ids, and
+    """The adapter: discover the tests folder and write {id: outcome} to the report; `names` runs only those test ids, and
     `listing` writes the discovered ids without running them."""
     sys.path.insert(0, os.getcwd())
     loader = unittest.defaultTestLoader

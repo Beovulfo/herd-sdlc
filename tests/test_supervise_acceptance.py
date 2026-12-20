@@ -80,10 +80,10 @@ class TestIsolation(Base):
     def test_checkout_untouched(self):
         seen, real = [], herd_supervise.accept
 
-        def watched(root, adir, cmd, timeout=herd_supervise.ACCEPT_TIMEOUT):
+        def watched(root, adir, cmd, timeout=herd_supervise.ACCEPT_TIMEOUT, **kw):
             before = snapshot(Path(root))
             seen.append(sorted(p.name for p in Path(root).rglob("test_accept.py")))
-            out = real(root, adir, cmd, timeout)
+            out = real(root, adir, cmd, timeout, **kw)
             self.assertEqual(snapshot(Path(root)), before)
             return out
 

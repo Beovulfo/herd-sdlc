@@ -2153,7 +2153,7 @@ class TestBudgets(Base):
         # 0.18.0: run +6 for the opt-in pull request sentence at its v0.15.0 wording (0.16.0 reverted)
         # 0.18.1: run +4 for the `--branch` option of `herd init`
         # docs route (issue #227): run +10 for the docs route's line and reference file
-        # 0.24.3: criteria +35 for boundary cases as given and expected values (issue #425); evidence +105 for
+        # 0.24.4: criteria +35 for boundary cases as given and expected values (issue #425); evidence +105 for
         # critical journeys (issue #424) and real services and stable end-to-end tests (issue #427)
         for name, limit in budget.items():
             self.assertLessEqual(words((SKILLS / name / "SKILL.md").read_text()), limit, name)

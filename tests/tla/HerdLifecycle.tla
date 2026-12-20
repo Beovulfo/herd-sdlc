@@ -4,9 +4,9 @@
    (or a session and its subagents) that share one working tree and one
    .herd/active pointer.
 
-   Each FIX_ constant turns on one safeguard. The code as it is has only
-   FIX_DONE_RECHECK (done_problems re-reads freshness after the suite run);
-   all TRUE models the proposed fixes. Turning one off at a time is the
+   Each FIX_ constant turns on one safeguard. Herd 0.24.3 (issue #431) has
+   all four: init, cancel, reopen and done's last step take lifecycle_lock,
+   so all TRUE models the code. Turning one off at a time is the
    "break it on purpose" check: TLC must then find a violation. *)
 EXTENDS FiniteSets, Naturals
 

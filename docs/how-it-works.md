@@ -25,6 +25,23 @@ The execution platform provisions the customer's environment. Herd checks declar
 at intake and reopen, and the read-only `herd preflight` lists command proposals without running
 them. See [the environment contract](environment.md).
 
+One checkout holds one open task, named by `.herd/active`. Init, cancel, reopen and the last step of `herd done`
+take turns on `.herd/lifecycle.lock`, so an overlapping second init is refused, `herd done` never completes a
+cancelled task (also one cancelled while done runs its checks), and done clears `.herd/active` only when it names
+the task being finished. The TLA+ model in `tests/tla/` checks these rules on every interleaving (issue #431).
+
+Test files that existed at `herd init`, and test files written before the red run (copied to `red-tests.json` at the
+first verify), are guarded at `herd done`: a removed or changed check line or an added skip refuses unless
+`herd note --test-change` quotes the request (issues #420, #439). Every report ends with what Herd does not check:
+whether it is worth building, UI and UX, maintainability and security, plus the changed `[floor] high` files (#426).
+A `herd note --fixed` with `--check` is run by every verify, and `herd done` refuses while it fails (#423). The
+`typecheck` and `build` commands of `herd.toml` `[environment]` run at every verify too, not red first; `herd done`
+refuses while one fails (#428).
+A check whose status flips between two verifies of the same work is marked flaky, and `herd done` refuses it until a
+`herd note --fixed "<id>: <the cause>"` (#421).
+`herd verify --counter` runs every check in a copy with the task's code put back as at `herd init`; a check that still
+passes there does not show the change, and at high risk `herd done` refuses it (#422).
+
 ```mermaid
 flowchart LR
     A[Goal] --> B[Intake and risk floor<br/>branch herd/slug or --branch<br/>opt-in: own worktree]
@@ -197,7 +214,20 @@ copy is deleted; the checkout is never changed. `acceptance.json` in the task fo
 command, the exit code and the failing test names (unittest `FAIL:` and `ERROR:` lines, pytest `FAILED` lines). A
 failure is `incomplete` and names the failing tests, never their source; the next attempt's brief lists those names
 and says to run `herd reopen` first. The tests must call only interfaces the request names: supervise cannot fix a
-vague request.
+vague request. An exit code alone cannot show which tests ran (a `discover` pattern can miss `hidden.py`, issue
+#415): `--acceptance-ids FILE` (outside the repository, one test id per line, unittest `mod.Class.test` or pytest
+`mod.py::Class::test`) makes CMD write a per-test report, JUnit XML or a JSON map of id to `passed`, `failed` or
+`skipped`, to the path in `$HERD_ACCEPTANCE_REPORT` (pytest: `--junitxml="$HERD_ACCEPTANCE_REPORT"`). Acceptance passes
+only when every listed id passed in it. Without the file the report says which tests ran is not checked. A passing
+run whose output says it ran zero tests never passes.
+
+A check or attack must leave the work as it found it: a file it changes while `herd verify` runs makes `herd done`
+refuse (issue #413). New files it writes (scratch output) and interpreter caches are fine. A gitignored file that a
+check names is hashed into the evidence, so editing it after verify makes the evidence stale (issue #412).
+
+The regression check at `herd done` blocks a test that newly fails as well as a lost pass: one the init baseline
+never saw (collected only now, such as a conditionally registered test or a new parameter) or saw skipped (issue
+#416). Tests that already failed at init stay allowed.
 
 **Early stops (issue #383).** The full plugins have a Stop hook, `herd stop-record`, that never blocks (the blocking
 gate was removed in issue #297). When a turn ends while a task is active, it appends one line to the task's

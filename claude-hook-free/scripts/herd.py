@@ -301,8 +301,28 @@ SOME_TESTS = re.compile(r"\bRan [1-9]\d* tests?\b|\b[1-9]\d* passed\b|\brunning 
                         r"|^[ \t]*[1-9]\d* passing\b", re.M)
 
 
+# A run whose every test was skipped proves as little as an empty one (issue #410): unittest's "Ran N" with
+# "skipped=N", a pytest summary with skips and nothing passed or failed, jest's "N skipped, N total".
+UNITTEST_RAN, UNITTEST_SKIPPED = re.compile(r"\bRan (\d+) tests?\b"), re.compile(r"\bskipped=(\d+)")
+PYTEST_SUMMARY = re.compile(r"^=+ (.*\bskipped\b.*) in [\d.]+s\b.*=+$", re.M)
+JEST_SKIPPED = re.compile(r"^Tests:\s+(\d+) skipped, (\d+) total\b", re.M)
+
+
+def ran_only_skipped(output):
+    """The output says every test a runner collected was skipped, so none ran."""
+    ran = sum(int(n) for n in UNITTEST_RAN.findall(output))
+    if ran and sum(int(n) for n in UNITTEST_SKIPPED.findall(output)) >= ran:
+        return True
+    if any(not re.search(r"\b(passed|failed|xpassed|xfailed|errors?)\b", m) for m in PYTEST_SUMMARY.findall(output)):
+        return True
+    return any(a == b for a, b in JEST_SKIPPED.findall(output))
+
+
 def ran_zero_tests(output):
-    """The output says a test runner ran no tests, and nothing in it says any suite ran some."""
+    """The output says a test runner ran no tests, or skipped all it found, and nothing in it says any suite ran
+    some."""
+    if ran_only_skipped(output):
+        return not re.search(r"\b[1-9]\d* passed\b|^[ \t]*[1-9]\d* passing\b", output, re.M)
     return bool(ZERO_TESTS.search(output)) and not SOME_TESTS.search(output)
 
 
@@ -2428,6 +2448,13 @@ def _verify_inputs(root, slug, notes):
     return hashlib.sha1(json.dumps([read, state, owned_files(root, slug)], sort_keys=True).encode()).hexdigest()
 
 
+RED_STATE = ("red.json", "frozen.json")  # the red-first record herd done re-reads (issue #414)
+
+
+def _state_files(d):
+    return {f: _file_sha(d, f) for f in RED_STATE}
+
+
 def unchanged_evidence(root, slug):
     """The stored evidence when a new verify would read the same inputs as the one that wrote it, else None.
     Outside git there is no content id, so nothing is ever unchanged; anything unreadable runs the checks."""
@@ -2468,7 +2495,7 @@ def verify(root, slug, refreeze=True):  # noqa: C901
             r["seconds"] = _elapsed(began)
             r["output_tail"] = out[-TAIL_CHARS:]
             r["status"] = "passing" if r["exit_code"] == 0 else "failing"
-            r["zero_tests"] = r["status"] == "passing" and ran_zero_tests(out)  # advisory, herd done ignores it
+            r["zero_tests"] = r["status"] == "passing" and ran_zero_tests(out)  # proves nothing: herd done refuses
         results.append(r)
     summary = {s: sum(r["status"] == s for r in results) for s in ("passing", "failing", "unchecked")}
     ran_notes = load_notes(root, slug)  # a note logged while the attacks run makes the next verify run again
@@ -2499,11 +2526,13 @@ def verify(root, slug, refreeze=True):  # noqa: C901
     lost = [f.name for f in (d / "start.json", red_path, frozen_path) if f.exists() and _state(f, None) is None]
     if owned_lost:
         lost.append("owned.json")  # the owned freeze is gone or unreadable: a human restores it, or cancels
+    if not red_path.exists() and (_state(d / "evidence.json", {}) or {}).get("red"):
+        lost.append("red.json")  # deleted after the red run (issue #414): never record a new red run from the build
     if (d / "evidence.json").exists() and not frozen_path.exists():
         lost.append("frozen.json")  # deleted after the first verify: never re-freeze the edited criteria
     elif not frozen_path.exists():  # the human criteria are frozen at the first verify, checked or not
         frozen_path.write_text(json.dumps(snapshot))
-    first = not red_path.exists() and bool(checked)
+    first = not red_path.exists() and bool(checked) and "red.json" not in lost
     if first:  # first verify with a runnable check: how many were red, and what code already existed
         fz = _state(frozen_path, {})  # the checks the red run saw are the baseline for "check changed"
         frozen_path.write_text(json.dumps({cid: dict(fz.get(cid, s), check=s["check"]) for cid, s in snapshot.items()}
@@ -2511,6 +2540,7 @@ def verify(root, slug, refreeze=True):  # noqa: C901
         red_path.write_text(json.dumps({
             "at": now(), "at_epoch": datetime.now(timezone.utc).timestamp(), "notes": len(notes),
             "failed": sum(r["status"] == "failing" for r in checked), "total": len(checked),
+            "failing_ids": [r["id"] for r in checked if r["status"] == "failing"],
             "code_before": None if mine is None else [f for f in mine if is_code(f, root)], "seen": mine or [],
             "stashed": _stashed_since(root, start.get("stashes"), snap)}))
     red = _state(red_path, {}) or None
@@ -2575,13 +2605,14 @@ def verify(root, slug, refreeze=True):  # noqa: C901
           "route": task.get("route", "standard"), "test_budget": task.get("test_budget"),
           "known_limits": task.get("known_limits"), "notes": notes,
           "inputs": task.get("inputs"), "red": {"failed": red.get("failed", 0), "total": red.get("total", 0), "code_before": red.get("code_before"),
-                  "code_hidden": hidden, "stashed": red.get("stashed") or []} if red else None, "red_unreadable": red_unreadable, "timing": timing,
+                  "failing_ids": red.get("failing_ids"), "code_hidden": hidden, "stashed": red.get("stashed") or []} if red else None, "red_unreadable": red_unreadable, "timing": timing,
           "human_not_verbatim": human_not_verbatim, "request_uncovered": uncovered, "risk": risk_of(root, start, changed if changed is not None else changed_since(root, "HEAD", snap)),
           "legacy": bool(start.get("legacy") or not start), "human_changed": human_changed, "human_corrected": corrected, "checks_changed": checks_changed, "human_checks_changed": human_checks,
           "added_after_red": added,
           "warnings": warnings, "escalate": [cid for cid, n in fails.items() if n >= ESCALATE_AFTER],
           "fingerprint": fingerprint(root, snap), "content": task_content(root, slug, snap), "task_sha": _task_sha(root, slug),
           "verified_inputs": _verify_inputs(root, slug, ran_notes), "attack_notes": _attack_sig(ran_notes),
+          "state_files": _state_files(d),
           "results": results, "summary": summary, "attacks": attacks, "seconds": checks_s,
           "owned": owned_on, "owned_files": owned_files(root, slug), "owned_cases": cases_now, "owned_hand": hand_now,
           "fix_size": size, "not_docs": not_docs}
@@ -2700,6 +2731,10 @@ def add_note(root, slug, kind, text, attack=None, check=None, timeout=None, extr
         raise ValueError("--check goes with --attack and needs a command")
     if timeout is not None and (check is None or timeout <= 0):
         raise ValueError("--timeout goes with --check and is a positive number of seconds")
+    if check is not None and re.match(r"\s*n/?a\b", check, re.I):  # issue #335: a reason is not a command
+        raise ValueError(f'--check takes a command, not "{check.strip()[:40]}": for an attack that cannot apply, '
+                         f'drop --check and start the note text with the reason: herd note --tried --attack '
+                         f'{attack or "<name>"} "n/a: <reason>"')
     if covered_by is not None:
         covered_by = _check_covered_by(root, slug, attack, check, covered_by)
     programs = {"refuses": refuses, "example": example}
@@ -3627,6 +3662,8 @@ RULES = (
     ("no-evidence", "evidence", "no evidence yet: `herd verify` has not run"),
     ("stale-evidence", "evidence", "the evidence is older than the workspace or task.toml"),
     ("criterion-failing", "evidence", "a criterion's check fails"),
+    ("zero-tests", "evidence", "a criterion's check passed but ran zero tests or skipped every test (issue #410)"),
+    ("none-proven", "evidence", "no criterion has a check that ran and passed (issue #410)"),
     ("regression", "evidence", "a previously passing suite test regressed or its baseline is unavailable"),
     ("added-tests-failing", "evidence", "an added or changed test file has a failing test (issue #311)"),
     ("existing-tests-changed", "evidence", "an existing test's checks were removed, changed or skipped with no "
@@ -3634,6 +3671,7 @@ RULES = (
     ("red-files-lost", "red-first", "red.json, frozen.json or start.json is missing or unreadable"),
     ("red-not-proven", "red-first", "code or a git stash changed before the first verify, or start.json is missing"),
     ("red-not-met", "red-first", "`herd verify --red`: a check passes, runs zero tests, or none has a check"),
+    ("quick-red-unproven", "red-first", "a quick task's passing check did not fail at the first verify, or changed after it (issue #411)"),
     ("red-code-before", "red-first", "`herd verify --red`: code already existed before the first verify"),
     ("human-criterion-changed", "human-criteria", "a human criterion was removed or changed after the first verify"),
     ("human-check-changed", "human-criteria", "the check of a human criterion changed after the first verify"),
@@ -4518,6 +4556,15 @@ def done_problems(root, slug, check_regression=True, regression_timeout=None, re
     return probs
 
 
+def status_line(root, slug, record):
+    """What `herd status` says when no rule refuses (issue #418): `done:` only once `herd done` passed and the task
+    is no longer active, else `verified:` with what `herd done` still does. Status never runs the suite."""
+    if (_dir(root, slug) / "evidence.md").exists() and active_slug(root) != slug:
+        return "done: herd done passed and the evidence is still fresh and passing"
+    suite = (" (it also reruns the regression suite)" if record and record.get("status") == "recorded" else "")
+    return f"verified: the criteria evidence is fresh and passing; not done yet: run herd done{suite}"
+
+
 def _rebuild_baseline(root, slug, record, timeout):
     """The init baseline was unavailable: run it on the start commit now (herd_regression.rebuild) and keep it in
     start.json when it is recorded, so later `herd done` calls compare with it. Else the old record, with why."""
@@ -4545,6 +4592,13 @@ def problems(root, slug):  # noqa: C901
         return ["evidence is stale (the workspace or task.toml changed after the last verify): run `herd verify`"]
     failing = [f"{r['id']} is failing: {r['text']}" for r in ev["results"] if r["status"] == "failing"]
     out = failing if rule_on("criterion-failing") else []
+    empty = [r["id"] for r in ev["results"] if r["status"] == "passing" and r.get("zero_tests")]
+    if rule_on("zero-tests"):  # issue #410: an empty or all-skipped run proves nothing
+        out += [f"{cid} ran zero tests (or skipped every test it found), so it proves nothing: make its check run "
+                "the tests that show it" for cid in empty]
+    if (not failing and not empty and not any(r["status"] == "passing" for r in ev["results"])
+            and rule_on("none-proven")):
+        out.append("no criterion is proven: none has a check that ran and passed; give the criteria runnable checks")
     notes = load_notes(root, slug)
     start = _state(Path(_dir(root, slug)) / "start.json", {})  # Path: tests mock _dir with a str
     with contextlib.nullcontext() if _once is not None else git_state_once():  # one git status for both rules
@@ -4557,6 +4611,10 @@ def problems(root, slug):  # noqa: C901
         lost = ev["red_unreadable"] if isinstance(ev["red_unreadable"], list) else ["red.json or frozen.json"]
         out.append(f"{', '.join(lost)} in {_dir(root, slug)} is missing or unreadable, so red first and the criteria "
                    "freeze are lost: restore it, or cancel and start a new task")
+    moved = [f for f, sha in (ev.get("state_files") or {}).items() if _file_sha(_dir(root, slug), f) != sha]
+    if moved and not ev.get("red_unreadable") and rule_on("red-files-lost"):
+        out.append(f"{', '.join(moved)} in {_dir(root, slug)} changed or went missing after the last verify, so red "
+                   "first and the criteria freeze cannot be trusted: restore it, or cancel and start a new task")
     stashed = (ev.get("red") or {}).get("stashed")
     if (code or stashed or ev.get("legacy")) and not any(n["kind"] == "late-red" for n in notes) and rule_on("red-not-proven"):
         what = (f"{', '.join(code[:5])} changed before the first verify" if code
@@ -4582,6 +4640,8 @@ def problems(root, slug):  # noqa: C901
             and not any(n["kind"] == "human-change" for n in notes) and rule_on("human-criterion-none")):  # the human spoke
         out.append(NO_HUMAN)
     out += [_shared_line(ids) for ids in shared_human_checks(ev["results"])] if rule_on("human-check-shared") else []
+    if ev.get("route") == "quick" and rule_on("quick-red-unproven") and not any(n["kind"] == "late-red" for n in notes):
+        out += _quick_red_lines(ev)
     if ev.get("route") not in LIGHT_ROUTES:
         out += attack_problems(root, slug, ev)
         out += design_problems(root, slug)
@@ -4593,6 +4653,23 @@ def problems(root, slug):  # noqa: C901
         out.append("docs route: no check failed at the first verify, so the checks do not show the docs changed: "
                    "write a check that fails before the edit (a grep for the new text)")
     return out
+
+
+def _quick_red_lines(ev):
+    """Issue #411: a quick task finishes only on checks seen failing at its first verify, unchanged since. Red
+    records from before Herd 0.24.2 hold no ids: then only a red run where nothing failed is refused."""
+    red, way = ev.get("red"), ("; if the request was already met or the check had to change, say why with "
+                               "`herd note --late-red \"<why>\"`")
+    if not red:
+        return []
+    ids = red.get("failing_ids")
+    if ids is None:
+        return ["red first not met: no check failed at the first verify" + way] if red.get("total") and not red.get(
+            "failed") else []
+    changed = set(ev.get("checks_changed") or [])
+    return [f"red first not met: {r['id']} " + ("changed its check after the first verify, so the check that passes "
+            "was never seen failing" if r["id"] in changed else "did not fail at the first verify") + way
+            for r in ev["results"] if r["status"] == "passing" and (r["id"] not in ids or r["id"] in changed)]
 
 
 def _fix_problems(slug, ev):
@@ -4932,11 +5009,9 @@ def main(argv):  # noqa: C901
             if c:
                 print(f"cancelled at {c['at']}" + (f": {c['reason']}" if c["reason"] else ""))
                 return 0
-            probs = problems(root, slug)
+            probs = done_problems(root, slug, check_regression=False)  # every rule of herd done but the suite run
             record = regression_baseline(root, slug)
-            passing = ("criterion evidence is fresh and passing; run herd done" if record and
-                       record.get("status") != "not-checked" else "done: evidence is fresh and passing")
-            print("not done: " + "; ".join(probs) if probs else passing)
+            print("not done: " + "; ".join(probs) if probs else status_line(root, slug, record))
             print("Regression baseline: " + herd_regression.describe(record))
             print("\n".join(([line] if (line := design_line(root, slug)) else []) + routing(root, slug)))
         elif cmd == "done":

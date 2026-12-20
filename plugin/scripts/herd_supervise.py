@@ -20,6 +20,7 @@ import threading
 import time
 from pathlib import Path
 
+import herd_regression
 from herd_regression import KILL, kill_group as _kill
 
 EXIT = {"complete": 0, "incomplete": 1, "cancelled": 3}
@@ -173,14 +174,14 @@ def _write_record(h, base, slug, report):
 
 
 def run(h, root, argv, task=None, grace=10.0, stdio=None, attempts=1, max_minutes=None, max_cost=None,  # noqa: C901
-        max_tokens=None, prompt=None, acceptance=None, acceptance_cmd=None):
+        max_tokens=None, prompt=None, acceptance=None, acceptance_cmd=None, acceptance_ids=None):
     """Run argv up to `attempts` times and return the report (a dict). NoStart when argv cannot start. SIGINT and
     SIGTERM stop the agent, or, while none runs, end the run as cancelled.
 
     `{prompt}` in argv is replaced by `prompt` on the first attempt and by the resume brief (retry_prompt) on later
     ones, which run in the task's checkout. With `acceptance` (a folder outside the repository), an attempt whose
     done_problems() is empty is complete only when `acceptance_cmd` passes in a copy of the tree with that folder's
-    files written over it (issue #386). A stop by a limit ends the run with that stop reason, and the verdict is
+    files written over it (issue #386); with `acceptance_ids`, each listed test must pass in its report (#415). A stop by a limit ends the run with that stop reason, and the verdict is
     never complete."""
     live = {"proc": None, "stop": None}
 
@@ -194,17 +195,17 @@ def run(h, root, argv, task=None, grace=10.0, stdio=None, attempts=1, max_minute
     old = {s: signal.signal(s, on_signal) for s in (signal.SIGINT, signal.SIGTERM)}
     try:
         return _run(h, root, argv, task, grace, stdio, attempts, max_minutes, max_cost, max_tokens, prompt,
-                    acceptance, acceptance_cmd, live)
+                    acceptance, acceptance_cmd, live, acceptance_ids)
     finally:
         for s, handler in old.items():
             signal.signal(s, handler)
 
 
 def _run(h, root, argv, task, grace, stdio, attempts, max_minutes, max_cost, max_tokens, prompt,
-         acceptance, acceptance_cmd, live):
+         acceptance, acceptance_cmd, live, acceptance_ids=None):
     began = time.time()
     run = {"before": _tasks(h, root), "began": began, "task": task, "acceptance": acceptance,
-           "acceptance_cmd": acceptance_cmd, "max_cost": max_cost, "max_tokens": max_tokens, "attempts": attempts,
+           "acceptance_cmd": acceptance_cmd, "acceptance_ids": acceptance_ids, "max_cost": max_cost, "max_tokens": max_tokens, "attempts": attempts,
            "deadline": None if max_minutes is None else time.monotonic() + max_minutes * 60, "cost": 0.0, "tokens": 0.0}
     echo = None if stdio == subprocess.DEVNULL else stdio or sys.stdout
     limits = {k: v for k, v in (("attempts", attempts), ("max_minutes", max_minutes), ("max_cost", max_cost),
@@ -275,10 +276,10 @@ def _judge(h, root, run, report, rec, stop):  # noqa: C901
             if not probs and stop is None and run["acceptance"]:
                 left = None if deadline is None else max(1.0, deadline - time.monotonic())
                 acc = accept(base, run["acceptance"], run["acceptance_cmd"],
-                             timeout=min(left or ACCEPT_TIMEOUT, ACCEPT_TIMEOUT))
+                             timeout=min(left or ACCEPT_TIMEOUT, ACCEPT_TIMEOUT), ids=run["acceptance_ids"], zero_tests=h.ran_zero_tests)
                 _write_json(h._dir(base, slug) / "acceptance.json", acc)
                 report["acceptance"] = acc
-                rec["acceptance"] = {k: acc[k] for k in ("passed", "exit_code", "failing")}
+                rec["acceptance"] = {k: acc[k] for k in ("passed", "exit_code", "failing", "missing")}
                 probs = [p for p in [accept_problem(acc)] if p]
             if not probs and stop is None:
                 verdict = "complete"
@@ -330,7 +331,7 @@ def exit_code(report):
 
 
 USAGE = ("usage: herd supervise [--task SLUG] [--json] [--grace S] [--attempts N] [--max-minutes M] "
-         "[--max-cost USD | --max-tokens T] [--acceptance DIR --acceptance-cmd CMD] [--prompt TEXT] "
+         "[--max-cost USD | --max-tokens T] [--acceptance DIR --acceptance-cmd CMD [--acceptance-ids FILE]] [--prompt TEXT] "
          "-- <agent command, {prompt} where the prompt goes...>")
 
 
@@ -364,10 +365,20 @@ def main(h, root, args):  # noqa: C901 - one branch per option
         tokens, opts = _number(h, opts, "--max-tokens", int, 1)
         adir, opts = h._opt(opts, "--acceptance")
         acmd, opts = h._opt(opts, "--acceptance-cmd")
+        aids, opts = h._opt(opts, "--acceptance-ids")
         if opts:
             raise ValueError(f"unexpected argument `{opts[0]}`")
         if (adir is None) != (acmd is None):
             raise ValueError("--acceptance and --acceptance-cmd go together")
+        if aids is not None:
+            if adir is None:
+                raise ValueError("--acceptance-ids goes with --acceptance and --acceptance-cmd")
+            if Path(aids).resolve().is_relative_to(Path(root).resolve()):
+                raise ValueError(f"--acceptance-ids {aids} is inside the repository: keep it outside, with the tests")
+            try:
+                aids = read_ids(aids)
+            except OSError as e:
+                raise ValueError(f"--acceptance-ids {aids}: {e.strerror or e}") from None
         if adir is not None:
             adir = Path(adir).resolve()
             if not adir.is_dir():
@@ -388,7 +399,7 @@ def main(h, root, args):  # noqa: C901 - one branch per option
     try:  # with --json, stdout holds the report alone: the agent's output goes to stderr
         report = run(h, root, argv, task=task, grace=10.0 if grace is None else grace, attempts=attempts or 1,
                      max_minutes=minutes, max_cost=cost, max_tokens=tokens, prompt=prompt, acceptance=adir,
-                     acceptance_cmd=acmd, stdio=sys.stderr if as_json else None)
+                     acceptance_cmd=acmd, acceptance_ids=aids, stdio=sys.stderr if as_json else None)
     except NoStart as e:
         print(f"herd supervise: could not start `{argv[0]}`: {e}", file=sys.stderr)
         return 2
@@ -420,7 +431,8 @@ def print_report(report):
         print(f"note: {report['cost_note']}")
     if report["acceptance"]:
         acc = report["acceptance"]
-        print(f"acceptance: {'passed' if acc['passed'] else 'failed'} (`{acc['command']}`, exit {acc['exit_code']})")
+        print(f"acceptance: {'passed' if acc['passed'] else 'failed'} (`{acc['command']}`, exit {acc['exit_code']}; "
+          f"{acc.get('coverage') or 'which tests ran is not checked'})")
     if report["note"]:
         print(f"note: {report['note']}")
 
@@ -552,9 +564,44 @@ def dir_hash(adir):
     return digest.hexdigest()
 
 
-def accept(root, adir, cmd, timeout=ACCEPT_TIMEOUT):
+REPORT_ENV = "HERD_ACCEPTANCE_REPORT"  # where the acceptance command writes its per-test report (JUnit XML or JSON)
+
+
+def _norm(test_id):
+    """One spelling for unittest ids (pkg.mod.Class.test) and pytest ids (pkg/mod.py::Class::test)."""
+    return re.sub(r"\.py(?=::|$)", "", test_id.strip()).replace("::", ".").replace("/", ".")
+
+
+def read_ids(path):
+    """The required hidden test ids of --acceptance-ids: one per line, # comments and blank lines skipped."""
+    ids = [line.split("#", 1)[0].strip() for line in Path(path).read_text().splitlines()]
+    ids = [i for i in ids if i]
+    if not ids:
+        raise ValueError(f"--acceptance-ids {path} lists no test ids")
+    return ids
+
+
+def _required(report_path, ids):
+    """Issue #415: each required id must have passed in the command's per-test report. Returns (missing, note)."""
+    if not Path(report_path).exists():
+        return list(ids), (f"the command wrote no per-test report to ${REPORT_ENV}, so the required hidden tests "
+                           "cannot be shown to have run")
+    try:
+        raw = Path(report_path).read_text()
+        results = herd_regression._read_report(Path(report_path), "junit" if raw.lstrip().startswith("<") else "json")
+    except (OSError, ValueError, SyntaxError) as e:
+        return list(ids), (f"no readable per-test report at ${REPORT_ENV} ({' '.join(str(e).split())[:120]}), so the "
+                           "required hidden tests cannot be shown to have run")
+    seen = {_norm(k): v for k, v in results.items()}
+    missing = [i for i in ids if seen.get(_norm(i)) != "passed"]
+    return missing, f"{len(ids) - len(missing)} of {len(ids)} required hidden tests passed"
+
+
+def accept(root, adir, cmd, timeout=ACCEPT_TIMEOUT, ids=None, zero_tests=None):
     """Copy the working tree of `root` (no .git, no .herd) to a temporary folder, write the files of `adir` over it,
-    run `cmd` there and delete the copy. `root` is never written. Returns the record for acceptance.json."""
+    run `cmd` there and delete the copy. `root` is never written. Returns the record for acceptance.json. With
+    `ids`, the command must write a per-test report to $HERD_ACCEPTANCE_REPORT in which every id passed (#415);
+    `zero_tests` (herd.ran_zero_tests) refuses a passing run whose output says no test ran."""
     with tempfile.TemporaryDirectory(prefix="herd-acceptance-") as tmp:
         work = Path(tmp) / "work"
         shutil.copytree(root, work, symlinks=True, ignore=lambda d, names: [n for n in names if n in SKIP
@@ -567,8 +614,10 @@ def accept(root, adir, cmd, timeout=ACCEPT_TIMEOUT):
                     cur.unlink()
             (work / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(src, work / rel)
+        report_path = Path(tmp) / "report"
         proc = subprocess.Popen(cmd, shell=True, cwd=work, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True)
+                                stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True,
+                                env=dict(os.environ, **{REPORT_ENV: str(report_path)}))
         try:
             out, code = proc.communicate(timeout=timeout)[0], proc.returncode
         except subprocess.TimeoutExpired:
@@ -577,9 +626,13 @@ def accept(root, adir, cmd, timeout=ACCEPT_TIMEOUT):
             _kill(proc)  # the command's children too, before the copy is deleted
             proc.wait()
             proc.stdout.close()
+        missing, coverage = _required(report_path, ids) if ids else ([], None)
     failing = sorted({a or b for a, b in FAILED.findall(out)})
+    zero = code == 0 and zero_tests is not None and zero_tests(out)
     return {"at": _stamp(time.time()), "dir_sha256": dir_hash(adir), "command": cmd, "exit_code": code,
-            "passed": code == 0, "failing": failing, "timed_out": code is None}
+            "passed": code == 0 and not missing and not zero, "failing": failing, "timed_out": code is None,
+            "zero_tests": zero, "required": list(ids or []), "missing": missing,
+            "coverage": coverage or ("ran zero tests" if zero else "which tests ran is not checked (no --acceptance-ids)")}
 
 
 def accept_problem(acc):
@@ -587,6 +640,11 @@ def accept_problem(acc):
         return None
     if acc["timed_out"]:
         return "the acceptance tests did not finish in time"
+    if acc.get("missing") and acc["exit_code"] == 0:
+        return (f"required hidden acceptance tests did not pass or did not run: {', '.join(acc['missing'][:10])} "
+                f"({acc['coverage']})")
+    if acc.get("zero_tests"):
+        return "the acceptance command ran zero tests (or skipped every test), so it proves nothing"
     if acc["failing"]:
         return "hidden acceptance tests failed: " + ", ".join(acc["failing"])
     return f"the acceptance command exited {acc['exit_code']}; no failing test names were found in its output"

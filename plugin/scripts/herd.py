@@ -4754,7 +4754,7 @@ USAGE = {
     "stop-record": "herd stop-record   (the Stop hook: never blocks; with an active task, appends one line to its "
                    "stops.jsonl, reads hook JSON on stdin)",
     "supervise": "herd supervise [--task SLUG] [--json] [--grace S] [--attempts N] [--max-minutes M] "
-                 "[--max-cost USD | --max-tokens T] [--acceptance DIR --acceptance-cmd CMD] [--prompt TEXT] "
+                 "[--max-cost USD | --max-tokens T] [--acceptance DIR --acceptance-cmd CMD [--acceptance-ids FILE]] [--prompt TEXT] "
                  "-- <agent command...>   (run an agent, then decide from Herd's state, and from hidden acceptance "
                  "tests run in a copy, whether its task is done; `{prompt}` in the command takes --prompt, then each "
                  "retry's brief: exit 0 complete, 1 incomplete, 2 usage, 3 cancelled, 4 stopped by a limit)",

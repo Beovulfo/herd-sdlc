@@ -2,6 +2,19 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.24.3
+
+Regression and hidden-acceptance coverage: two more ways `herd done` or `herd supervise` passed work with a failing
+test. Each fix has a test that fails on 0.24.2.
+
+- The regression check blocks a test that newly fails, not only a lost pass: one the init baseline never saw (a test
+  registered only once the work exists, a new parameter) or saw skipped. Tests that already failed at init stay
+  allowed (#416).
+- `herd supervise --acceptance-ids FILE` lists the hidden tests that must run. The acceptance command writes a
+  per-test report (JUnit XML or JSON) to `$HERD_ACCEPTANCE_REPORT`, and acceptance passes only when every listed id
+  passed in it; a run that never collected `hidden.py` is no longer complete. Without the file the report says which
+  tests ran is not checked, and a passing run that ran zero tests never passes (#415).
+
 ## 0.24.2
 
 The completion gate: `herd done` (and `herd supervise`, which decides with it) no longer passes work that is not

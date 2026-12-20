@@ -216,12 +216,13 @@ class TestReportCommand(unittest.TestCase):
 
 
 class TestProposedEvals(unittest.TestCase):
-    """A PROPOSED eval (docs_route, issue #227) scores behaviour Herd does not have yet: never in a suite report."""
+    """A PROPOSED eval (docs_route, issue #227; the queue_design trial, issue #430) scores behaviour Herd does not have
+    yet: never in a suite report."""
 
     def test_docs_route_is_proposed_and_the_others_are_not(self):
         from evals.registry import load_evals
         proposed = sorted(n for n, ev in load_evals(suite.HERE).items() if ev.proposed)
-        self.assertEqual(proposed, ["docs_route"])
+        self.assertEqual(proposed, ["docs_route", "queue_design", "queue_design_tla"])
 
     def test_a_behaviour_run_leaves_proposed_evals_out_unless_named(self):
         launched = []

@@ -59,3 +59,18 @@ class TestRegression(unittest.TestCase):
         self.assertEqual(r.baseline(self.root)["status"], "unavailable")
         report.write_text('<testsuite><testcase name="b"><failure/></testcase></testsuite>')
         self.assertIn("disagrees", r.baseline(self.root)["reason"])
+
+    def test_reuses_configured_pytest_command(self):
+        config = self.root / "herd.toml"
+        config.write_text('[test]\ncommand = "uv run pytest -q"\n')
+        self.assertEqual(r.plan(self.root)["command"], 'uv run pytest -q --junitxml="$HERD_REGRESSION_REPORT"')
+        config.write_text(config.read_text() + '[regression]\ncommand = "custom-suite"\n')
+        self.assertEqual(r.plan(self.root)["command"], "custom-suite")
+
+    def test_detects_uv_pytest_and_reports_unsupported_runner(self):
+        (self.root / "pyproject.toml").write_text("")
+        (self.root / "uv.lock").write_text("")
+        (self.root / "test_app.py").write_text("")
+        self.assertEqual(r.plan(self.root)["command"], 'uv run pytest --junitxml="$HERD_REGRESSION_REPORT"')
+        (self.root / "herd.toml").write_text('[test]\ncommand = "make test"\n')
+        self.assertEqual(r.plan(self.root)["status"], "not-checked")

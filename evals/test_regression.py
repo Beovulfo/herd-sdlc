@@ -26,6 +26,8 @@ class TestRegressionGate(unittest.TestCase):
         git(self.root, "commit", "-qm", "existing test suite")
         self.slug = "regression"
         self.task = self.root / ".herd/tasks" / self.slug
+
+    def start(self):
         self.cli("init", self.slug, "Add a greeting", "--quick", "test -f greeting")
         self.cli("verify", expect=1)
         (self.root / "greeting").write_text("hello\n")
@@ -36,6 +38,7 @@ class TestRegressionGate(unittest.TestCase):
         return result
 
     def test_pass_to_pass_regression_refuses_despite_green_criterion(self):
+        self.start()
         (self.root / "value.py").write_text("value = 2\n")
         self.cli("verify")
         result = self.cli("done", expect=1)
@@ -46,6 +49,7 @@ class TestRegressionGate(unittest.TestCase):
         self.assertEqual(current["tests"]["tests.test_existing.Existing.test_retained"], "failed")
 
     def test_existing_failures_do_not_block_completion(self):
+        self.start()
         self.cli("verify")
         result = self.cli("done")
         self.assertIn("all baseline passes retained", result.stdout)
@@ -58,6 +62,7 @@ class TestRegressionGate(unittest.TestCase):
 
         from scripts import herd_supervise
 
+        self.start()
         (self.root / "value.py").write_text("value = 2\n")
         self.cli("verify")
         result = herd_supervise.run(herd, self.root, [sys.executable, "-c", "print('done')"],
@@ -65,3 +70,13 @@ class TestRegressionGate(unittest.TestCase):
         self.assertEqual(result["verdict"], "incomplete")
         self.assertIn("existing test regressed:", " ".join(result["problems"]))
         self.assertEqual(result["attempts"][0]["regression"]["status"], "recorded")
+
+    def test_green_suite_stays_green(self):
+        tests = self.root / "tests/test_existing.py"
+        tests.write_text(tests.read_text().replace("value, 99", "value, 1"))
+        git(self.root, "add", ".")
+        git(self.root, "commit", "-qm", "green suite")
+        self.start()
+        self.cli("verify")
+        result = self.cli("done")
+        self.assertIn("all baseline passes retained", result.stdout)

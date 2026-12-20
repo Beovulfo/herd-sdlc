@@ -51,8 +51,7 @@ Paste the report `herd done` prints, as written. Log each decision the moment yo
 ## Rules
 
 - Never weaken human criteria or checks to make them pass. If a check is wrong, say so and ask. Record a human's change with `herd note --human-change`.
-- Treat the existing-suite baseline recorded by `herd init` as a separate regression gate at `herd done`. Fix regressions rather than weakening checks; if a configured suite cannot run, report that blocker.
-- Never change, delete or skip an existing test to fit your change: fix the code. Only when the request asks for that behaviour change, log `herd note --test-change "<file>: <the request's words>"`; `herd done` refuses otherwise.
+- Preserve tests passing at init; never weaken any test to fit your change. Only when the request asks for that behaviour change, log `herd note --test-change "<file>: <the request's words>"`; `herd done` refuses otherwise.
 - Log every finding, fix, open limit and attack with `herd note --found|--fixed|--open|--tried "..."` the moment it happens, in any step: one call each. Resolved: `--fixed --closes N`. Notes logged together are flagged: their times mean nothing. Except attack notes: step 3.
 - Never edit evidence files by hand.
 - A `Herd guard` denial is final: follow its reason, never work around it.

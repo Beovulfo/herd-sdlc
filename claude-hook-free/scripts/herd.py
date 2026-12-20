@@ -352,6 +352,19 @@ def active_slug(root):
     return p.read_text(errors="replace").strip() if p.is_file() else None
 
 
+@contextlib.contextmanager
+def lifecycle_lock(root):
+    """Issue #431: init (from its "another task is active" check to its write of .herd/active), cancel, reopen and
+    the last step of done take turns in one checkout, so two inits cannot both start a task and a cancel cannot land
+    between done's last check and its write. Released when the file closes, also when the process dies."""
+    herd = Path(root) / ".herd"
+    herd.mkdir(exist_ok=True)
+    with open(herd / "lifecycle.lock", "a") as lock:
+        if fcntl:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
 # ---- models and design ----------------------------------------------------
 # The design steps run on a stronger model than the build, with a "be specific" second look before the attacks
 # (issue #102). Models are read from the session logs Claude Code writes, never from what an agent says.
@@ -792,49 +805,57 @@ def init_task(root, slug, goal, quick_check=None, request=None, seen_in=None, fi
     text = (FIX.format(goal=json.dumps(goal), check='""') if auto  # C1's check is the agent's to write
             else _task_text(root, goal, request, quick_check, fix_check, docs_check))
     fix = auto or fix_check is not None
+    _no_other_active(root)
+    standard = read_models(root)  # refused before anything is written
+    herd_preflight.require(root)  # customer prerequisites, before task state writes
+    with lifecycle_lock(root):  # held through the baseline run: an overlapping init waits, then is refused
+        if d.exists():
+            raise ValueError(f"task {slug} already exists")
+        _no_other_active(root)  # again under the lock: another init may have finished meanwhile (issue #431)
+        models = FIX_MODELS | explicit_models(root) if fix else standard
+        if hook_free and not codex:  # the hook-free Claude package: one Sonnet session, no model split
+            models = HOOK_FREE_MODELS
+        regression = herd_regression.baseline(root)
+        d.mkdir(parents=True)
+        (d / "task.toml").write_text(text)
+        (d / "started").write_text(now() + "\n")
+        toml_path = Path(root) / "herd.toml"
+        risk = herd_triage.build_record("task", 0, goal + "\n" + (request or ""), {},
+                                        toml_path.read_text() if toml_path.exists() else "")["risk"]["effective"]
+        head = _git(root, "rev-parse", "HEAD").decode().strip() or None  # red first: what changed since here
+        # ponytail: hashes every uncommitted file once at init (about 1 s per 20k small files); a git stat cache if slower
+        changed = changed_since(root, head) or []
+        record = None if hook_free else _preinit_path(seen_in or root, slug, codex=codex)
+        edits = _take_preinit(root, record, changed)  # what this session edited before init is the agent's
+        dirty = {f: _file_sha(root, f) for f in changed if f not in edits}  # already there: not the agent's,
+        # a fix or docs task keeps its route in start.json: load_task applies it, so editing task.toml cannot leave it
+        kept = ({"route": "fix", "standard_models": standard} if fix else {"route": "docs"} if docs_check is not None
+                else {}) | ({"route_line": line} if line else {})
+        (d / "start.json").write_text(json.dumps({"head": head, "risk": risk, "dirty": dirty,  # while unchanged
+                                                  "stashes": _stash_shas(root), "models": models, "owned": 1,
+                                                  "regression": regression}
+                                                 | ({"host": "codex"} if codex else {})
+                                                 | ({"hook_free": True} if hook_free else {})
+                                                 | ({"session": session} if session else {})
+                                                 | ({"agent_edits": edits} if edits else {}) | kept)
+                                      + "\n")
+        if request is not None:
+            (d / "request.md").write_bytes(request.encode("utf-8", "replace"))  # as is: no newline translation
+        (Path(root) / ".herd" / "active").write_text(slug + "\n")
+        if logged is not None and claimed is not None and claimed.split() not in ([], logged.split()):
+            add_note(root, slug, "decision", "request.md holds the /herd:run message from the session log, not "
+                     "--request; the human's words win; --request was: " + " ".join(claimed.split()))
+        if overrode:
+            add_note(root, slug, "decision", f"--standard overrides the route triage suggested (fix: {overrode}): the "
+                     "task is standard, with the standard models")
+    return source
+
+
+def _no_other_active(root):
     other = active_slug(root)
     if other and _dir(root, other).exists() and not cancelled(root, other):
         raise ValueError(f"task {other} is still active in this checkout: finish it (`herd done`), cancel it, "
                          f"or start this one in its own worktree with --worktree")
-    standard = read_models(root)  # refused before anything is written
-    herd_preflight.require(root)  # customer prerequisites, before task state writes
-    models = FIX_MODELS | explicit_models(root) if fix else standard
-    if hook_free and not codex:  # the hook-free Claude package: one Sonnet session, no model split
-        models = HOOK_FREE_MODELS
-    regression = herd_regression.baseline(root)
-    d.mkdir(parents=True)
-    (d / "task.toml").write_text(text)
-    (d / "started").write_text(now() + "\n")
-    toml_path = Path(root) / "herd.toml"
-    risk = herd_triage.build_record("task", 0, goal + "\n" + (request or ""), {},
-                                    toml_path.read_text() if toml_path.exists() else "")["risk"]["effective"]
-    head = _git(root, "rev-parse", "HEAD").decode().strip() or None  # red first: what changed since here
-    # ponytail: hashes every uncommitted file once at init (about 1 s per 20k small files); a git stat cache if slower
-    changed = changed_since(root, head) or []
-    record = None if hook_free else _preinit_path(seen_in or root, slug, codex=codex)
-    edits = _take_preinit(root, record, changed)  # what this session edited before init is the agent's
-    dirty = {f: _file_sha(root, f) for f in changed if f not in edits}  # already there: not the agent's,
-    # a fix or docs task keeps its route in start.json: load_task applies it, so editing task.toml cannot leave it
-    kept = ({"route": "fix", "standard_models": standard} if fix else {"route": "docs"} if docs_check is not None
-            else {}) | ({"route_line": line} if line else {})
-    (d / "start.json").write_text(json.dumps({"head": head, "risk": risk, "dirty": dirty,  # while unchanged
-                                              "stashes": _stash_shas(root), "models": models, "owned": 1,
-                                              "regression": regression}
-                                             | ({"host": "codex"} if codex else {})
-                                             | ({"hook_free": True} if hook_free else {})
-                                             | ({"session": session} if session else {})
-                                             | ({"agent_edits": edits} if edits else {}) | kept)
-                                  + "\n")
-    if request is not None:
-        (d / "request.md").write_bytes(request.encode("utf-8", "replace"))  # as is: no newline translation
-    (Path(root) / ".herd" / "active").write_text(slug + "\n")
-    if logged is not None and claimed is not None and claimed.split() not in ([], logged.split()):
-        add_note(root, slug, "decision", "request.md holds the /herd:run message from the session log, not "
-                 "--request; the human's words win; --request was: " + " ".join(claimed.split()))
-    if overrode:
-        add_note(root, slug, "decision", f"--standard overrides the route triage suggested (fix: {overrode}): the "
-                 "task is standard, with the standard models")
-    return source
 
 
 def cancel_task(root, slug, reason=""):
@@ -842,6 +863,11 @@ def cancel_task(root, slug, reason=""):
     d = _dir(root, slug)
     if not (d / "task.toml").exists():
         raise ValueError(f"no task {slug}")
+    with lifecycle_lock(root):  # never between done's last check and its write (issue #431)
+        _cancel_locked(root, slug, d, reason)
+
+
+def _cancel_locked(root, slug, d, reason):
     (d / "cancelled").write_text(json.dumps({"at": now(), "reason": reason.strip()}) + "\n")
     if active_slug(root) == slug:  # a task already done or cancelled keeps the record it has: only an active one is stopped
         try:
@@ -879,6 +905,11 @@ def reopen_task(root, slug, standard=False):
     d = _dir(root, slug)
     if not SLUG.fullmatch(slug) or not (d / "task.toml").exists():
         raise ValueError(f"no task {slug}")
+    with lifecycle_lock(root):  # its active check and its write are one step (issue #431)
+        return _reopen_locked(root, slug, d, standard)
+
+
+def _reopen_locked(root, slug, d, standard):
     if cancelled(root, slug):
         raise ValueError(f"task {slug} was cancelled: start a new one with `herd init`")
     other = active_slug(root)
@@ -4639,6 +4670,10 @@ def done_problems(root, slug, check_regression=True, regression_timeout=None, re
     """Every refusal of `herd done`, including a fresh regression check; Herd state is not written here.
     `herd done` and `herd supervise` both decide with it, so they cannot disagree (issue #382). Unreadable state is
     a problem, never a crash."""
+    c = cancelled(root, slug)
+    if c:  # issues #417 and #431: green evidence does not complete a cancelled task
+        return [f"task {slug} was cancelled at {c.get('at')}: a cancelled task cannot be done; start a new one with "
+                "`herd init`"]
     try:
         probs = problems(root, slug)
     except STATE_ERRORS as e:
@@ -5150,8 +5185,15 @@ def main(argv):  # noqa: C901
                        else ("not checked (rule disabled)" if not rule_on("regression")
                              else herd_regression.describe(record).replace("not-checked", "not checked", 1)))
             text = report(ev, notes) + "\nRegression check: " + summary + "\n"
-            (_dir(root, slug) / "evidence.md").write_text(text)
-            (root / ".herd" / "active").unlink(missing_ok=True)
+            with lifecycle_lock(root):  # a cancel that landed during the checks wins (issue #431)
+                c = cancelled(root, slug)
+                if c:
+                    print(f"not done: task {slug} was cancelled at {c.get('at')} while herd done ran; "
+                          "nothing was written", file=sys.stderr)
+                    return 1
+                (_dir(root, slug) / "evidence.md").write_text(text)
+                if active_slug(root) == slug:  # a later task's pointer stays, and with it its guard (issue #431)
+                    (root / ".herd" / "active").unlink(missing_ok=True)
             if verbose:
                 print(text)
             ev["regression_summary"] = summary

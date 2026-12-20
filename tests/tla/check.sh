@@ -14,11 +14,11 @@ cd "$(dirname "$0")"
 JAR=${TLA2TOOLS:-tla2tools.jar}
 FIXES="FIX_DONE_CANCELLED FIX_ACTIVE_CLEAR FIX_INIT_LOCK FIX_DONE_RECHECK"
 INVS="GuardCoversOpenTask AtMostOneOpen NoDoneOnCancelled NoStaleDone"
-CODE_FIXES="FIX_DONE_RECHECK"  # done_problems re-reads freshness after the suite run
+CODE_FIXES="$FIXES"  # since 0.24.3 (issue #431) the code has every safeguard: lifecycle_lock in herd.py
 EXPECTED="
-code-GuardCoversOpenTask broken      # issues 417 and 431: done clears another task's guard; overlapping inits
-code-AtMostOneOpen broken            # issue 431: two overlapping inits in one checkout both succeed
-code-NoDoneOnCancelled broken        # issues 417 and 431: done completes a cancelled task
+code-GuardCoversOpenTask holds       # issues 417 and 431 fixed: done clears only its own pointer; init holds the lock
+code-AtMostOneOpen holds             # issue 431 fixed: overlapping inits take turns, the second is refused
+code-NoDoneOnCancelled holds         # issues 417 and 431 fixed: done refuses a cancelled task, again under the lock
 code-NoStaleDone holds
 fixed holds
 without-FIX_DONE_CANCELLED broken

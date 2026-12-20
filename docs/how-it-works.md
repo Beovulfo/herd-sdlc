@@ -23,6 +23,11 @@ The execution platform provisions the customer's environment. Herd checks declar
 at intake and reopen, and the read-only `herd preflight` lists command proposals without running
 them. See [the environment contract](environment.md).
 
+One checkout holds one open task, named by `.herd/active`. Init, cancel, reopen and the last step of `herd done`
+take turns on `.herd/lifecycle.lock`, so an overlapping second init is refused, `herd done` never completes a
+cancelled task (also one cancelled while done runs its checks), and done clears `.herd/active` only when it names
+the task being finished. The TLA+ model in `tests/tla/` checks these rules on every interleaving (issue #431).
+
 ```mermaid
 flowchart LR
     A[Goal] --> B[Intake and risk floor<br/>branch herd/slug or --branch<br/>opt-in: own worktree]

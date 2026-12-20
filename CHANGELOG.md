@@ -4,8 +4,8 @@ All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`
 
 ## 0.24.3
 
-Coverage and evidence identity: more ways `herd done` or `herd supervise` passed work that was not proven, and two
-refusals of correct work. Each fix has a test that fails on 0.24.2.
+Coverage, evidence identity and lifecycle locks: more ways `herd done` or `herd supervise` passed work that was not
+proven, two refusals of correct work, and races between lifecycle commands. Each fix has a test that fails on 0.24.2.
 
 - The regression check blocks a test that newly fails, not only a lost pass: one the init baseline never saw (a test
   registered only once the work exists, a new parameter) or saw skipped. Tests that already failed at init stay
@@ -26,6 +26,12 @@ refusals of correct work. Each fix has a test that fails on 0.24.2.
 - An other-reading attack that fails on the frozen-note rule names that fault and `herd note --owned-changed`, not
   "its command fails" plus an `--example` demand. The adversarial reference says an API whose inputs are program
   values sets `inputs = []` and logs other-reading as `n/a:` before the first verify (#443).
+- `herd done` refuses a cancelled task, even with green evidence, and leaves the cancel record as it is. It clears
+  `.herd/active` only when it names the task being finished, so `herd done a` after task b started keeps b's guard.
+  Init (from its "another task is active" check to its write of `.herd/active`), cancel, reopen and done's last check
+  and write take turns on `.herd/lifecycle.lock`: of two overlapping inits in one checkout the second is refused, and
+  a cancel that lands while `herd done` runs its checks wins, with no `evidence.md` written. The TLA+ model in
+  `tests/tla` now expects every invariant to hold on the code (#431, #417).
 
 ## 0.24.2
 

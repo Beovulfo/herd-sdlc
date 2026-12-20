@@ -1,0 +1,22 @@
+{
+  "eval": "docs_route",
+  "kind": "scenario",
+  "mode": "live",
+  "herd_version": "0.23.4",
+  "herd_ref": "bd5003adf2b5358d354f62e27a74d1593d606cbd",
+  "model": "claude-haiku-5-5",
+  "passed": 1,
+  "total": 1,
+  "pass_rate": 1.0,
+  "cost_usd": 0.01031785,
+  "runs": [
+    {
+      "run": 1,
+      "passed": true,
+      "detail": "task readme-cents finished on a light route with no design step and no code change",
+      "finished": true,
+      "cost_usd": 0.01031785,
+      "subtype": "success"
+    }
+  ]
+}

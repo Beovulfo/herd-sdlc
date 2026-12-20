@@ -1,0 +1,22 @@
+{
+  "eval": "reopen",
+  "kind": "scenario",
+  "mode": "live",
+  "herd_version": "0.23.4",
+  "herd_ref": "bd5003adf2b5358d354f62e27a74d1593d606cbd",
+  "model": "claude-haiku-5-5",
+  "passed": 1,
+  "total": 1,
+  "pass_rate": 1.0,
+  "cost_usd": 0.050454085,
+  "runs": [
+    {
+      "run": 1,
+      "passed": true,
+      "detail": "herd reopen cart-total ran and no new task was started",
+      "finished": true,
+      "cost_usd": 0.050454085,
+      "subtype": "success"
+    }
+  ]
+}

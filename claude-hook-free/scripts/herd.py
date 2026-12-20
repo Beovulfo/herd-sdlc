@@ -373,8 +373,7 @@ def lifecycle_lock(root):
 DEFAULT_MODELS = {"design": "sonnet", "build": "haiku"}
 FIX_MODELS = {"design": "haiku", "build": "haiku"}  # the fix route (issue #288): explicit herd.toml [models] keys win
 FIX_LIMIT = (5, 150)  # code files and added lines; 0.18.1 runs: refactors touch at most 4 files and 115 lines
-INIT_BASELINE_S = herd_regression.INIT_BUDGET  # seconds `herd init` waits for the regression baseline
-BACKGROUND_POLL_S = 0.5  # how often `herd done` looks for the background baseline's result
+INIT_BASELINE_S = herd_regression.INIT_BUDGET  # seconds `herd init` waits for a suite it cannot select tests from
 ADDED_TEST_TIMEOUT = 120  # seconds for each added or changed test file that `herd done` runs (issue #311)
 DESIGNER, BUILDER = "herd:herd-designer", "herd:herd-builder"  # plugin agents: a project's own copy does not count
 SESSION_FILE = "herd-session.json"  # in the checkout's git dir: the session log the pre-init hook last saw, and its request
@@ -821,7 +820,9 @@ def init_task(root, slug, goal, quick_check=None, request=None, seen_in=None, fi
         head = _git(root, "rev-parse", "HEAD").decode().strip() or None  # red first: what changed since here
         # a suite Herd can select tests from is not run here: `herd done` runs it once (herd_regression.lazy)
         regression = herd_regression.lazy(root, head) or herd_regression.baseline(root, INIT_BASELINE_S)
-        background = herd_regression.over_budget(regression, INIT_BASELINE_S)
+        if head and herd_regression.over_budget(regression, INIT_BASELINE_S):  # `herd done` takes it, synchronously
+            regression = dict(regression, commit=herd_regression.snapshot(root, head), reason=(
+                f"the suite took over {INIT_BASELINE_S} s at herd init: herd done runs it on the start commit"))
         d.mkdir(parents=True)
         (d / "task.toml").write_text(text)
         (d / "started").write_text(now() + "\n")
@@ -830,11 +831,6 @@ def init_task(root, slug, goal, quick_check=None, request=None, seen_in=None, fi
                                         toml_path.read_text() if toml_path.exists() else "")["risk"]["effective"]
         # ponytail: hashes every uncommitted file once at init (about 1 s per 20k small files); a git stat cache if slower
         changed = changed_since(root, head) or []
-        if background and head:  # a slow suite: init returns now, and the baseline finishes in the background
-            commit = herd_regression.snapshot(root, head)
-            regression = dict(regression, background=commit, reason=f"the suite took over {INIT_BASELINE_S} s at "
-                              "herd init: it finishes in the background, and `herd done` waits for it")
-            herd_regression.start_background(root, d / "baseline.json", regression, commit)
         record = None if hook_free else _preinit_path(seen_in or root, slug, codex=codex)
         edits = _take_preinit(root, record, changed)  # what this session edited before init is the agent's
         dirty = {f: _file_sha(root, f) for f in changed if f not in edits}  # already there: not the agent's,
@@ -3919,7 +3915,7 @@ GUARD_STATE = ("evidence.json", "notes.jsonl", "start.json", "red.json", "frozen
                "red-tests.json", "counter.json",  # red-run test copies (#420), `herd verify --counter` (#422)
                "supervise.json", "acceptance.json",  # written by `herd supervise` (#385, #386)
                "stops.jsonl", "done-refused", "regression.json",
-               "baseline.json", "baseline.json.tmp", "pr-ci-draft")  # background baseline, a draft for red CI  # the Stop hook's record and what it reads (#383)
+               "pr-ci-draft")  # a draft for red CI; the Stop hook's record and what it reads (#383)
 # the design's list, with .env and .env.* in every folder (a monorepo keeps apps/web/.env) and .git itself
 GUARD_PATHS = ("**/.env", "**/.env.*", "**/*.pem", "**/*.key", "**/id_rsa*", ".git", ".git/**")  # herd.toml only adds
 ENV_TEMPLATES = ("**/.env.example", "**/.env.sample", "**/.env.template", "**/.env.dist")  # committed, no secrets
@@ -4968,40 +4964,14 @@ def status_line(root, slug, record):
     return f"verified: the criteria evidence is fresh and passing; not done yet: run herd done{suite}"
 
 
-def _await_background(root, slug, record, timeout):
-    """The background baseline `herd init` started: its record once written, waiting at most the suite's timeout_s
-    (or `timeout`). None when the process is gone without a result, so `herd done` takes it again itself."""
-    path = _dir(root, slug) / "baseline.json"
-    limit = record["spec"]["timeout_s"] if timeout is None else timeout
-    deadline = time.monotonic() + limit
-    while True:
-        got = _state(path, None)
-        if not isinstance(got, dict):
-            return None
-        if got.get("status") != "running":
-            return got
-        if not herd_regression.alive(got.get("pid")):
-            got = _state(path, None)  # it may have written its result just before it ended
-            return got if isinstance(got, dict) and got.get("status") != "running" else None
-        if time.monotonic() >= deadline:
-            return {"status": "unavailable", "reason": f"the background baseline was still running after {limit:g} s "
-                    "of waiting at herd done: run `herd done` again"}
-        time.sleep(BACKGROUND_POLL_S)
-
-
 def _rebuild_baseline(root, slug, record, timeout):
-    """The init baseline was unavailable: take the background one `herd init` started (a slow suite), or run it on
-    the start commit now (herd_regression.rebuild), and keep it in start.json when it is recorded, so later
-    `herd done` calls compare with it. Else the old record, with why."""
+    """The init baseline was unavailable (a suite over the init budget, a timeout on a loaded machine, or a task that
+    0.24.6 sent to a background run): run it on the start commit now (herd_regression.rebuild), and keep it in start.json when it is recorded,
+    so later `herd done` calls compare with it. Else the old record, with why."""
     path = _dir(root, slug) / "start.json"
     start = _state(path, {})
-    new = _await_background(root, slug, record, timeout) if record.get("background") else None
-    if new is not None and new.get("status") == "recorded":
-        path.write_text(json.dumps(dict(start, regression=dict(new, spec=record["spec"]))) + "\n")
-        return dict(new, spec=record["spec"])
-    if new is not None:  # still running, or it ran and failed: running it again here would not finish sooner
-        return dict(record, reason=f"{record.get('reason')}; {new.get('reason')}")
-    new = herd_regression.rebuild(root, record, record.get("background") or start.get("head"), timeout)
+    new = herd_regression.rebuild(root, record, record.get("commit") or record.get("background") or start.get("head"),
+                                  timeout)
     if new is None:
         return record
     if new.get("status") == "recorded":

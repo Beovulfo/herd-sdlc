@@ -69,7 +69,6 @@ class TestLazyBaseline(Repo):
         self.assertLess(time.monotonic() - began, 4)  # a baseline run would sleep 5 s
         record = herd.regression_baseline(self.root, "t")
         self.assertEqual((record["status"], record["commit"]), ("lazy", self.head))
-        self.assertFalse((herd._dir(self.root, "t") / "baseline.json").exists())
         self.assertIn("taken at herd done", r.describe(record))
 
     def test_all_passing_but_the_old_failure_reruns_one_test(self):

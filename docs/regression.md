@@ -9,8 +9,10 @@ and the baseline is taken lazily. At `herd done`, after the usual evidence rules
 current checkout. Then, in a temporary worktree of the start commit (with the tracked changes present at init),
 it lists the tests there without running them and runs only those that do not pass now: failed, skipped or gone.
 When every test passes now, that is a listing and no second run. For any other suite (a `[regression] command`, a
-`[test] command`, `uv run pytest`), `herd init` runs it and records each test's identity and outcome, and `herd
-done` runs it again on the current checkout. Either way, every test that passed at the start must still pass.
+`[test] command`, `uv run pytest`), `herd init` runs it for at most 60 s and records each test's identity and
+outcome, and `herd done` runs it again on the current checkout. A suite slower than that is taken at `herd done`
+instead, from the start commit (see below). Nothing runs in the background. Either way, every test that passed at
+the start must still pass.
 A failure, skip or missing test ID is a regression and names that test in the refusal. Already failing and
 skipped tests do not themselves block completion. The existing rules about changed test files and criteria
 still apply. `herd supervise` independently checks the suite after the agent exits; it does not trust an agent's

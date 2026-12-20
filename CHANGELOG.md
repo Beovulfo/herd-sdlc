@@ -12,7 +12,12 @@ All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`
   pays for one suite run plus a listing instead of two suite runs, and `herd done` no longer waits for a background
   baseline (issue 451). Start-commit runs put the worktree first on `PYTHONPATH`, so an editable install of the
   modified checkout cannot stand in for the start code. A `[regression]` or `[test]` command, and `uv run pytest`,
-  keep the baseline at init.
+  keep the baseline at init, up to 60 s.
+- Fix: the background baseline of 0.24.6 is gone. Under Claude Code's macOS sandbox its detached process could not
+  rename its result into place and died, so `baseline.json` stayed "running" and every `herd done` waited its full
+  300 s and refused (9 to 21 minutes lost per run in the 0.24.6 smoke). A suite over the 60 s init budget is now
+  taken at `herd done`, synchronously, from the start commit plus the tracked changes present at init. A task started
+  on 0.24.6 with a background record is taken again the same way.
 
 ## 0.24.6
 

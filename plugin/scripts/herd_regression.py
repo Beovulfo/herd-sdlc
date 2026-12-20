@@ -15,7 +15,7 @@ from pathlib import Path
 import herd_detect
 
 DEFAULT_TIMEOUT = 300
-INIT_BUDGET = 60  # s: `herd init` waits this long for the baseline; a slower suite finishes it in the background
+INIT_BUDGET = 60  # s: `herd init` waits this long for a suite it cannot select from; `herd done` takes a slower one
 REPORT_ENV = "HERD_REGRESSION_REPORT"
 
 
@@ -147,58 +147,18 @@ def baseline(root, timeout=None):
 
 
 def over_budget(record, budget):
-    """True when only the init budget stopped the baseline: the suite's own timeout_s is longer, so it may finish."""
+    """True when only the init budget stopped the baseline: the suite's own timeout_s is longer, so `herd done` can
+    take it from the start commit."""
     return (record.get("status") == "unavailable" and record.get("timed_out") == budget
             and record["spec"]["timeout_s"] > budget)
 
 
 def snapshot(root, head):
-    """The commit a background baseline runs on: the start commit with the tracked changes present at init
+    """The commit the lazy baseline runs on at `herd done`: the start commit with the tracked changes present at init
     (`git stash create`, which touches neither the working tree nor the stash list), or the start commit itself.
     ponytail: untracked files present at init are not in it."""
     p = subprocess.run(["git", "stash", "create"], cwd=root, capture_output=True, text=True)
     return p.stdout.strip() if p.returncode == 0 and p.stdout.strip() else head
-
-
-_STARTED = []  # kept, so no ResourceWarning is printed for a process that outlives this command
-
-
-def start_background(root, out, record, commit):
-    """Finish the baseline in a detached process (`herd init` returns at once): the frozen command run in a temporary
-    worktree of `commit`, the result written to `out` (guarded Herd state), which `herd done` waits for."""
-    Path(out).write_text(json.dumps({"status": "running", "commit": commit}) + "\n")
-    _STARTED.append(subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--background", str(root), str(out), commit,
-                      json.dumps(record["spec"])], cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL, start_new_session=os.name == "posix"))
-
-
-def _write(out, record):
-    tmp = Path(str(out) + ".tmp")
-    tmp.write_text(json.dumps(record) + "\n")
-    os.replace(tmp, out)  # a reader never sees half a file
-
-
-def _background(root, out, commit, spec):
-    _write(out, {"status": "running", "commit": commit, "pid": os.getpid()})
-    try:
-        new = rebuild(root, {"spec": spec}, commit, when="in the background after herd init")
-    except Exception as e:  # noqa: BLE001 - any failure is a record herd done reads, never a silent pass
-        new = {"status": "unavailable", "reason": f"background baseline failed: {e!r}"[:300]}
-    _write(out, new or {"status": "unavailable", "reason": "background baseline: git could not add a worktree"})
-    return 0
-
-
-def alive(pid):
-    """False only when the process is known to be gone (POSIX); elsewhere it counts as running."""
-    if os.name != "posix" or not isinstance(pid, int):
-        return True
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except OSError:
-        return True
-    return True
 
 
 @contextlib.contextmanager
@@ -247,7 +207,10 @@ def rebuild(root, record, head, timeout=None, when="at herd done"):
 # A suite Herd can select single tests from (the unittest adapter, plain pytest) is not run at `herd init`. At
 # `herd done` it runs once on the current checkout; then, in a temporary worktree of the start commit, Herd lists
 # the tests there (collection only, no run) and runs only those that do not pass now: failed, skipped or gone. A
-# test that passed at start and does not pass now is a regression, as with a baseline taken at init.
+# test that passed at start and does not pass now is a regression, as with a baseline taken at init. Any other
+# suite keeps its baseline at init, up to INIT_BUDGET; a slower one is taken at `herd done` from the start commit
+# (`rebuild`). Nothing runs in the background: under Claude Code's macOS sandbox a detached process could not
+# rename its result file into place, and died (0.24.6 smoke).
 
 SELECT_MAX = 200  # more tests to look up than this: the whole suite on the start commit is no slower
 
@@ -442,8 +405,6 @@ def _unittest(names=(), listing=False):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] == ["--background"] and len(sys.argv) == 6:
-        sys.exit(_background(sys.argv[2], sys.argv[3], sys.argv[4], json.loads(sys.argv[5])))
     if sys.argv[1:2] == ["--unittest"]:
         sys.exit(_unittest(sys.argv[2:]))
     sys.exit(_unittest(listing=True) if sys.argv[1:] == ["--collect"] else 2)

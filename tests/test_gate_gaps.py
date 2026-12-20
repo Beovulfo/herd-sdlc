@@ -1,5 +1,5 @@
-"""Gate gaps closed in deterministic code: a slow regression baseline no longer holds `herd init` (it finishes in
-the background and `herd done` waits for it), the agent cannot edit a frozen human criterion's check, and
+"""Gate gaps closed in deterministic code: a slow regression baseline no longer holds `herd init` (`herd done` takes
+it from the start commit), the agent cannot edit a frozen human criterion's check, and
 `herd pr` marks the draft it made for red CI ready once the checks are green."""
 import json
 import subprocess
@@ -45,28 +45,26 @@ class TestBackgroundBaseline(unittest.TestCase):
         herd.init_task(self.root, "t", "goal", quick_check="true")
         return time.monotonic() - began
 
-    def test_init_returns_and_done_waits_for_the_background_baseline(self):
-        (self.root / "ok").write_text("passed ")  # an uncommitted change at init is in the background snapshot
+    def test_init_returns_and_done_takes_the_baseline_from_the_start_snapshot(self):
+        (self.root / "ok").write_text("passed ")  # an uncommitted change at init is in the start snapshot
         self.assertLess(self.init(), 0.6 + 0.3)  # not held for the whole suite
         record = herd.regression_baseline(self.root, "t")
         self.assertEqual(record["status"], "unavailable")
-        self.assertIn("in the background", record["reason"])
-        self.assertNotEqual(record["background"], git(self.root, "rev-parse", "HEAD"))  # the stash snapshot
+        self.assertIn("herd done runs it on the start commit", record["reason"])
+        self.assertNotEqual(record["commit"], git(self.root, "rev-parse", "HEAD"))  # the stash snapshot
         (self.root / "ok").write_text("broken")  # the agent's change breaks the existing test
         got = herd._rebuild_baseline(self.root, "t", record, None)
         self.assertEqual((got["status"], got["tests"]), ("recorded", {"a::b": "passed"}))
-        self.assertIn("in the background", got["rebuilt"])
         self.assertEqual(herd.regression_baseline(self.root, "t")["status"], "recorded")
         self.assertEqual(r.compare(self.root, got)[0], ["existing test regressed: a::b (failed)"])
-        self.assertIn("baseline.json", herd.GUARD_STATE)
+        self.assertFalse(hasattr(r, "start_background"))  # nothing runs detached (0.24.7)
 
     def test_a_fast_suite_is_still_taken_at_init(self):
         with mock.patch.object(herd, "INIT_BASELINE_S", 10):
             herd.init_task(self.root, "t", "goal", quick_check="true")
         self.assertEqual(herd.regression_baseline(self.root, "t")["status"], "recorded")
-        self.assertFalse((herd._dir(self.root, "t") / "baseline.json").exists())
 
-    def test_a_lost_background_run_is_taken_again_and_a_slow_one_is_waited_for(self):
+    def test_a_0_24_6_background_record_is_taken_again_at_done(self):
         d = herd._dir(self.root, "t")
         d.mkdir(parents=True)
         head = git(self.root, "rev-parse", "HEAD")
@@ -74,12 +72,8 @@ class TestBackgroundBaseline(unittest.TestCase):
                 "format": "junit"}
         record = {"spec": spec, "status": "unavailable", "reason": "slow", "background": head}
         (d / "start.json").write_text(json.dumps({"head": head, "regression": record}))
-        (d / "baseline.json").write_text(json.dumps({"status": "running", "pid": 2 ** 22 + 12345}))  # gone
+        (d / "baseline.json").write_text(json.dumps({"status": "running"}))  # the child that died: never read
         self.assertEqual(herd._rebuild_baseline(self.root, "t", record, None)["status"], "recorded")
-        (d / "baseline.json").write_text(json.dumps({"status": "running"}))  # never ends: bounded wait, a refusal
-        got = herd._rebuild_baseline(self.root, "t", record, 0.3)
-        self.assertEqual(got["status"], "unavailable")
-        self.assertIn("still running", got["reason"])
 
 
 class TestFrozenHumanCheck(unittest.TestCase):

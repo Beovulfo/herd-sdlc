@@ -32,6 +32,13 @@ proven, two refusals of correct work, and races between lifecycle commands. Each
   and write take turns on `.herd/lifecycle.lock`: of two overlapping inits in one checkout the second is refused, and
   a cancel that lands while `herd done` runs its checks wins, with no `evidence.md` written. The TLA+ model in
   `tests/tla` now expects every invariant to hold on the code (#431, #417).
+- Test files the task writes before its red run are copied to `red-tests.json` (guarded Herd state) at the first
+  verify. `herd done` refuses one whose checks were later removed or changed, or that gained a skip, with the same
+  `herd note --test-change` way out as existing tests (rule `existing-tests-changed`). Test files written after the
+  red run, and added assertions, stay free (#420). A test proves that an existing test whose assertion values were
+  rewritten is refused too (#439).
+- Every final report (on its Limits line), `evidence.md` and PR body say what Herd does not check (whether it is worth building, UI and
+  UX, maintainability, security) and lists the changed files under `[floor] high` paths for the reviewer (#426).
 
 ## 0.24.2
 

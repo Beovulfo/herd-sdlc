@@ -28,6 +28,11 @@ take turns on `.herd/lifecycle.lock`, so an overlapping second init is refused, 
 cancelled task (also one cancelled while done runs its checks), and done clears `.herd/active` only when it names
 the task being finished. The TLA+ model in `tests/tla/` checks these rules on every interleaving (issue #431).
 
+Test files that existed at `herd init`, and test files written before the red run (copied to `red-tests.json` at the
+first verify), are guarded at `herd done`: a removed or changed check line or an added skip refuses unless
+`herd note --test-change` quotes the request (issues #420, #439). Every report ends with what Herd does not check:
+whether it is worth building, UI and UX, maintainability and security, plus the changed `[floor] high` files (#426).
+
 ```mermaid
 flowchart LR
     A[Goal] --> B[Intake and risk floor<br/>branch herd/slug or --branch<br/>opt-in: own worktree]

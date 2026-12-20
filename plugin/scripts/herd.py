@@ -2034,7 +2034,20 @@ def risk_of(root, start, changed):
         level = found if matched else "low"
     begin = start.get("risk") if start.get("risk") in LEVELS else "medium"
     effective = max(begin, level, key=LEVELS.index)
-    return {"start": begin, "changed": level, "effective": effective, "rules": matched}
+    high = sorted(f for f in changed or [] if any(herd_triage.glob_match(f, g) for g in rules.get("high", [])))
+    return {"start": begin, "changed": level, "effective": effective, "rules": matched} | (
+        {"high_files": high} if high else {})
+
+
+NOT_CHECKED = "whether it is worth building, UI and UX, maintainability, security"
+
+
+def not_checked_line(ev):
+    """Issue #426: what no check can show, for the human reviewer, with the changed files under `[floor] high` paths."""
+    high = (ev.get("risk") or {}).get("high_files") or []
+    more = f" and {len(high) - 10} more" if len(high) > 10 else ""
+    return f"Not checked by Herd: {NOT_CHECKED}" + (
+        f"; changed high-risk files to review: {', '.join(high[:10])}{more}" if high else "")
 
 
 def _elapsed(began):
@@ -2571,7 +2584,8 @@ def _verify_inputs(root, slug, notes):
     return hashlib.sha1(json.dumps([read, state, owned_files(root, slug)], sort_keys=True).encode()).hexdigest()
 
 
-RED_STATE = ("red.json", "frozen.json")  # the red-first record herd done re-reads (issue #414)
+RED_STATE = ("red.json", "frozen.json", "red-tests.json")  # the red-first record herd done re-reads (#414, #420)
+RED_TEST_MAX = 200_000  # bytes: a larger new test file is not copied at the red run
 
 
 def _state_files(d):
@@ -2672,6 +2686,7 @@ def verify(root, slug, refreeze=True):  # noqa: C901
             "failing_ids": [r["id"] for r in checked if r["status"] == "failing"],
             "code_before": None if mine is None else [f for f in mine if is_code(f, root)], "seen": mine or [],
             "stashed": _stashed_since(root, start.get("stashes"), snap)}))
+        (d / "red-tests.json").write_text(json.dumps(_new_tests(root, start.get("head"), mine or [])))
     red = _state(red_path, {}) or None
     red_unreadable = sorted(set(lost)) or False
     hidden = []  # code that existed before the first verify but was moved aside for it (mv keeps the mtime)
@@ -2948,7 +2963,7 @@ def final_report(root, slug, ev, notes):
             f"Not proven: {'; '.join(gaps) if gaps else 'nothing open'}.",
             f"Caveats: {'; '.join(caveats) if caveats else 'none'}.",
             f"Decisions: {' | '.join(decisions) if decisions else 'none recorded'}.",
-            f"Limits: {(ev.get('known_limits') or 'none stated').rstrip('.')}.", *example]
+            f"Limits: {(ev.get('known_limits') or 'none stated').rstrip('.')}. {not_checked_line(ev)}.", *example]
 
 
 def load_notes(root, slug):
@@ -3146,6 +3161,7 @@ def report(ev, notes=None):  # noqa: C901
         lines.append(f"Test budget: {ev['test_budget']}")
     if ev.get("known_limits"):
         lines.append(f"Known limits: {ev['known_limits']}")
+    lines.append(not_checked_line(ev))
     if ev.get("inputs"):
         lines.append(inputs_line(ev["inputs"]))
     if ev.get("route") not in LIGHT_ROUTES:
@@ -3331,6 +3347,8 @@ def pr_body(root, slug):  # noqa: C901
         gaps.append(f"- {len(w)} `herd check` warning{'s' if len(w) != 1 else ''}"
                     + (f", first: {w[0]}" if len(w) > 1 else f": {w[0]}"))
     lines += ["", "## What is not proven", ""] + (gaps or ["- Nothing recorded, which is unusual: ask what the checks miss"])
+    what = not_checked_line(ev).removeprefix("Not checked by Herd: ")
+    lines += ["", "## Not checked by Herd", "", what[0].upper() + what[1:] + "."]
     lines += owned_lines(ev)
     details = [f"Route: {ev.get('route', 'standard')}"]
     if ev.get("red"):
@@ -3740,6 +3758,7 @@ def stop_line(rec):
 GUARD_STATE = ("evidence.json", "notes.jsonl", "start.json", "red.json", "frozen.json", "green.json", "fails.json",
                "stopped.json", "cancelled", "started", "request.md", "base", "branch", "pr",
                "design.json", "owned.json", "evidence.md",  # evidence.md: written by `herd done` (#382)
+               "red-tests.json",  # the test files written before the red run (#420)
                "supervise.json", "acceptance.json",  # written by `herd supervise` (#385, #386)
                "stops.jsonl", "done-refused", "regression.json")  # the Stop hook's record and what it reads (#383)
 # the design's list, with .env and .env.* in every folder (a monorepo keeps apps/web/.env) and .git itself
@@ -4601,23 +4620,45 @@ def _test_path(path):
     return bool(parts) and not {"fixtures", "testdata"} & low and (bool(TEST_DIRS & low) or bool(TEST_FILE.match(parts[-1])))
 
 
-def weakened_tests(root, start):
-    """{path: (checks removed or changed, skips added)} for the test files that existed at `herd init` and that the
-    task changed so that a line checking or defining a test (TEST_LINE) is gone or changed, or a skip (SKIP_LINE) is
-    added; a deleted test file loses all its checks. A line moved or re-indented is not a change; added tests are
-    not either. {} when git cannot tell (no commit at init)."""
+def _new_tests(root, head, mine):
+    """Issue #420: the test files the task created before its red run, as they were then ({path: text}). The
+    designer writes them; `herd done` compares the builder's later edits with this copy."""
+    out = {}
+    for f in mine:
+        if not _test_path(f) or (head and not subprocess.run(["git", "cat-file", "-e", f"{head}:./{f}"], cwd=root,
+                                                             capture_output=True).returncode):
+            continue  # not a test file, or it existed at init: weakened_tests reads git for those
+        try:
+            data = (Path(root) / f).read_bytes()
+        except OSError:
+            continue
+        if len(data) <= RED_TEST_MAX and b"\0" not in data[:8000]:
+            out[f] = data.decode(errors="replace")
+    return out
+
+
+def weakened_tests(root, start, red_tests=None):
+    """{path: (checks removed or changed, skips added)} for the test files that existed at `herd init` (or that the
+    task wrote before its red run, red_tests: issue #420) and that the task changed so that a line checking or
+    defining a test (TEST_LINE) is gone or changed, or a skip (SKIP_LINE) is added; a deleted test file loses all its
+    checks. A line moved or re-indented is not a change; added tests are not either. {} when git cannot tell (no
+    commit at init)."""
     head = start.get("head")
     if not head:
         return {}
     mine = task_changes(root, start, _since(root, head, git_state(root))) or []
+    red_tests = red_tests or {}
     out = {}
-    for f in mine:
+    for f in sorted(set(mine) | set(red_tests)):
         if not _test_path(f):
             continue
         p = subprocess.run(["git", "show", f"{head}:./{f}"], cwd=root, capture_output=True)
-        if p.returncode or b"\0" in p.stdout[:8000]:
-            continue  # new since init, or binary
-        old = p.stdout.decode(errors="replace").splitlines()
+        if p.returncode and isinstance(red_tests.get(f), str):
+            old = red_tests[f].splitlines()  # written before the red run, after init
+        elif p.returncode or b"\0" in p.stdout[:8000]:
+            continue  # new since init and after red, or binary
+        else:
+            old = p.stdout.decode(errors="replace").splitlines()
         try:
             new = (Path(root) / f).read_text(errors="replace").splitlines()
         except OSError:
@@ -4651,7 +4692,8 @@ def weakened_lines(root, slug, start, notes):
     """`herd done` refuses an existing test file whose checks the task removed, changed or skipped, unless a
     `test-change` note gives the request's words for it (rule existing-tests-changed). Existing tests guard behaviour
     the request did not ask to change: a run that rewrites them to fit its own change hides a regression."""
-    weak = weakened_tests(root, start)
+    red_tests = _state(Path(_dir(root, slug)) / "red-tests.json", {})
+    weak = weakened_tests(root, start, red_tests if isinstance(red_tests, dict) else {})
     request = _request_text(root, slug) if weak else None
     changes = [n for n in notes if n.get("kind") == "test-change"]
     out = []
@@ -4660,7 +4702,8 @@ def weakened_lines(root, slug, start, notes):
             continue
         what = ", ".join(x for x in (f"{removed} check line{'s' * (removed != 1)} removed or changed" if removed else "",
                                      f"{skips} skip{'s' * (skips != 1)} added" if skips else "") if x)
-        out.append(f"existing test file {f} was weakened since `herd init` ({what}): existing tests guard behaviour "
+        since = "the red run" if f in red_tests else "`herd init`"
+        out.append(f"existing test file {f} was weakened since {since} ({what}): existing tests guard behaviour "
                    "the request did not ask to change. Restore them and fix the code instead; if the request asks for "
                    f"this change, quote its words with `herd note --test-change \"{f}: <the request's words>\"`")
     return out

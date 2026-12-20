@@ -104,6 +104,7 @@ import os
 import re
 import shlex
 import shutil
+import tempfile
 import subprocess
 import time
 import tomllib
@@ -2621,7 +2622,8 @@ def verify(root, slug, refreeze=True):  # noqa: C901
     d = _dir(root, slug)
     owned_on = _owned_marked(root, slug, task)  # owned.json is written by the first verify, read before red.json
     owned_first = not (d / "red.json").exists() and not (d / "evidence.json").exists()
-    outputs = set((_state(_dir(root, slug) / "evidence.json", {}) or {}).get("check_outputs") or [])
+    prev = _state(_dir(root, slug) / "evidence.json", {}) or {}
+    outputs = set(prev.get("check_outputs") or [])
     before = _work_files(root, git_state(root), outputs)  # what the checks see (issue #413); reuses this command's read
     results = []
     checks_began = time.monotonic()
@@ -2775,8 +2777,94 @@ def verify(root, slug, refreeze=True):  # noqa: C901
           "fix_size": size, "changed_by_checks": moved, "check_outputs": made,
           "named_files": named_files(root, slug), "not_docs": not_docs} | ({"declared": declared} if declared else {}) \
         | ({"fixed_checks": fixed_checks} if fixed_checks else {})
+    flaky = _flaky(prev, ev)
+    if flaky:
+        ev["flaky"] = flaky
     (d / "evidence.json").write_text(json.dumps(ev, indent=2))
     return ev
+
+
+def counter_check(root, slug):
+    """Issue #422, break it on purpose: copy the work (no .git, no .herd) to a temporary folder, put the task's
+    changed code files (not tests) back as they were at `herd init`, and run every criterion check and attack command
+    there. A check that still passes there does not show the change. Writes counter.json, tied to the evidence's
+    content id; the working tree is never written. Returns the record."""
+    ev = load_evidence(root, slug)
+    if ev is None or _stale(root, slug, ev):
+        raise ValueError("run `herd verify` first: --counter checks the evidence of the current work")
+    start = _state(_dir(root, slug) / "start.json", {}) or {}
+    head = start.get("head")
+    if not head:
+        raise ValueError("--counter needs the commit at `herd init`: this task has none")
+    mine = task_changes(root, start, changed_since(root, head)) or []
+    code = sorted(f for f in mine if is_code(f, root) and not _test_path(f))
+    if not code:
+        raise ValueError("--counter found no changed code file to put back: nothing to break")
+    checks = [(r["id"], r["check"]) for r in ev["results"] if r["check"].strip()]
+    checks += [(f"attack {a['attack']}", a["check"]) for a in ev.get("attacks") or [] if a.get("check")]
+    with tempfile.TemporaryDirectory(prefix="herd-counter-") as tmp:
+        work = Path(tmp) / "work"
+        shutil.copytree(root, work, symlinks=True, ignore=lambda d, names: [
+            n for n in names if (Path(d) == Path(root) and n in (".git", ".herd")) or n == "__pycache__"
+            or not (os.path.islink(os.path.join(d, n)) or os.path.isfile(os.path.join(d, n))
+                    or os.path.isdir(os.path.join(d, n)))])
+        for f in code:
+            old = subprocess.run(["git", "show", f"{head}:./{f}"], cwd=root, capture_output=True)
+            target = work / f
+            if target.is_symlink() or target.exists():
+                target.unlink()
+            if not old.returncode:  # a file new since init is removed
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(old.stdout)
+        ran = [{"id": cid, "check": cmd, "exit_code": run_check(work, cmd, DEFAULT_TIMEOUT)[0]} for cid, cmd in checks]
+    rec = {"at": now(), "content": ev.get("content"), "task_sha": ev["task_sha"], "reverted": code,
+           "checks": ran, "passes_without": [x["id"] for x in ran if x["exit_code"] == 0]}
+    (_dir(root, slug) / "counter.json").write_text(json.dumps(rec, indent=2) + "\n")
+    return rec
+
+
+def counter_record(root, slug, ev):
+    """counter.json when it was made on the work this evidence describes, else None."""
+    rec = _state(Path(_dir(root, slug)) / "counter.json", None)  # Path: tests mock _dir with a str
+    return rec if (isinstance(rec, dict) and rec.get("content") and rec.get("content") == ev.get("content")
+                   and rec.get("task_sha") == ev.get("task_sha")) else None
+
+
+def counter_lines(root, slug, ev):
+    """The criteria that pass without the change, from a counter.json of this evidence: refused at high risk, and C1
+    on the fix route (rule passes-without-change)."""
+    rec = counter_record(root, slug, ev)
+    if rec is None:
+        return []
+    ids = [i for i in rec.get("passes_without") or [] if not str(i).startswith("attack ")]
+    if (ev.get("risk") or {}).get("effective") != "high":
+        ids = [i for i in ids if ev.get("route") == "fix" and i == "C1"]
+    return [f"{i} passes with the task's code put back as it was at `herd init` (`herd verify --counter`): its check "
+            "does not show the change; make it test the new behaviour" for i in ids]
+
+
+FLAKY_SAME = ("content", "task_sha", "verified_inputs", "named_files", "owned_files")
+
+
+def _flaky(prev, ev):
+    """Issue #421: {criterion id: when} for checks whose status flipped between two verifies of the same work (same
+    content id, task.toml, inputs and named files). A mark stays for the task: only a note gives its cause."""
+    marks = dict(prev.get("flaky") or {}) if isinstance(prev.get("flaky"), dict) else {}
+    if not (isinstance(prev, dict) and prev.get("content") and all(prev.get(k) == ev.get(k) for k in FLAKY_SAME)):
+        return marks
+    before = {r.get("id"): r for r in prev.get("results") or [] if isinstance(r, dict)}
+    for r in ev["results"]:
+        b = before.get(r["id"])
+        if b and b.get("check") == r["check"] and {b.get("status"), r["status"]} == {"passing", "failing"}:
+            marks.setdefault(r["id"], ev["at"])
+    return marks
+
+
+def flaky_open(ev, notes):
+    """The flaky criteria with no `herd note --fixed "<id>: <cause>"` logged at or after the mark."""
+    return [cid for cid, at in sorted((ev.get("flaky") or {}).items())
+            if not any(n.get("kind") == "fixed" and str(n.get("text", "")).split(":", 1)[0].strip() == cid
+                       and str(n.get("at", "")) >= str(at) for n in notes)]
 
 
 def _check_programs(attack, check, programs):
@@ -3175,6 +3263,10 @@ def report(ev, notes=None):  # noqa: C901
         lines.append(f"Test budget: {ev['test_budget']}")
     if ev.get("known_limits"):
         lines.append(f"Known limits: {ev['known_limits']}")
+    if ev.get("counter_passes"):
+        lines.append("Pass without the change (`herd verify --counter`): " + ", ".join(ev["counter_passes"]))
+    if ev.get("flaky"):
+        lines.append("Flaky checks (passed and failed on the same work): " + ", ".join(sorted(ev["flaky"])))
     fixed = [n for n in ev.get("notes") or [] if n.get("kind") == "fixed"]
     if any(n.get("check") for n in fixed):
         lines.append("Fixed with a test: " + "; ".join(f"{_clip(x['text'], 80)} ({x['status']})"
@@ -3782,7 +3874,7 @@ def stop_line(rec):
 GUARD_STATE = ("evidence.json", "notes.jsonl", "start.json", "red.json", "frozen.json", "green.json", "fails.json",
                "stopped.json", "cancelled", "started", "request.md", "base", "branch", "pr",
                "design.json", "owned.json", "evidence.md",  # evidence.md: written by `herd done` (#382)
-               "red-tests.json",  # the test files written before the red run (#420)
+               "red-tests.json", "counter.json",  # red-run test copies (#420), `herd verify --counter` (#422)
                "supervise.json", "acceptance.json",  # written by `herd supervise` (#385, #386)
                "stops.jsonl", "done-refused", "regression.json")  # the Stop hook's record and what it reads (#383)
 # the design's list, with .env and .env.* in every folder (a monorepo keeps apps/web/.env) and .git itself
@@ -3840,6 +3932,10 @@ RULES = (
     ("checks-changed-work", "evidence", "a check or attack changed a work file while verify ran (issue #413)"),
     ("zero-tests", "evidence", "a criterion's check passed but ran zero tests or skipped every test (issue #410)"),
     ("none-proven", "evidence", "no criterion has a check that ran and passed (issue #410)"),
+    ("passes-without-change", "evidence", "at high risk (or C1 on the fix route), `herd verify --counter` found a "
+     "check that passes with the task's code put back (issue #422)"),
+    ("flaky-check", "evidence", "a criterion's check passed and failed on the same work, with no note giving the "
+     "cause (issue #421)"),
     ("fixed-check-failing", "evidence", "the check of a `herd note --fixed` fails: the fixed bug is back (issue "
      "#423)"),
     ("declared-check-failing", "evidence", "the typecheck or build herd.toml [environment] declares fails (issue "
@@ -4812,6 +4908,11 @@ def problems(root, slug):  # noqa: C901
     if rule_on("zero-tests"):  # issue #410: an empty or all-skipped run proves nothing
         out += [f"{cid} ran zero tests (or skipped every test it found), so it proves nothing: make its check run "
                 "the tests that show it" for cid in empty]
+    if rule_on("passes-without-change"):
+        out += counter_lines(root, slug, ev)
+    if rule_on("flaky-check"):
+        out += [f"{cid} passed and failed on the same work (flaky): find the cause, fix it, and log it with "
+                f"`herd note --fixed \"{cid}: <the cause>\"`" for cid in flaky_open(ev, load_notes(root, slug))]
     if rule_on("fixed-check-failing"):
         out += [f"the check of fixed note \"{_clip(x['text'], 60)}\" fails (exit {x['exit_code']}): the bug it fixed is "
                 "back; fix the code, then `herd verify`" for x in ev.get("fixed_checks") or [] if x["status"] != "passing"]
@@ -4957,7 +5058,8 @@ USAGE = {
     "detect": "herd detect",
     "preflight": "herd preflight   (report project commands and missing declared environment prerequisites; read-only)",
     "lint": "herd lint [--suggest]   (without --suggest: the PostToolUse hook, reads hook JSON on stdin)",
-    "verify": "herd verify [slug] [--verbose] [--fresh] [--red] [--only <id>]   (an unchanged tree runs no check unless --fresh; "
+    "verify": "herd verify [slug] [--verbose] [--fresh] [--red] [--only <id>] [--counter]   (an unchanged tree runs no check "
+              "unless --fresh; --counter: run the checks with the task's code put back as at init (issue #422); "
               "--red: before any code, exit 0 only if every check fails; "
               "--only: run one criterion or attack, write nothing; refreshes the task's PR description)",
     "status": "herd status [slug] [--json]   (--json: the stop record, or null)",
@@ -5141,6 +5243,12 @@ def main(argv):  # noqa: C901
                     print(f"herd lint: skipped after an error: {e!r}"[:300].replace("\n", " "), file=sys.stderr)
                 if out:
                     print(json.dumps(out))
+        elif cmd == "verify" and "--counter" in args:
+            rec = counter_check(root, _slug_arg(root, [a for a in args if a != "--counter"]))
+            print(f"put back {len(rec['reverted'])} code file{'s' * (len(rec['reverted']) != 1)} as at `herd init`; "
+                  f"{len(rec['passes_without'])} of {len(rec['checks'])} checks still pass without the change")
+            for x in rec["checks"]:
+                print(f"  {x['id']} {'passes without the change' if x['exit_code'] == 0 else 'fails without it'}")
         elif cmd == "verify":
             only, args = _opt(args, "--only")
             if only is not None and "--red" in args:
@@ -5179,6 +5287,9 @@ def main(argv):  # noqa: C901
                     w = ev["warnings"]
                     print(f"  {len(w)} herd check warning{'s' if len(w) != 1 else ''}: {w[0]}"
                           + (" (and more: `herd check` lists them)" if len(w) > 1 else ""))
+                for cid in flaky_open(ev, ev.get("notes") or []):
+                    print(f"  {cid} is flaky: it passed and failed on the same work; `herd done` refuses until "
+                          f"`herd note --fixed \"{cid}: <the cause>\"`")
                 for cid in ev.get("escalate") or []:
                     print(f"  {cid} failed {ESCALATE_AFTER} times in a row: ask the human one question (see the run skill)")
                 refresh_pr(root, slug)
@@ -5257,6 +5368,9 @@ def main(argv):  # noqa: C901
                       "commit on the task branch if the project allows it", file=sys.stderr)
             notes = load_notes(root, slug)
             ev["design"] = design_line(root, slug)
+            counter = counter_record(root, slug, ev)
+            if counter:
+                ev["counter_passes"] = counter.get("passes_without") or ["none"]
             record = regression_baseline(root, slug)
             summary = ("all baseline passes retained" if regression.get("status") == "recorded"
                        else ("not checked (rule disabled)" if not rule_on("regression")

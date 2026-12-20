@@ -46,6 +46,14 @@ proven, two refusals of correct work, and races between lifecycle commands. Each
 - `herd verify` runs the `typecheck` and `build` commands `herd.toml` `[environment]` declares, not red first; the
   report shows them, and `herd done` refuses while one fails (rule `declared-check-failing`). Projects that declare
   neither see no change (#428).
+- A check that passes on one verify and fails on another of the same work (same content id, task.toml, inputs and
+  named files, as `herd verify --fresh` shows) is marked flaky. `herd verify` says so, the report lists it, and
+  `herd done` refuses it until `herd note --fixed "<id>: <the cause>"` (rule `flaky-check`). A status change that
+  follows a change to the work is not a flake (#421).
+- `herd verify --counter` breaks it on purpose: in a temporary copy (the working tree is never written) it puts the
+  task's changed code files, not tests, back as they were at `herd init` and runs every criterion check and attack
+  command there. The report lists the checks that still pass, which do not show the change; at high risk (and for C1
+  on the fix route) `herd done` refuses them (rule `passes-without-change`) (#422).
 
 ## 0.24.2
 

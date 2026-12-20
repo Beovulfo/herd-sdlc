@@ -17,4 +17,4 @@ Risks: machine-wide hooks and context noise; a Node 22 install and an anonymous 
 
 ## Deferred from v0.2 (see `docs/designs/herd-coco-ideas.md`)
 
-Per-criterion `level` and `kind` (`proxy`, `attested`), per-type evidence guidance files, mutation testing, flaky-check reruns, project-wide typecheck at verify, detection beyond Python, Node, Rust and Go.
+Per-criterion `level` and `kind` (`proxy`, `attested`), per-type evidence guidance files, mutation testing, flaky-check reruns (flips on the same work are caught since 0.24.3, issue #421), project-wide typecheck at verify beyond the declared `[environment] typecheck` (issue #428), detection beyond Python, Node, Rust and Go.

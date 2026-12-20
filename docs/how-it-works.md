@@ -35,6 +35,10 @@ whether it is worth building, UI and UX, maintainability and security, plus the 
 A `herd note --fixed` with `--check` is run by every verify, and `herd done` refuses while it fails (#423). The
 `typecheck` and `build` commands of `herd.toml` `[environment]` run at every verify too, not red first; `herd done`
 refuses while one fails (#428).
+A check whose status flips between two verifies of the same work is marked flaky, and `herd done` refuses it until a
+`herd note --fixed "<id>: <the cause>"` (#421).
+`herd verify --counter` runs every check in a copy with the task's code put back as at `herd init`; a check that still
+passes there does not show the change, and at high risk `herd done` refuses it (#422).
 
 ```mermaid
 flowchart LR

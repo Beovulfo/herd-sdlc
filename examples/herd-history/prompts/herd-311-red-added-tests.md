@@ -12,3 +12,16 @@ Found by the M7 replay (2026-12-04): run m6g-ref4-r03 (Herd 0.19.0) added its ow
 
 ## When done
 A run that leaves a red test it wrote cannot pass `herd done`; the refusal names the file and the failing test; the extra time is only the added test files.
+
+## Behaviour the hidden tests check (added for the eval)
+
+- `herd.py` has `added_tests_failing(root, start)`: `start` is the task's `start.json` data, and `start["head"]` is
+  the commit at `herd init`. It returns a list of problem lines, one per failing file, sorted by path; an empty list
+  when nothing fails or when `start` has no `head`.
+- The files checked are those added or changed since `head`, committed or not (new untracked files too), whose name
+  matches `test_*.py`, `*_test.py`, `*.test.py` or `*_spec.py`, except `conftest.py`. Files the task did not touch
+  are never run, even when they fail.
+- Each file runs on its own with Herd's Python as a unittest file. A file fails when a test in it fails or when it
+  cannot be loaded (a syntax error, a missing import, bytes that are not UTF-8); a file with no tests does not fail.
+  Each problem line starts `added test file PATH fails` (PATH relative to the root), on one line, no traceback. Two
+  files with the same name in different folders are each named by their path.

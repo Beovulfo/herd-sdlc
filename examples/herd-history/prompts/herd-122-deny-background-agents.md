@@ -28,3 +28,16 @@ An empty git repo, `herd init t g --quick true`, then a PreToolUse hook input `{
 
 ## Not in scope
 Letting the Stop gate tell a legitimate wait (a background Bash run) from a stuck agent needs to know whether the Stop hook input exposes running background tasks; that is unverified and needs a spike first.
+
+## Behaviour the hidden tests check (added for the eval)
+
+- The deny applies whenever `tool_name` is `Agent`, `subagent_type` is exactly `herd:herd-builder` or
+  `herd:herd-designer`, and `run_in_background` is not the boolean `false` (absent, `true`, `null`, `0`, `1`,
+  `"false"` and so on are all denied), with or without an active task. Other tools (such as `Task` or `Read`) and every
+  other subagent type pass.
+- The reason is one line that names `` `TYPE` `` and `` `run_in_background: false` ``.
+- With an active task, each denial adds exactly one `guard` note (`Agent: background TYPE`), and `guard_line` counts
+  them as `Guard: N denied (... background TYPE xN ...)`. With no task, or a cancelled one, the call is still denied
+  but nothing is written (no note, no `.herd` folder).
+- A herd.toml that does not parse, or a notes file that cannot be written, does not stop the deny. Malformed hook input
+  never crashes: exit 0, no output, no traceback.

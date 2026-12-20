@@ -1,11 +1,11 @@
 """The suite's shared metrics: one definition for every block (behaviour evals, implementation benchmarks, SWE-bench,
-refactor, history, adversarial). See docs/evals.md for what each one means and why.
+refactor, history, adversarial, synthetic). See docs/evals.md for what each one means and why.
 
 A run record is a JSON object, the score record the M6 suite already writes (examples/suite/results/m6/scores/),
 with optional extra fields:
 
   task      block source: supermarket-route, bus-transfer, swe-verified, refactor-bench, herd-history, behaviour
-  instance  the case id (defaults to task)       track   "mined" or "adversarial" (herd-history only)
+  instance  the case id (defaults to task)       track   "mined", "adversarial" or "synthetic"
   passed    resolved, as the block's verifier says           usd, min  cost in USD, wall minutes
   result    the verifier's line (FAIL_TO_PASS p/n PASS_TO_PASS p/n, structure=... behaviour=..., RESULT: ...)
   quality, quality_max   implementation benchmarks: hidden-verifier cases passed, of all
@@ -50,7 +50,7 @@ class RecordError(ValueError):
 def block_of(rec):
     task = rec.get("task") or "unknown"
     if task == "herd-history":
-        return "adversarial" if rec.get("track") == "adversarial" else "history"
+        return rec["track"] if rec.get("track") in ("adversarial", "synthetic") else "history"
     return BLOCK_NAMES.get(task, task)
 
 

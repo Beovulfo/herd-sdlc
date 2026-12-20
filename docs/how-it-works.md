@@ -73,7 +73,7 @@ Untrusted input is refused, not tolerated: contradictory entries, or a broken en
 
 The run skill and the agent descriptions ask for `run_in_background: false`, which runs the designer and builder subagents in the foreground where the Agent tool offers the parameter. Interactive sessions by default offer no such parameter and run the spawn in the background, even when the model sends `false` (spike S7, [`docs/spikes/s7-interactive-spawn.md`](spikes/s7-interactive-spawn.md)). No hook holds the session while a background subagent runs: the wait for the completion notification comes from the run skill, which ends the turn. When the parameter is not offered, the run skill says to spawn, end the turn and wait. An orchestrating agent (a subagent that is handed a Herd task) sends the same call: `run_in_background: false` too, plus `agent_id` and `agent_type` in its hook input (spike S6, [`docs/spikes/s6-subagent-agent-call.md`](spikes/s6-subagent-agent-call.md)). A nested `/herd:run` that ends in a `herd done` refusal for a missing design is not proven to work; the route proven to work is to start a headless `claude -p "/herd:run ..."` session in the project and take its result.
 
-`herd done` writes the evidence report. With `herd pr` (opt-in) that report is the pull request description; Herd never merges. Once the PR exists, every `herd verify` rewrites that description from the latest evidence (body only; a failed `gh` call is one warning line). Lines after Herd's footer line, such as `Closes #N`, are kept, also by `herd pr` and `herd done`. A ready request (no `--draft`) makes the PR ready for review only when its checks are green: `herd pr` reads them with `gh pr checks` (the `name`, `state` and `bucket` fields). A red check keeps or turns the PR a draft and `herd pr` exits 1 naming the check. A running check keeps it a draft and prints `gh pr ready BRANCH` for once it is green. A repository with no CI is marked ready as before (issue #325). `herd pr --draft` opens a draft and `--milestone NAME` sets the milestone, on a new or an open PR; a flag left out changes nothing, and any other flag is refused before anything is pushed. During a task the guard denies `git push` and names `herd pr` instead.
+`herd done` writes the evidence report. With `herd pr` (opt-in) that report is the pull request description; Herd never merges. Once the PR exists, every `herd verify` rewrites that description from the latest evidence (body only; a failed `gh` call is one warning line). Lines after Herd's footer line, such as `Closes #N`, are kept, also by `herd pr` and `herd done`. A ready request (no `--draft`) makes the PR ready for review only when its checks are green: `herd pr` reads them with `gh pr checks` (the `name`, `state` and `bucket` fields). A red check keeps or turns the PR a draft and `herd pr` exits 1 naming the check. A running check keeps it a draft. A draft Herd made for red or running checks is marked ready by Herd itself once every check is green: on the next `herd pr` or `herd verify` (state file `pr-ci-draft`). A draft asked for with `--draft`, or made by a person, stays a draft. A repository with no CI is marked ready as before (issue #325). `herd pr --draft` opens a draft and `--milestone NAME` sets the milestone, on a new or an open PR; a flag left out changes nothing, and any other flag is refused before anything is pushed. During a task the guard denies `git push` and names `herd pr` instead.
 
 ## Models
 
@@ -229,13 +229,17 @@ The regression check at `herd done` blocks a test that newly fails as well as a 
 never saw (collected only now, such as a conditionally registered test or a new parameter) or saw skipped (issue
 #416). Tests that already failed at init stay allowed.
 
+`herd init` waits at most 60 s for the baseline. A slower suite finishes it in the background, in a temporary worktree of the start commit plus the tracked changes present at init (`git stash create`), and writes `baseline.json`; `herd done` waits for it, up to the suite's `timeout_s`. If that process is gone without a result, `herd done` takes the baseline again itself.
+
+After the first verify the guard denies an edit tool that changes the check of a human criterion in `task.toml`, and says which check to keep: `herd done` would refuse it (`human-check-changed`), and only the human can settle that. A `herd note --human-change` for that id lets the edit through, and narrowing a shared human check stays allowed. A shell write to `task.toml` is not read by the guard; `herd done` still refuses it and names the frozen check.
+
 **Early stops (issue #383).** The full plugins have a Stop hook, `herd stop-record`, that never blocks (the blocking
 gate was removed in issue #297). When a turn ends while a task is active, it appends one line to the task's
 `stops.jsonl`: host, session, whether `herd done` was tried and refused, the evidence state and the open problems
 from the stored evidence. With no active task it writes nothing. The evals count early stops from it before any
 blocking is decided. The hook-free editions have no Stop hook; `herd supervise` is their fallback.
 
-`supervise.json`, `acceptance.json`, `stops.jsonl` and `done-refused` are Herd's state: the guard denies an agent's
+`supervise.json`, `acceptance.json`, `stops.jsonl`, `done-refused`, `baseline.json` and `pr-ci-draft` are Herd's state: the guard denies an agent's
 edits to them.
 
 How supervise, the agent, its hooks, the CLI and the state connect: [architecture](architecture.md).

@@ -2,6 +2,24 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.24.6
+
+Three gate gaps closed in code, found in the CE smokes and the end-to-end review.
+
+- A slow regression suite no longer holds `herd init`: init waits at most 60 s for the baseline, then the baseline
+  finishes in the background, in a temporary worktree of the start commit plus the tracked changes present at init
+  (`git stash create`). `herd done` waits for its `baseline.json`, up to the suite's `timeout_s`, and takes the
+  baseline again itself only when that process is gone without a result. In the 0.24.4 smoke, herd-173 lost 300 s at
+  init and hit the 30-minute cap.
+- After the first verify the guard denies an edit tool (Edit, Write, MultiEdit) that changes the check of a human
+  criterion in `task.toml`, and names the check to keep (rule `guard-human-check`). Before, the edit went through and
+  `herd done` refused it (`human-check-changed`) with a way out only the human could give. A `herd note
+  --human-change` for that id, and narrowing a shared human check, are still allowed. The `herd done` refusal now
+  prints the frozen check, so a shell edit can be undone without asking.
+- A pull request that `herd pr` made a draft for red or running checks is marked ready by Herd once every check is
+  green, on the next `herd pr` or `herd verify` (state file `pr-ci-draft`, guarded). Before, it stayed a draft and
+  the agent had to run `gh pr ready`. A draft asked for with `--draft`, or made by a person, stays a draft.
+
 ## 0.24.5
 
 - Fix (found by the CE smoke on 0.24.4, herd-184): a check with a long inline program, such as

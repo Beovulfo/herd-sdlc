@@ -373,6 +373,8 @@ def lifecycle_lock(root):
 DEFAULT_MODELS = {"design": "sonnet", "build": "haiku"}
 FIX_MODELS = {"design": "haiku", "build": "haiku"}  # the fix route (issue #288): explicit herd.toml [models] keys win
 FIX_LIMIT = (5, 150)  # code files and added lines; 0.18.1 runs: refactors touch at most 4 files and 115 lines
+INIT_BASELINE_S = herd_regression.INIT_BUDGET  # seconds `herd init` waits for the regression baseline
+BACKGROUND_POLL_S = 0.5  # how often `herd done` looks for the background baseline's result
 ADDED_TEST_TIMEOUT = 120  # seconds for each added or changed test file that `herd done` runs (issue #311)
 DESIGNER, BUILDER = "herd:herd-designer", "herd:herd-builder"  # plugin agents: a project's own copy does not count
 SESSION_FILE = "herd-session.json"  # in the checkout's git dir: the session log the pre-init hook last saw, and its request
@@ -816,7 +818,8 @@ def init_task(root, slug, goal, quick_check=None, request=None, seen_in=None, fi
         models = FIX_MODELS | explicit_models(root) if fix else standard
         if hook_free and not codex:  # the hook-free Claude package: one Sonnet session, no model split
             models = HOOK_FREE_MODELS
-        regression = herd_regression.baseline(root)
+        regression = herd_regression.baseline(root, INIT_BASELINE_S)
+        background = herd_regression.over_budget(regression, INIT_BASELINE_S)
         d.mkdir(parents=True)
         (d / "task.toml").write_text(text)
         (d / "started").write_text(now() + "\n")
@@ -826,6 +829,11 @@ def init_task(root, slug, goal, quick_check=None, request=None, seen_in=None, fi
         head = _git(root, "rev-parse", "HEAD").decode().strip() or None  # red first: what changed since here
         # ponytail: hashes every uncommitted file once at init (about 1 s per 20k small files); a git stat cache if slower
         changed = changed_since(root, head) or []
+        if background and head:  # a slow suite: init returns now, and the baseline finishes in the background
+            commit = herd_regression.snapshot(root, head)
+            regression = dict(regression, background=commit, reason=f"the suite took over {INIT_BASELINE_S} s at "
+                              "herd init: it finishes in the background, and `herd done` waits for it")
+            herd_regression.start_background(root, d / "baseline.json", regression, commit)
         record = None if hook_free else _preinit_path(seen_in or root, slug, codex=codex)
         edits = _take_preinit(root, record, changed)  # what this session edited before init is the agent's
         dirty = {f: _file_sha(root, f) for f in changed if f not in edits}  # already there: not the agent's,
@@ -3658,21 +3666,27 @@ def _ready_gate(root, slug, branch, url, existing, created_draft):
         verdict, failed = _ci_verdict(root, branch)
     except ValueError as e:
         verdict, failed = "unreadable", [str(e)]
+    marker = _dir(root, slug) / "pr-ci-draft"  # Herd made this PR a draft for its checks: it makes it ready too
     if verdict == "green":
-        if created_draft:
+        if created_draft or (existing and marker.exists() and _is_draft(root, url)):
             p = _run_tool(root, ["gh", "pr", "ready", branch])
             if p.returncode:
                 raise ValueError(f"`gh pr ready` failed: {(p.stderr or p.stdout).strip()[-500:]}")
+        marker.unlink(missing_ok=True)
         return url
-    if not created_draft and (not existing or not _is_draft(root, url)):
+    if created_draft:
+        marker.write_text(url + "\n")
+    elif not existing or not _is_draft(root, url):
         _back_to_draft(root, branch)  # ready (created ready, or open and not a draft): keep it a draft
+        marker.write_text(url + "\n")
+    again = (f"once its checks are green, `herd pr {slug}` or the next `herd verify` marks it ready (by hand: "
+             f"gh pr ready {branch})")
     if verdict == "wait":
-        print(f"herd pr: checks still running; the pull request stays a draft. Once green, run: gh pr ready {branch}",
-              file=sys.stderr)
+        print(f"herd pr: checks still running; the pull request stays a draft; {again}", file=sys.stderr)
         return url
     if verdict == "red":
         raise CiBlocked(f"checks failed: {', '.join(failed)}; the pull request stays a draft ({url}). Fix them, "
-                        f"run `herd pr {slug}` again, and once its checks are green: gh pr ready {branch}")
+                        f"run `herd pr {slug}` again; {again}")
     raise CiBlocked(f"checks could not be read ({failed[0]}); the pull request stays a draft ({url}). "
                     f"Run `herd pr {slug}` again")
 
@@ -3682,6 +3696,7 @@ def _settle(root, slug, branch, url, existing, draft, created_draft):
     goes through the gate (issue #325)."""
     if not draft:
         return _ready_gate(root, slug, branch, url, existing, created_draft)
+    (_dir(root, slug) / "pr-ci-draft").unlink(missing_ok=True)  # a draft asked for stays one
     if existing:
         _back_to_draft(root, branch)
     return url
@@ -3752,6 +3767,27 @@ def refresh_pr(root, slug):
     if warning:  # only when the edit worked: a failed one has its own single line
         print(warning, file=sys.stderr)
     print("pr: description refreshed")
+    ready_when_green(root, slug, url)
+
+
+def ready_when_green(root, slug, url):
+    """After `herd verify`: a PR that `herd pr` made a draft for red or running checks is marked ready once they are
+    all green. Never fails verify: a problem is one warning line, and the PR stays a draft."""
+    marker = _dir(root, slug) / "pr-ci-draft"
+    if not marker.exists() or marker.read_text().strip() != url:
+        return
+    try:
+        branch = _git(root, "rev-parse", "--abbrev-ref", "HEAD").decode().strip()
+        if branch != task_branch_name(root, slug) or _ci_verdict(root, branch)[0] != "green":
+            return
+        if _is_draft(root, url):
+            p = _run_tool(root, ["gh", "pr", "ready", url])
+            if p.returncode:
+                raise ValueError(f"`gh pr ready` exit {p.returncode}: {p.stderr or p.stdout}")
+            print("pr: checks are green, marked ready for review")
+        marker.unlink(missing_ok=True)
+    except (subprocess.TimeoutExpired, *STATE_ERRORS) as e:
+        print(f"warning: pull request not marked ready: {' '.join(str(e).split())[:300]}", file=sys.stderr)
 
 
 # ---- lint hook ------------------------------------------------------------
@@ -3881,7 +3917,8 @@ GUARD_STATE = ("evidence.json", "notes.jsonl", "start.json", "red.json", "frozen
                "design.json", "owned.json", "evidence.md",  # evidence.md: written by `herd done` (#382)
                "red-tests.json", "counter.json",  # red-run test copies (#420), `herd verify --counter` (#422)
                "supervise.json", "acceptance.json",  # written by `herd supervise` (#385, #386)
-               "stops.jsonl", "done-refused", "regression.json")  # the Stop hook's record and what it reads (#383)
+               "stops.jsonl", "done-refused", "regression.json",
+               "baseline.json", "baseline.json.tmp", "pr-ci-draft")  # background baseline, a draft for red CI  # the Stop hook's record and what it reads (#383)
 # the design's list, with .env and .env.* in every folder (a monorepo keeps apps/web/.env) and .git itself
 GUARD_PATHS = ("**/.env", "**/.env.*", "**/*.pem", "**/*.key", "**/id_rsa*", ".git", ".git/**")  # herd.toml only adds
 ENV_TEMPLATES = ("**/.env.example", "**/.env.sample", "**/.env.template", "**/.env.dist")  # committed, no secrets
@@ -3973,6 +4010,7 @@ RULES = (
     ("guard-herd-plugin", "guard", "the installed Herd plugin is edited"),
     ("guard-hook-command", "guard", "a herd hook command (preinit, guard, design-hook) is run by hand"),
     ("guard-command", "guard", "a command the guard forbids (git push, reset --hard, gh pr merge and the rest)"),
+    ("guard-human-check", "guard", "an edit tool changes the check of a frozen human criterion in task.toml"),
     ("guard-protected-path", "guard", "a protected path (.env, keys, .git, or [guard] protected_paths)"),
     ("guard-init-first", "guard", "an edit in the project (edit tools or a shell write) after /herd:run before `herd init` or `herd reopen` ran"),
     ("guard-done-final", "guard", "an edit in the project after this /herd:run session's `herd done`, before `herd reopen`"),
@@ -4388,7 +4426,8 @@ def guard(root, hook):  # noqa: C901
     here = cwd
     if tool in EDIT_TOOLS:
         path = inp.get("file_path") or inp.get("notebook_path")
-        hit = (_session_log(path) or _protected(root, cwd, path, globs)) if isinstance(path, str) and path else None
+        hit = ((_session_log(path) or _protected(root, cwd, path, globs) or _human_check_edit(root, slug, cwd, tool, path, inp))
+               if isinstance(path, str) and path else None)
     elif tool == "apply_patch" and isinstance(inp.get("command"), str):
         hit = next((h for p in _patch_targets(inp["command"])
                     if (h := _session_log(p) or _protected(root, cwd, p, globs))), None)
@@ -4423,6 +4462,54 @@ def guard(root, hook):  # noqa: C901
             if hit:
                 break
     return _deny(root, slug, tool, *hit) if hit else None
+
+
+def _edited_text(tool, inp, current):
+    """The file an edit tool would leave, or None when that cannot be told (the edit would fail anyway)."""
+    if tool == "Write":
+        return inp.get("content") if isinstance(inp.get("content"), str) else None
+    edits = inp.get("edits") if tool == "MultiEdit" else [inp] if tool == "Edit" else None
+    if not isinstance(edits, list):
+        return None
+    for e in edits:
+        old, new = (e.get("old_string"), e.get("new_string")) if isinstance(e, dict) else (None, None)
+        if not (isinstance(old, str) and isinstance(new, str) and old and old in current):
+            return None
+        current = current.replace(old, new) if e.get("replace_all") else current.replace(old, new, 1)
+    return current
+
+
+def _human_check_edit(root, slug, cwd, tool, path, inp):
+    """(rule, reason) when an edit tool would change the check of a human criterion frozen at the first verify, which
+    `herd done` refuses (human-check-changed) and only the human can settle: the edit is stopped before it is made.
+    Allowed as `herd done` allows it: narrowing a shared human check, or after a `herd note --human-change` for that
+    id that verify has not used yet. A shell write to task.toml is not read here; `herd done` still refuses it."""
+    d = _dir(root, slug)
+    if (os.path.realpath(os.path.join(cwd, os.path.expanduser(path))) != os.path.realpath(d / "task.toml")
+            or not rule_on("guard-human-check")):
+        return None
+    frozen = _state(d / "frozen.json", None)
+    try:
+        new = tomllib.loads(_edited_text(tool, inp, (d / "task.toml").read_text()) or "")
+    except (OSError, tomllib.TOMLDecodeError, TypeError):
+        return None
+    if not isinstance(frozen, dict) or not isinstance(new.get("criteria"), list):
+        return None
+    now = {c.get("id"): c for c in new["criteria"] if isinstance(c, dict)}
+    shared = {cid for ids in shared_human_checks([dict(c, id=cid) for cid, c in frozen.items() if isinstance(c, dict)])
+              for cid in ids}
+    noted = {n["text"].split(":", 1)[0].strip(): n["at"] for n in load_notes(root, slug) if n.get("kind") == "human-change"}
+    for cid, f in frozen.items():
+        c = now.get(cid)
+        if (not isinstance(f, dict) or f.get("source") != "human" or not isinstance(c, dict)
+                or c.get("check") == f.get("check") or (cid in noted and f.get("by_note") != noted[cid])
+                or (cid in shared and isinstance(c.get("check"), str) and narrows(f["check"], c["check"]))):
+            continue
+        return "human check", (f"Herd guard: the check of human criterion {cid} is frozen since the first herd verify: "
+                               f"`{f.get('check') or ''}`. Keep it; put another check in an agent-proposed "
+                               "criterion. If the human changed it, log their words first with "
+                               f"`herd note --human-change \"{cid}: <their words>\"`.")
+    return None
 
 
 def _herd_verbs(command):
@@ -4877,12 +4964,40 @@ def status_line(root, slug, record):
     return f"verified: the criteria evidence is fresh and passing; not done yet: run herd done{suite}"
 
 
+def _await_background(root, slug, record, timeout):
+    """The background baseline `herd init` started: its record once written, waiting at most the suite's timeout_s
+    (or `timeout`). None when the process is gone without a result, so `herd done` takes it again itself."""
+    path = _dir(root, slug) / "baseline.json"
+    limit = record["spec"]["timeout_s"] if timeout is None else timeout
+    deadline = time.monotonic() + limit
+    while True:
+        got = _state(path, None)
+        if not isinstance(got, dict):
+            return None
+        if got.get("status") != "running":
+            return got
+        if not herd_regression.alive(got.get("pid")):
+            got = _state(path, None)  # it may have written its result just before it ended
+            return got if isinstance(got, dict) and got.get("status") != "running" else None
+        if time.monotonic() >= deadline:
+            return {"status": "unavailable", "reason": f"the background baseline was still running after {limit:g} s "
+                    "of waiting at herd done: run `herd done` again"}
+        time.sleep(BACKGROUND_POLL_S)
+
+
 def _rebuild_baseline(root, slug, record, timeout):
-    """The init baseline was unavailable: run it on the start commit now (herd_regression.rebuild) and keep it in
-    start.json when it is recorded, so later `herd done` calls compare with it. Else the old record, with why."""
+    """The init baseline was unavailable: take the background one `herd init` started (a slow suite), or run it on
+    the start commit now (herd_regression.rebuild), and keep it in start.json when it is recorded, so later
+    `herd done` calls compare with it. Else the old record, with why."""
     path = _dir(root, slug) / "start.json"
     start = _state(path, {})
-    new = herd_regression.rebuild(root, record, start.get("head"), timeout)
+    new = _await_background(root, slug, record, timeout) if record.get("background") else None
+    if new is not None and new.get("status") == "recorded":
+        path.write_text(json.dumps(dict(start, regression=dict(new, spec=record["spec"]))) + "\n")
+        return dict(new, spec=record["spec"])
+    if new is not None:  # still running, or it ran and failed: running it again here would not finish sooner
+        return dict(record, reason=f"{record.get('reason')}; {new.get('reason')}")
+    new = herd_regression.rebuild(root, record, record.get("background") or start.get("head"), timeout)
     if new is None:
         return record
     if new.get("status") == "recorded":
@@ -4955,7 +5070,9 @@ def problems(root, slug):  # noqa: C901
             "restore it exactly as the human wrote it; if the human changed it, record their words with "
             f"`herd note --human-change \"{cid}: <the human's words, quoting the new text>\"`"
             for cid, how in ev.get("human_changed") or []] if rule_on("human-criterion-changed") else []
-    out += [f"the check of human criterion {cid} changed after the first verify: restore it, or, if the human "
+    frozen_now = (_state(Path(_dir(root, slug)) / "frozen.json", {}) or {}) if ev.get("human_checks_changed") else {}
+    out += [f"the check of human criterion {cid} changed after the first verify: restore it to "
+            f"`{(frozen_now.get(cid) or {}).get('check', '')}`, or, if the human "
             f"changed it, record their words with `herd note --human-change \"{cid}: <the criterion text>\"`"
             for cid in ev.get("human_checks_changed") or []] if rule_on("human-check-changed") else []
     out += [f"human criterion {cid} is not a verbatim quote of the request: copy the human's words into its `text` "

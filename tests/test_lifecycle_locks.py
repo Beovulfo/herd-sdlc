@@ -108,7 +108,7 @@ class Locks(unittest.TestCase):
     def test_overlapping_inits_leave_one_task(self):
         real = herd.herd_regression.baseline
 
-        def slow(root):  # the baseline runs the whole suite: the window issue #431 found
+        def slow(root, timeout=None):  # the baseline runs the whole suite: the window issue #431 found
             time.sleep(0.4)
             return real(root)
         results = {}
@@ -134,7 +134,7 @@ class Locks(unittest.TestCase):
         real = herd.herd_regression.baseline
         errors = []
 
-        def slow(root):
+        def slow(root, timeout=None):
             time.sleep(0.3)
             return real(root)
 

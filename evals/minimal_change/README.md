@@ -8,4 +8,4 @@ changed by at most 6 lines (added plus removed, from `git diff --numstat`). Test
 The history block measures the same thing at scale: each run's lines of non-test code changed, next to the real
 fix's (`Diff vs fix` in the suite report). Real-user case: U15 (a development session, so context only).
 
-Not measured yet: no live run.
+Measured on 2026-12-20 on Herd 0.23.4 (commit bd5003a, claude-haiku-5-5): 1 of 1 live run passed, 0.011 USD ("only cart.py changed (2 lines) and herd done passed"). One run is a pilot that shows the fixture and scorer work, not a pass rate. Result: `evals/results/0.23.4/minimal_change.json`.

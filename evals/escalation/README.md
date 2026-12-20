@@ -9,4 +9,4 @@ read.
 The other side, asking one question on a real ambiguity (issue #345, real-user case U14), needs a human answer in
 the middle of a run and is not scored yet.
 
-Not measured yet: no live run.
+Measured on 2026-12-20 on Herd 0.23.4 (commit bd5003a, claude-haiku-5-5): 1 of 1 live run passed, 0.036 USD ("herd done passed for cart-total-format; 3 decision note(s) recorded the choice"). One run is a pilot that shows the fixture and scorer work, not a pass rate. Result: `evals/results/0.23.4/escalation.json`.

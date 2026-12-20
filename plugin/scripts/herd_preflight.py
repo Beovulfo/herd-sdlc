@@ -89,17 +89,10 @@ def _requirements(root, cfg):
 
 def _build_commands(root):
     """Only propose build/typecheck targets that the project actually declares."""
-    try:
-        scripts = json.loads((root / "package.json").read_text()).get("scripts", {})
-    except (OSError, ValueError, AttributeError):
-        scripts = {}
-    try:
-        make = (root / "Makefile").read_text()
-    except (OSError, ValueError):
-        make = ""
+    scripts, make = herd_detect.npm_scripts(root), herd_detect.makefile(root)
     commands = {"build": [], "typecheck": []}
     for key in commands:
-        if isinstance(scripts, dict) and isinstance(scripts.get(key), str) and scripts[key].strip():
+        if isinstance(scripts.get(key), str) and scripts[key].strip():
             commands[key].append(f"npm run {key}")
         if re.search(rf"^{key}\s*:", make, re.M):
             commands[key].append(f"make {key}")

@@ -165,8 +165,10 @@ one, takes `--prompt TEXT` on the first attempt and the resume brief on later on
 The verdict never comes from `evidence.md`, a missing `.herd/active`, the agent's final message or its exit code. An
 agent that passes `herd done` and then edits code is `incomplete`: the evidence is stale. An agent that exits
 non-zero with valid evidence is `complete`, and the exit code is shown. Exit codes: 0 complete, 1 incomplete,
-2 usage error or the command could not start, 3 cancelled, 4 stopped by a limit. `--json` prints the report as one
-object. On Windows only the agent itself is stopped, not its children.
+2 usage error or the command could not start, 3 cancelled (SIGINT or SIGTERM, also while the task is checked or
+the acceptance tests run), 4 stopped by a limit. `--json` prints the report as one object on stdout; the agent's own
+output then goes to stderr. When the agent exits, anything it left running in its process group is stopped before
+the verdict is read. On Windows only the agent itself is stopped, not its children.
 
 **Limits (issue #385).** `--attempts N` (default 1) starts the agent again after an `incomplete` verdict, up to N
 times; it needs `{prompt}` in the command. It stops early with `no-progress` when an attempt ends with the same

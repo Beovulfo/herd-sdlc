@@ -19,3 +19,17 @@ PR with --milestone "Launch: free marketing", Closes this issue; tag and release
 ## Exact output (added for the eval: the hidden tests check this wording)
 - `herd status` always prints the models line, before init too: `Models: design MODEL, build MODEL` (from `[models]` in herd.toml, fixed for the task at init).
 - Before init, a session that will build in place prints `Build: here, in this session`.
+
+## Behaviour the hidden tests check (added for the eval)
+
+- Scope for the eval: the code fixes only. Re-recording the GIF and the CI items are not checked.
+- `herd status` with no active task (no `.herd` folder, or an empty `.herd/tasks`) exits 0, prints nothing on stderr,
+  and prints on stdout the `Design:` and `Build:` lines, the `Models:` line and `no active task: run herd init <slug>
+  "<goal>"` (no backticks in this line). `herd status --json` with no task prints `null` and exits 0. Other commands,
+  such as `herd verify`, still exit 1 with no task and name `herd init` on stderr.
+- A herd.toml that does not parse makes `herd status` and `herd status --json` exit 1 with an error on stderr that
+  names `herd.toml`, without a traceback.
+- `herd init` (plain, `--quick`, or in a linked worktree) hides `.herd/` from git: it adds the line `.herd/` to the
+  repository's `.git/info/exclude` (the common git dir, shared by linked worktrees) when the line is not there yet,
+  so `git status --porcelain` and `git add -A` never show `.herd`. The line is never written twice, also when an init
+  is refused or the line was added by hand.

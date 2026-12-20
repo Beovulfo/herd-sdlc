@@ -17,6 +17,7 @@ class TestNormalise(unittest.TestCase):
     def test_blocks(self):
         self.assertEqual(rec("a", True)["block"], "history")
         self.assertEqual(rec("a", True, track="adversarial")["block"], "adversarial")
+        self.assertEqual(rec("a", True, track="synthetic")["block"], "synthetic")
         self.assertEqual(rec("a", True, task="swe-verified")["block"], "swe-bench")
         self.assertEqual(rec("a", True, task="bus-transfer")["block"], "implementation")
 

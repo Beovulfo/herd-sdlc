@@ -22,7 +22,9 @@ class TestPlan(unittest.TestCase):
 
     def test_full_is_every_case(self):
         todo = ce.plan("full")
-        self.assertEqual(len(todo["history"]) + len(todo["adversarial"]), 35)
+        self.assertEqual(sorted(todo), ["adversarial", "history", "synthetic"])
+        self.assertTrue(all(i.startswith("syn-") for i in todo["synthetic"]))
+        self.assertEqual(sum(len(ids) for ids in todo.values()), 37)
 
     def test_unknown_tier_refused(self):
         with self.assertRaises(SystemExit):

@@ -1,4 +1,5 @@
-"""`herd verify` reads git state once: count the git processes it starts, with a PATH shim that logs each call."""
+"""`herd verify` reads git state once when it runs no check, and once before and once after the checks when it does (the
+before read finds files the checks changed, issue #413): count the git processes it starts, with a PATH shim that logs each call."""
 import json
 import os
 import shutil
@@ -76,19 +77,22 @@ class TestOneGitCall(unittest.TestCase):
         self.assertTrue(calls[0].startswith("status --porcelain=v2 --branch -z --untracked-files=all"), calls)
 
     def test_first_verify_adds_only_the_stash_list(self):
-        calls = self.git_calls("verify")
-        self.assertEqual(len(calls), 2, calls)
-        self.assertTrue(calls[1].startswith("stash list"), calls)
+        calls = self.git_calls("verify")  # a status before the checks run (issue #413), one after, the stash list
+        self.assertEqual(len(calls), 3, calls)
+        self.assertTrue(calls[0].startswith("status --porcelain=v2"), calls)
+        self.assertTrue(calls[1].startswith("status --porcelain=v2"), calls)
+        self.assertTrue(calls[2].startswith("stash list"), calls)
 
     def test_verify_after_a_commit_adds_one_diff_against_the_start_commit(self):
         self.herd("verify")
         (self.root / "greet.txt").write_text("hello")
         git(self.root, "add", "-A")
         git(self.root, "commit", "-q", "-m", "greet")
-        calls = self.git_calls("verify", "--fresh")  # a full run, without the look for an unchanged tree
-        self.assertEqual(len(calls), 2, calls)
+        calls = self.git_calls("verify", "--fresh")  # a full run: a status before the checks (issue #413), one after
+        self.assertEqual(len(calls), 3, calls)
         self.assertTrue(calls[0].startswith("status --porcelain=v2"), calls)
-        self.assertTrue(calls[1].startswith("diff -z --name-only"), calls)
+        self.assertTrue(calls[1].startswith("status --porcelain=v2"), calls)
+        self.assertTrue(calls[2].startswith("diff -z --name-only"), calls)
 
     def test_a_commit_does_not_change_the_content_id(self):
         self.herd("verify")

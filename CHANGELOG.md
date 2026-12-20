@@ -2,6 +2,59 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.24.3
+
+Coverage, evidence identity and lifecycle locks: more ways `herd done` or `herd supervise` passed work that was not
+proven, two refusals of correct work, and races between lifecycle commands. Each fix has a test that fails on 0.24.2.
+
+- The regression check blocks a test that newly fails, not only a lost pass: one the init baseline never saw (a test
+  registered only once the work exists, a new parameter) or saw skipped. Tests that already failed at init stay
+  allowed (#416).
+- `herd supervise --acceptance-ids FILE` lists the hidden tests that must run. The acceptance command writes a
+  per-test report (JUnit XML or JSON) to `$HERD_ACCEPTANCE_REPORT`, and acceptance passes only when every listed id
+  passed in it; a run that never collected `hidden.py` is no longer complete. Without the file the report says which
+  tests ran is not checked, and a passing run that ran zero tests never passes (#415).
+- A check or attack that changes a work file while `herd verify` runs (`grep -q good result && printf bad > result`)
+  is refused at `herd done` (rule `checks-changed-work`): the evidence would describe files that are gone. New
+  untracked files the checks write (scratch output) and interpreter caches are allowed, on every later verify too.
+  `herd verify` now reads `git status` once before the checks as well (#413).
+- A gitignored file that a criterion's check names (`grep -qx good result` with `result` ignored) is hashed into the
+  evidence: a change after verify makes it stale. Secret files (`.env`, keys) are never hashed (#412).
+- The design check no longer refuses a session that designed on the design model when the Bash sandbox hides the
+  session log from `herd done` (`denyRead` on the home folder): the pre-init hook, which runs outside the sandbox,
+  records the session's model changes, and `herd done` reads those (#442).
+- An other-reading attack that fails on the frozen-note rule names that fault and `herd note --owned-changed`, not
+  "its command fails" plus an `--example` demand. The adversarial reference says an API whose inputs are program
+  values sets `inputs = []` and logs other-reading as `n/a:` before the first verify (#443).
+- `herd done` refuses a cancelled task, even with green evidence, and leaves the cancel record as it is. It clears
+  `.herd/active` only when it names the task being finished, so `herd done a` after task b started keeps b's guard.
+  Init (from its "another task is active" check to its write of `.herd/active`), cancel, reopen and done's last check
+  and write take turns on `.herd/lifecycle.lock`: of two overlapping inits in one checkout the second is refused, and
+  a cancel that lands while `herd done` runs its checks wins, with no `evidence.md` written. The TLA+ model in
+  `tests/tla` now expects every invariant to hold on the code (#431, #417).
+- Test files the task writes before its red run are copied to `red-tests.json` (guarded Herd state) at the first
+  verify. `herd done` refuses one whose checks were later removed or changed, or that gained a skip, with the same
+  `herd note --test-change` way out as existing tests (rule `existing-tests-changed`). Test files written after the
+  red run, and added assertions, stay free (#420). A test proves that an existing test whose assertion values were
+  rewritten is refused too (#439).
+- Every final report (on its Limits line), `evidence.md` and PR body say what Herd does not check (whether it is
+  worth building, UI and UX, maintainability, security) and list the changed files under `[floor] high` paths for
+  the reviewer (#426).
+- `herd note --fixed "..." --check "<cmd>"` keeps a lesson as a test: every verify runs it, the report shows its
+  status, and `herd done` refuses while it fails (rule `fixed-check-failing`). The report lists fixed notes with no
+  test. Herd still writes nothing outside `.herd/` (#423).
+- `herd verify` runs the `typecheck` and `build` commands `herd.toml` `[environment]` declares, not red first; the
+  report shows them, and `herd done` refuses while one fails (rule `declared-check-failing`). Projects that declare
+  neither see no change (#428).
+- A check that passes on one verify and fails on another of the same work (same content id, task.toml, inputs and
+  named files, as `herd verify --fresh` shows) is marked flaky. `herd verify` says so, the report lists it, and
+  `herd done` refuses it until `herd note --fixed "<id>: <the cause>"` (rule `flaky-check`). A status change that
+  follows a change to the work is not a flake (#421).
+- `herd verify --counter` breaks it on purpose: in a temporary copy (the working tree is never written) it puts the
+  task's changed code files, not tests, back as they were at `herd init` and runs every criterion check and attack
+  command there. The report lists the checks that still pass, which do not show the change; at high risk (and for C1
+  on the fix route) `herd done` refuses them (rule `passes-without-change`) (#422).
+
 ## 0.24.2
 
 The completion gate: `herd done` (and `herd supervise`, which decides with it) no longer passes work that is not

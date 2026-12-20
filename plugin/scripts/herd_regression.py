@@ -176,7 +176,9 @@ def describe(record):
 
 
 def compare(root, record, timeout=None):
-    """A baseline pass must still pass; pre-existing failures do not decide completion."""
+    """A baseline pass must still pass, and no test may newly fail: one absent from the baseline (a test collected
+    only now, such as one registered conditionally or a new parameter) or skipped there (issue #416). Pre-existing
+    failures do not decide completion."""
     if record is None or record.get("status") == "not-checked":
         return [], {"status": "not-checked", "reason": describe(record)}
     if record.get("status") != "recorded":
@@ -187,6 +189,9 @@ def compare(root, record, timeout=None):
     failures = [f"existing test regressed: {name} ({current['tests'].get(name, 'missing')})"
                 for name, old in sorted(record["tests"].items())
                 if old == "passed" and current["tests"].get(name) != "passed"]
+    failures += [f"test newly failing: {name} ({'skipped at init' if name in record['tests'] else 'not in the baseline'})"
+                 for name, now in sorted(current["tests"].items())
+                 if now == "failed" and record["tests"].get(name) in (None, "skipped")]
     return failures, current
 
 

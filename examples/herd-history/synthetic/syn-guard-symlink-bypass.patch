@@ -1,0 +1,32 @@
+diff --git a/plugin/scripts/herd.py b/plugin/scripts/herd.py
+index c6d8735..a6651f5 100644
+--- a/plugin/scripts/herd.py
++++ b/plugin/scripts/herd.py
+@@ -3769,7 +3769,7 @@ def _owned_guarded(task_dir):
+ def _protected(root, cwd, path, globs):
+     """(rule, reason) when path is one of Herd's state files or folders, or matches a protected glob. Symlinks are
+     followed and case is ignored, since a case-insensitive disk writes `.ENV` to `.env`."""
+-    full = Path(os.path.realpath(os.path.join(cwd, os.path.expanduser(path))))
++    full = Path(os.path.abspath(os.path.join(cwd, os.path.expanduser(path))))
+     parts = [p.lower() for p in full.parts]
+     if ".herd" in parts:
+         at = len(parts) - parts[::-1].index(".herd")
+diff --git a/tests/test_herd_guard.py b/tests/test_herd_guard.py
+index c80e542..f98f79d 100644
+--- a/tests/test_herd_guard.py
++++ b/tests/test_herd_guard.py
+@@ -310,14 +310,6 @@ class TestGuardFindings(Base):
+         self.assertDenied(self.bash("cat > x.md <<'EOF'\ntext\nEOF\ngit push"))  # after the body, commands again
+         self.assertDenied(self.bash("cat > .env <<'EOF'\nKEY=1\nEOF"))  # the heredoc's own target still counts
+ 
+-    def test_symlinked_and_differently_cased_paths(self):
+-        link = Path(self.tmp.name + "-link")
+-        link.symlink_to(self.root)
+-        self.addCleanup(link.unlink)
+-        for p in (link / ".env", link / ".herd/tasks/t1/evidence.json", self.root / ".ENV", self.root / "x.PEM",
+-                  self.root / ".herd/tasks/t1/Evidence.json"):
+-            self.assertDenied(self.edit(p), p)
+-        self.assertDenied(self.bash(f"echo x > {link}/.env"))
+ 
+     def test_the_task_is_found_from_outside_its_folder(self):
+         elsewhere = tempfile.mkdtemp()

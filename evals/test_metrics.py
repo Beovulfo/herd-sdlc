@@ -17,6 +17,7 @@ class TestNormalise(unittest.TestCase):
     def test_blocks(self):
         self.assertEqual(rec("a", True)["block"], "history")
         self.assertEqual(rec("a", True, track="adversarial")["block"], "adversarial")
+        self.assertEqual(rec("a", True, track="synthetic")["block"], "synthetic")
         self.assertEqual(rec("a", True, task="swe-verified")["block"], "swe-bench")
         self.assertEqual(rec("a", True, task="bus-transfer")["block"], "implementation")
 
@@ -142,6 +143,16 @@ class TestHerdUsed(unittest.TestCase):
         self.assertFalse(suite.herd_used(self.run_of([(init, True), ("ls", False)])))
         self.assertFalse(suite.herd_used(self.run_of([("echo python3 herd.py init", False)])))
         self.assertTrue(suite.herd_used(self.run_of([], tasks=True)))
+
+    def test_the_repositorys_own_herd_is_counted(self):
+        calls = [("python3 plugin/scripts/herd.py init x 'y'", False), ("python3 ./plugin/scripts/herd.py done", True),
+                 ("python3 /r/run-1/plugin/scripts/herd.py verify", False), ("python3 plugin/scripts/herd.py status", False),
+                 ("echo python3 plugin/scripts/herd.py note", False)]
+        self.assertEqual(suite.repo_herd(self.run_of(calls)), 2)
+        m = metrics.block_metrics([rec("a", True, herd_arm=True, herd_used=True, repo_herd=3),
+                                   rec("b", True, herd_arm=True, herd_used=True, repo_herd=0),
+                                   rec("c", True, herd_arm=True, herd_used=True)])
+        self.assertAlmostEqual(m["mixed_herd_rate"], 0.5)  # c predates the field: not counted
 
     def test_skipping_herd_is_a_failure(self):
         r = suite.skip_herd({"passed": True, "result": "x resolved=yes", "herd_arm": True, "herd_used": False})

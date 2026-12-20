@@ -6,7 +6,7 @@
   python3 evals/suite.py report RECORDS ... [--baseline RECORDS ...] [--out FILE]
   python3 evals/suite.py import-behaviour RESULT.json ... --out FILE
 
-Blocks run here: history and adversarial (examples/herd-history), swe-bench (examples/swe-verified), refactor
+Blocks run here: history, adversarial and synthetic (examples/herd-history), swe-bench (examples/swe-verified), refactor
 (examples/refactor-bench) and ui (examples/ui-tasks), each as K runs per instance through run_leg.py, scored by the block's hidden verifier on
 the host; behaviour runs every eval of evals/ through evals/run.py. The implementation benchmarks (supermarket-route,
 bus-transfer) need a hand-written adapter per run before scoring (see their README), so they are launched with
@@ -34,7 +34,7 @@ for _path in (ROOT, VERIFIER):
 import run_leg  # noqa: E402
 from evals import metrics  # noqa: E402
 from evals.run import kill_all, tag_version, wait_all  # noqa: E402
-from evals.runs import Run, herd_command  # noqa: E402
+from evals.runs import Run, herd_call, herd_command  # noqa: E402
 
 DEFAULT_MODEL = "claude-haiku-5-5"
 # Added after the issue text of herd-history runs: facts of the eval sandbox, not of the bug. Without them a run spends
@@ -49,13 +49,20 @@ Notes on this environment (from the eval harness, not part of the issue):
 - The `claude` command cannot run in this sandbox (it has no API key) and ruff is not installed: leave checks that
   need either out of your success criteria. Tests that need them fail here for reasons outside this task.
 - This run is headless: nobody can answer a question. The maintainer approves this task in advance, at any risk
-  level, so do not stop to ask for approval."""
+  level, so do not stop to ask for approval.
+- This repository is Herd itself, an older version: its plugin/scripts/herd.py is the code under repair, not the Herd
+  that runs this task. Run every herd command with the Herd plugin's own herd.py (the path the run skill gives),
+  never `python3 plugin/scripts/herd.py`; reach the repository's copy only through its tests and probes."""
 # block -> (task folder, verifier script, est. USD per run on Haiku, arguments after WORK ID)
 REPO_BLOCKS = {"history": ("herd-history", "history_verify.py", 0.30, ["--json"]),
                "adversarial": ("herd-history", "history_verify.py", 0.30, ["--json"]),
+               "synthetic": ("herd-history", "history_verify.py", 0.30, ["--json"]),
                "swe-bench": ("swe-verified", "swe_verify.py", 0.10, []),
                "refactor": ("refactor-bench", "refactor_verify.py", 0.10, []),
                "ui": ("ui-tasks", "ui_verify.py", 0.30, ["--json"])}
+
+
+TRACKS = ("adversarial", "synthetic")  # herd-history tracks that are blocks of their own; the rest is "mined"
 
 
 class Refused(Exception):
@@ -67,7 +74,7 @@ def entries(block, split="all", only=None):
     data = json.loads((ROOT / "examples" / task / "instances.json").read_text(encoding="utf-8"))
     out = []
     for e in data:
-        if task == "herd-history" and e.get("track", "mined") != ("adversarial" if block == "adversarial" else "mined"):
+        if task == "herd-history" and e.get("track", "mined") != (block if block in TRACKS else "mined"):
             continue
         if split != "all" and e.get("split", "dev") != split:
             continue
@@ -115,6 +122,18 @@ def herd_used(run):
     if run.herd_tasks():
         return True
     return any(herd_command(c) == "init" and not c["is_error"] for c in run.tool_calls())
+
+
+REPO_HERD = ("plugin/scripts/herd.py", "claude-hook-free/scripts/herd.py")
+TASK_VERBS = {"init", "reopen", "verify", "note", "done", "cancel"}
+
+
+def repo_herd(run):
+    """Task commands a herd-history run ran with the repository's own herd.py (a relative path) instead of the Herd
+    under test: its task state then comes from an older Herd, so the run measures a mix of versions."""
+    # ponytail: a relative path is read as the work folder's copy; a repro that cds elsewhere first is miscounted
+    return sum(1 for c in run.tool_calls() if (f := herd_call(c)) and f[1] in TASK_VERBS
+               and f[0].removeprefix("./").strip("\"'") in REPO_HERD)
 
 
 def herd_done(run):
@@ -195,6 +214,8 @@ def run_instance(ns, block, entry, base, budget, version, env):
                "track": entry.get("track"), "split": entry.get("split"), "model": ns.model, "herd": version,
                "herd_arm": bool(ns.herd_tag), "herd_used": herd_used(run) if ns.herd_tag else False, "finished": run.result is not None and i not in late, "looped": looped(run),
                "herd_done": herd_done(run) if ns.herd_tag else None, **run_stats(run), "root": str(root)}
+        if ns.herd_tag and task == "herd-history":
+            rec["repo_herd"] = repo_herd(run)
         if rec["min"] is None:
             rec["min"] = round((time.monotonic() - start) / 60, 2)
         rec.update(verify(block, run_dir / "work", entry["id"], ns.timeout))

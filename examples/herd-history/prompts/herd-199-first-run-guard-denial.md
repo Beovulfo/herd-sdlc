@@ -12,3 +12,16 @@ Clean-install test of Herd 0.15.0 (marketplace install in an empty config, headl
 
 ## When done
 The README's example run shows no guard denial in its report.
+
+## Behaviour the hidden tests check (added for the eval)
+
+- The guard allows an Agent call for `herd:herd-designer` or `herd:herd-builder` when `run_in_background` is absent
+  or `false`, and denies any other value.
+- A denial is recovered when a later allowed spawn of the same subagent type follows it, whatever other calls come
+  in between. One allowed spawn recovers only the latest denial of its type, and only if that denial is not already
+  recovered; older denials stay denied. Example: three denials then two allowed spawns give 2 denied and 1 recovered.
+- The report's caveats line reads `Caveats: Guard: N denied (background TYPE xN); M recovered (background TYPE xM).`
+  with only the parts that are not zero, for example `Caveats: Guard: 1 recovered (background herd:herd-designer
+  x1).` (no word `denied` then). The PR body shows the same `Guard: ...` text.
+- The `description:` line of both `plugin/agents/herd-designer.md` and `plugin/agents/herd-builder.md` contains
+  `` `run_in_background: false` ``.

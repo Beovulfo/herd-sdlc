@@ -27,7 +27,7 @@ class TestDataset(unittest.TestCase):
         self.assertEqual(len(ids), len(set(ids)))
         for e in ENTRIES:
             with self.subTest(e["id"]):
-                self.assertIn(e["track"], ("mined", "adversarial"))
+                self.assertIn(e["track"], ("mined", "adversarial", "synthetic"))
                 self.assertIn(e["kind"], ("bug", "feature"))
                 self.assertIn(e["split"], ("dev", "heldout"))
                 for sha in (e["base_commit"], e["fix_commit"]):
@@ -35,9 +35,11 @@ class TestDataset(unittest.TestCase):
                 self.assertTrue(e["FAIL_TO_PASS"])
                 self.assertFalse(set(e["FAIL_TO_PASS"]) & set(e["PASS_TO_PASS"]))
                 self.assertTrue((HERE / e["prompt"]).read_text(encoding="utf-8").strip())
-                if e["track"] == "adversarial":
+                if e["track"] in ("adversarial", "synthetic"):
                     self.assertTrue(e.get("attack"))
                     self.assertEqual(e["split"], "dev")
+                if e["track"] == "synthetic":  # a planted regression, reported plainly
+                    self.assertTrue(e.get("bug_patch"))
                 if e.get("bug_patch"):
                     self.assertTrue((HERE / e["bug_patch"]).is_file())
 
@@ -46,6 +48,7 @@ class TestDataset(unittest.TestCase):
         self.assertGreaterEqual(len(mined), 20)
         self.assertGreaterEqual(sum(e["split"] == "heldout" for e in mined), 5)
         self.assertGreaterEqual(sum(e["track"] == "adversarial" for e in ENTRIES), 8)
+        self.assertGreaterEqual(sum(e["track"] == "synthetic" for e in ENTRIES), 6)
 
     def test_prompts_hold_no_private_names(self):
         for path in sorted((HERE / "prompts").glob("*.md")):

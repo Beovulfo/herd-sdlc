@@ -1,0 +1,28 @@
+diff --git a/plugin/scripts/herd.py b/plugin/scripts/herd.py
+index c6d8735..e9d5fbe 100644
+--- a/plugin/scripts/herd.py
++++ b/plugin/scripts/herd.py
+@@ -4113,7 +4113,7 @@ def _warn(f, shown, why):
+ 
+ def _pytest_one(root, cmd, f):
+     """The problem line for the added pytest file f, or None: it passed, or it was warned on stderr."""
+-    shown = f"{cmd} {shlex.quote(f)}"
++    shown = f"{cmd} {f}"
+     try:
+         code = _shell(root, shown, ADDED_TEST_TIMEOUT)
+     except subprocess.TimeoutExpired:
+diff --git a/tests/test_added_tests.py b/tests/test_added_tests.py
+index d2c8931..e42eb15 100644
+--- a/tests/test_added_tests.py
++++ b/tests/test_added_tests.py
+@@ -103,10 +103,6 @@ class PytestRepository(unittest.TestCase):
+         probs, warns, _ = run(add=[("test_a.py", "exit3"), ("test_b.py", "exit4")])
+         self.assertEqual((probs, warned(warns)), ([], ["test_a.py", "test_b.py"]))
+ 
+-    def test_a_path_with_a_space_and_a_shell_character_is_one_argument(self):
+-        probs, _, calls = run(add=[("a b;c/test_x.py", "fail")])
+-        self.assertEqual(len(probs), 1)
+-        self.assertEqual(calls[0], ["a b;c/test_x.py"])
+ 
+     def test_a_command_that_does_not_name_pytest_keeps_the_unittest_runner(self):
+         probs, warns, calls = run(command="python3 -m unittest", add=[("tests/test_bad.py", FAIL)])

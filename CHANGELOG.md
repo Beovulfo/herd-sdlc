@@ -2,7 +2,7 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
-## 0.21.8
+## 0.23.3
 
 - `herd preflight` reports project markers, check command proposals and declared missing tools or
   paths, without running a command, installing dependencies or starting services. The repository
@@ -12,6 +12,66 @@ All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`
   explicit warn mode reports them and continues. No contract means no new prerequisite gate.
   Presence is not proof of versions, imports, service health or passing tests. See
   [Environment contract](docs/environment.md).
+
+## 0.23.2
+
+Two false blocks in the 0.23.1 shell-write guard, found by the full CE run on 0.23.1 (herd-116 rerun).
+
+- `$VAR` in a Bash command is expanded from the environment. `cd "$TMPDIR" && printf x > m.py` was read as a
+  write to a folder named `$TMPDIR` inside the project and denied before `herd init`. A variable left unset is an
+  unknown folder, not the project: relative writes after `cd` into it are not counted.
+- `herd init`, `reopen` and `done` count as run only when `herd.py` (or `herd`) is a word of a command followed by
+  the verb. A grep for the text "herd done" was read as a passing `herd done`.
+
+## 0.23.1
+
+- The guard's `herd init` first rule (guard-init-first) and its after-`herd done` rule (guard-done-final) now see
+  shell writes, not only the edit tools. In three Sonnet eval runs (herd-pr1, herd-118, herd-125) every edit went
+  through Bash (`sed -i`, a python heredoc), so the guard never fired and `herd init` was skipped. While a
+  /herd:run session has no successful `herd init` or `herd reopen`, a Bash command that writes into the project is
+  denied: redirections (`>`, `>>`), `sed -i`, `perl -i`, `tee`, `cp`, `mv`, `rm`, `touch`, `git apply`, `patch`,
+  and inline python, node or ruby code (`-c`, `-e`, a heredoc) that writes files. Read-only commands, test runs,
+  writes outside the project (`/tmp`) and herd's own commands pass. A script file that writes is still not seen.
+
+## 0.23.0
+
+Runtime reliability for unattended runs (issues #383, #384, #385, #386).
+
+- `herd supervise --attempts N --max-minutes M --max-cost USD | --max-tokens T` (#385). One deadline over all
+  attempts; at it the agent's process group gets SIGTERM, then SIGKILL after `--grace`. Cost is read only from the
+  agent's structured output (Claude Code `total_cost_usd`, `codex exec --json` `turn.completed` tokens), else it is
+  `unknown` and the limit is not enforced. A run over a limit is never complete and exits 4. Retries stop early with
+  `no-progress` when the problems repeat. `supervise.json` in the task folder records each attempt.
+- `herd resume-brief [slug]` (#384): read-only; refuses with one line (exit 1) a cancelled, done or lost task, a
+  checkout on another branch or a start commit that is gone; otherwise prints the continuation prompt. Supervise
+  passes it to attempt 2 onward through `{prompt}` in the agent command (`--prompt TEXT` for the first). The run
+  skill uses it for a task an earlier session left unfinished.
+- `herd supervise --acceptance DIR --acceptance-cmd CMD` (#386): hidden acceptance tests from a folder outside the
+  repository run in a copy of the working tree after `done_problems()` passes; the checkout is never changed.
+  Complete needs both. A failure names the failing tests (names only) in the verdict and in the next attempt's brief.
+  `acceptance.json` records DIR's hash, the command, the exit code and the failing names.
+- A Stop hook that never blocks (#383, measure first): `herd stop-record` appends one line per early stop to the
+  active task's `stops.jsonl` (host, session, whether `herd done` was tried, evidence state, open problems), in
+  Claude Code and Codex. No task: nothing written. The hook-free editions have none; supervise is their fallback.
+  `herd done` records a refusal in `done-refused`.
+- `supervise.json`, `acceptance.json`, `stops.jsonl` and `done-refused` are guarded Herd state.
+- The README has an Architecture section with a diagram of the human, `herd supervise`, the coding agent (Claude
+  Code or Codex) with its hooks, the CLI, its state and GitHub; `docs/architecture.md` explains each part. The
+  README tests now allow two diagrams, 202 lines (was 150) and 1434 words (was 1160) to fit it.
+
+## 0.22.0
+
+`herd supervise` checks a run from outside the agent's session (issue #382).
+
+- `herd supervise [--task SLUG] [--json] [--grace S] -- <agent command...>` runs a coding agent in its own process
+  group, waits, then decides from Herd's state whether the task it started or changed is done: exit 0 complete,
+  1 incomplete, 2 usage or launch failure, 3 cancelled. SIGINT or SIGTERM sends SIGTERM to the agent's group, then
+  SIGKILL after the grace period. Nothing the agent writes or says decides done: not `evidence.md`, not a missing
+  `.herd/active`, not its final message or exit code. An agent that passes `herd done` and then keeps editing, as
+  herd-pr187 did in the 0.21.4 eval run, is reported incomplete with stale evidence, also in the hook-free editions.
+- New `done_problems()`: every refusal of `herd done`, with no writes. `herd done` and `herd supervise` both use it.
+  `herd done` behaves as before.
+- The guard now denies an agent's edits to a task's `evidence.md`, which only `herd done` writes.
 
 ## 0.21.7
 

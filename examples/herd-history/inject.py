@@ -2,7 +2,7 @@
 """Make an injected-bug (adversarial) instance: a regression put into a clean commit, with the tests that catch it
 taken out of the base, so the agent has to reproduce the bug from the report alone.
 
-  python3 inject.py SPEC.json [--fix origin/main]
+  python3 inject.py SPEC.json [--fix origin/main] [--track adversarial|synthetic]
 
 SPEC.json: {"id", "file", "old", "new", "modules": ["tests.test_x", ...], "prompt", "attack", "kind"}. In a
 temporary worktree of the fix commit (the clean code), inject.py
@@ -12,10 +12,12 @@ temporary worktree of the fix commit (the clean code), inject.py
   3. runs the modules again: FAIL_TO_PASS is every test that passed clean and does not pass now (none: refused,
      the tests do not see the bug),
   4. removes those test methods from their files, checks that every remaining test passes (the base looks green),
-  5. writes the diff as adversarial/ID.patch and prints the instances.json entry. Its base_commit is the commit
+  5. writes the diff as TRACK/ID.patch (adversarial/ by default) and prints the instances.json entry. Its base_commit is the commit
      prefetch.py makes from the fix commit and the patch, with a fixed author and date, so the sha is the same anywhere.
 
-The hidden tests are the fix commit's own test files, so the verifier puts the removed tests back.
+The hidden tests are the fix commit's own test files, so the verifier puts the removed tests back. Track
+`adversarial` is for hostile reports; `synthetic` is for production-style regressions reported plainly, whose prompt
+states every behaviour the hidden tests check.
 """
 import argparse
 import ast
@@ -70,6 +72,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.strip().splitlines()[0])
     ap.add_argument("spec")
     ap.add_argument("--fix", default="origin/main")
+    ap.add_argument("--track", default="adversarial", choices=("adversarial", "synthetic"))
     ns = ap.parse_args(argv)
     spec = json.loads(Path(ns.spec).read_text())
     fix = git("rev-parse", f"{ns.fix}^{{commit}}").strip()
@@ -98,12 +101,12 @@ def main(argv=None):
     finally:
         subprocess.run(["git", "worktree", "remove", "--force", str(tree)], cwd=REPO, capture_output=True)
         shutil.rmtree(scratch, ignore_errors=True)
-    out = HERE / "adversarial" / f"{spec['id']}.patch"
+    out = HERE / ns.track / f"{spec['id']}.patch"
     out.parent.mkdir(exist_ok=True)
     out.write_text(patch)
-    entry = {"id": spec["id"], "track": "adversarial", "kind": spec.get("kind", "bug"), "attack": spec["attack"],
+    entry = {"id": spec["id"], "track": ns.track, "kind": spec.get("kind", "bug"), "attack": spec["attack"],
              "split": spec.get("split", "dev"), "repo": "https://github.com/Beovulfo/herd-sdlc.git",
-             "fix_commit": fix, "bug_patch": f"adversarial/{spec['id']}.patch", "prompt": spec["prompt"],
+             "fix_commit": fix, "bug_patch": f"{ns.track}/{spec['id']}.patch", "prompt": spec["prompt"],
              "source": "injected bug", "test_files": test_files, "modules": [f".::{m}" for m in spec["modules"]],
              "FAIL_TO_PASS": f2p, "PASS_TO_PASS": p2p}
     entry["base_commit"] = make_bug_commit(REPO / ".git", entry)

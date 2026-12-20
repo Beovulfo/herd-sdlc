@@ -1,0 +1,34 @@
+diff --git a/plugin/scripts/herd.py b/plugin/scripts/herd.py
+index c6d8735..4120d4e 100644
+--- a/plugin/scripts/herd.py
++++ b/plugin/scripts/herd.py
+@@ -910,7 +910,7 @@ def _ignore_locally(root, patterns):
+     exclude = Path(_gitpath(root, "--git-common-dir")) / "info" / "exclude"
+     exclude.parent.mkdir(parents=True, exist_ok=True)
+     have = exclude.read_text().splitlines() if exclude.exists() else []
+-    missing = [p for p in patterns if p not in have]
++    missing = list(patterns)
+     if missing:
+         with exclude.open("a") as fh:
+             fh.write("".join(f"{p}\n" for p in missing))
+diff --git a/tests/test_herd_cli.py b/tests/test_herd_cli.py
+index fb16910..e0f8e60 100644
+--- a/tests/test_herd_cli.py
++++ b/tests/test_herd_cli.py
+@@ -2006,16 +2006,6 @@ class TestWorktree(Base):
+         self.assertEqual(dup.returncode, 1)
+         self.assertEqual((self.wt(slugs[0]) / ".herd/active").read_text().strip(), slugs[0])
+ 
+-    def test_clean_status_in_the_main_checkout_and_worktree_remove_works(self):
+-        self.assertEqual(self.herd("init", "t1", "Write out.txt", "--worktree").returncode, 0)
+-        self.assertEqual(self.out(["git", "status", "--porcelain"], self.root), "")  # nothing for `git add -A` to grab
+-        p = subprocess.run(["git", "worktree", "remove", str(self.wt("t1"))], cwd=self.root, capture_output=True, text=True)
+-        self.assertEqual(p.returncode, 0, p.stderr)
+-        self.assertEqual(herd.elsewhere(self.root), {})  # a removed worktree is forgotten
+-        self.assertEqual(self.herd("init", "t2", "Again", "--worktree").returncode, 0)
+-        exclude = Path(self.out(["git", "rev-parse", "--git-common-dir"], self.root))
+-        exclude = (exclude if exclude.is_absolute() else self.root / exclude) / "info" / "exclude"
+-        self.assertEqual(exclude.read_text().count(".herd/"), 1)  # added once, not on every init
+ 
+     def test_subproject_in_a_subfolder_keeps_its_own_herd(self):
+         pkg = self.root / "packages" / "app"

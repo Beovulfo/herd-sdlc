@@ -214,6 +214,12 @@ def _simple_commands(words):
 def herd_command(call):
     """The herd subcommand a Bash call runs (`python3 .../herd.py init` gives "init"), or None. Python must be the
     program of a simple command (so `echo python3 herd.py init` is none), and a `--help` call runs no subcommand."""
+    found = herd_call(call)
+    return found[1] if found else None
+
+
+def herd_call(call):
+    """(the herd.py path as written, its subcommand) of the herd command a Bash call runs, or None (herd_command)."""
     if call.get("name") != "Bash" or not isinstance(call.get("input", {}).get("command"), str):
         return None
     for part in _simple_commands(_words(call["input"]["command"])):
@@ -226,5 +232,5 @@ def herd_command(call):
         while rest and rest[0].startswith("-"):
             rest = rest[1:]
         if len(rest) > 1 and rest[0].endswith("herd.py") and not {"-h", "--help"} & set(rest):
-            return rest[1]
+            return rest[0], rest[1]
     return None

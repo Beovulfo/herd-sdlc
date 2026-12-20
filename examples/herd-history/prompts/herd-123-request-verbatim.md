@@ -28,3 +28,19 @@ A session log whose first user message is `/herd:run` with args `Add hello.sh th
 
 ## Exact output (added for the eval: the hidden tests check this wording)
 - The decision note quotes the `--request` text on one line (line breaks become spaces).
+
+## Behaviour the hidden tests check (added for the eval)
+
+- `herd.py` has `log_request(path)`: the `<command-args>` text of the latest qualifying `/herd:run` message in a JSONL
+  session log, byte for byte (no stripping or unescaping), or None. A qualifying line is `"type": "user"`, not
+  `isSidechain` or `isMeta`, whose message content (a string, or a list of blocks where only `text` blocks count)
+  starts with the command tags (`<command-message>` and `<command-name>/herd:run</command-name>` in either order, then
+  `<command-args>`). Skipped: assistant lines, tool results, other commands, a command quoted after other text, and
+  lines that are not valid JSON. None for a missing file, a folder, `None`, no qualifying line, or args that are only
+  whitespace. A log of 5000 long lines is read in well under 10 s.
+- The pre-init hook keeps the message it read with the session record, so `herd init` still uses it when it cannot
+  read the log itself (the Bash sandbox can hide it). A session record older than `PREINIT_MAX_AGE` is not used.
+- `herd init` (plain, `--quick` and `--worktree`) prints `request: from the session log` or `request: from
+  --request`, and neither line when there is no request at all. A `--request` that differs from the log's text
+  (compared without surrounding whitespace) is kept as a `decision` note; the same text, or no `--request`, adds no
+  note. In a `--worktree` init the note is in the new worktree's task.

@@ -2,7 +2,7 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
-## 0.23.6
+## 0.24.1
 
 From the CE smoke run on 0.23.5 (`evals/results/0.23.5/ce-smoke/`): the regression rerun added in 0.23.4 timed out
 at 300 s on a loaded machine and then refused every later `herd done`, and one agent waited on a backgrounded
@@ -12,6 +12,21 @@ at 300 s on a loaded machine and then refused every later `herd done`, and one a
   once more in a temporary worktree of the task's start commit (never on the modified code) and keeps it in
   `start.json` when it is recorded. A second failure is still a refusal, with both reasons.
 - The run skill tells the agent to give `herd done` a 600000 ms (10-minute) shell timeout and wait for it, never in the background.
+
+## 0.24.0
+
+- The docs route (#227): `herd init <slug> "<goal>" --docs "<check>"` starts a task that changes documentation only.
+  It has no design step, no second look, no six attacks and no `inputs`, and may have several criteria. Red first
+  stays: `herd done` refuses when no check failed at the first verify. `herd status` prints `Design: none`.
+- Every `herd verify` on a docs task reads the changed paths since `herd init`, deleted files included. Markdown,
+  reStructuredText, AsciiDoc and images are allowed; code, config, tests, dot-folders, agent instruction files
+  (`SKILL.md`, `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`) and the globs of the new `herd.toml` `[docs] code` key make
+  `herd done` refuse, as do changes that cannot be told. New rule group `docs-route` (`docs-not-prose`,
+  `docs-red-failed`). The route is kept in `start.json`, so editing `task.toml` cannot leave it.
+- `herd reopen --standard <slug>` also turns a docs task into a standard task in place.
+- Run skill: step 1 names the docs route; new reference file `skills/run/docs.md`.
+- The `docs_route` eval is no longer proposed: 3 of 3 live Haiku runs on this branch (commit d1e9d8b) took the
+  docs route and passed, 0.036 USD in total.
 
 ## 0.23.5
 

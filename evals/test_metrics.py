@@ -216,13 +216,13 @@ class TestReportCommand(unittest.TestCase):
 
 
 class TestProposedEvals(unittest.TestCase):
-    """A PROPOSED eval (docs_route, issue #227; the queue_design trial, issue #430) scores behaviour Herd does not have
+    """A PROPOSED eval (the queue_design trial, issue #430) scores behaviour Herd does not have
     yet: never in a suite report."""
 
-    def test_docs_route_is_proposed_and_the_others_are_not(self):
+    def test_the_queue_trials_are_proposed_and_the_others_are_not(self):
         from evals.registry import load_evals
         proposed = sorted(n for n, ev in load_evals(suite.HERE).items() if ev.proposed)
-        self.assertEqual(proposed, ["docs_route", "queue_design", "queue_design_tla"])
+        self.assertEqual(proposed, ["queue_design", "queue_design_tla"])  # docs_route promoted (#227)
 
     def test_a_behaviour_run_leaves_proposed_evals_out_unless_named(self):
         launched = []
@@ -233,29 +233,29 @@ class TestProposedEvals(unittest.TestCase):
             ns = type("NS", (), {"instances": None, "model": "m", "herd_tag": None, "dry_run": True})()
             with redirect_stdout(io.StringIO()):
                 suite.run_behaviour(ns)
-            self.assertNotIn("docs_route", launched)
+            self.assertNotIn("queue_design", launched)
             self.assertIn("reopen", launched)
             launched.clear()
-            ns.instances = ["docs_route"]
+            ns.instances = ["queue_design"]
             with redirect_stdout(io.StringIO()):
                 suite.run_behaviour(ns)
-            self.assertEqual(launched, ["docs_route"])
+            self.assertEqual(launched, ["queue_design"])
         finally:
             suite.subprocess.run = real
 
     def test_import_behaviour_skips_a_proposed_result(self):
         from contextlib import redirect_stderr
         with tempfile.TemporaryDirectory() as tmp:
-            for name in ("docs_route", "reopen"):
+            for name in ("queue_design", "reopen"):
                 Path(tmp, f"{name}.json").write_text(json.dumps(
                     {"eval": name, "runs": [{"run": 1, "passed": True}]}))
             out = Path(tmp, "r.jsonl")
             err = io.StringIO()
             with redirect_stdout(io.StringIO()), redirect_stderr(err):
-                suite.main(["import-behaviour", str(Path(tmp, "docs_route.json")), str(Path(tmp, "reopen.json")),
+                suite.main(["import-behaviour", str(Path(tmp, "queue_design.json")), str(Path(tmp, "reopen.json")),
                             "--out", str(out)])
             self.assertEqual([json.loads(r)["instance"] for r in out.read_text().splitlines()], ["reopen"])
-            self.assertIn("docs_route is a proposed eval", err.getvalue())
+            self.assertIn("queue_design is a proposed eval", err.getvalue())
 
 
 if __name__ == "__main__":

@@ -20,3 +20,16 @@ The Stop gate blocks only the session that owns the task (the one that ran `herd
 
 ## When done
 `herd gate` compares the hook's `transcript_path` with the `session` that `start.json` recorded at `herd init` (paths compared after resolving symlinks). A different session stops freely and leaves `gate_blocks` untouched. A task with no recorded session (Herd could not see it), or a hook without `transcript_path`, keeps today's behaviour: the gate blocks. A resumed owner session whose log path changed is the known limit to decide and document (CHANGELOG Known limits), not a reason to block every session.
+
+## Behaviour the hidden tests check (added for the eval)
+
+- Owners of the task: the session recorded in `start.json` at `herd init`, plus the latest session that the pre-init
+  hook saw run a herd command (`python3 .../herd.py ...`) in this checkout. Only the latest such session is added; a
+  non-herd command adds nothing. Paths are compared after resolving symlinks; the same file name in another folder
+  is another session.
+- A Stop from any other session is allowed and writes nothing: no `gate_blocks`, no `done_blocks`, no `stopped.json`,
+  also when the task's evidence passes. The owner keeps its whole budget of `MAX_BLOCKS` (3) blocks.
+- A session record that cannot be read (not JSON, not an object, a `log` that is not a string or holds a NUL,
+  undecodable bytes) adds no session: only the `start.json` owner counts.
+- Hook input of the wrong shape (a list, a number, a string, `{}`, a non-string `cwd`) keeps today's behaviour: a
+  block. Input that is not JSON exits non-zero. Never a traceback.

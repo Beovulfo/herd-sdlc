@@ -6,7 +6,7 @@
   python3 evals/suite.py report RECORDS ... [--baseline RECORDS ...] [--out FILE]
   python3 evals/suite.py import-behaviour RESULT.json ... --out FILE
 
-Blocks run here: history and adversarial (examples/herd-history), swe-bench (examples/swe-verified), refactor
+Blocks run here: history, adversarial and synthetic (examples/herd-history), swe-bench (examples/swe-verified), refactor
 (examples/refactor-bench) and ui (examples/ui-tasks), each as K runs per instance through run_leg.py, scored by the block's hidden verifier on
 the host; behaviour runs every eval of evals/ through evals/run.py. The implementation benchmarks (supermarket-route,
 bus-transfer) need a hand-written adapter per run before scoring (see their README), so they are launched with
@@ -56,9 +56,13 @@ Notes on this environment (from the eval harness, not part of the issue):
 # block -> (task folder, verifier script, est. USD per run on Haiku, arguments after WORK ID)
 REPO_BLOCKS = {"history": ("herd-history", "history_verify.py", 0.30, ["--json"]),
                "adversarial": ("herd-history", "history_verify.py", 0.30, ["--json"]),
+               "synthetic": ("herd-history", "history_verify.py", 0.30, ["--json"]),
                "swe-bench": ("swe-verified", "swe_verify.py", 0.10, []),
                "refactor": ("refactor-bench", "refactor_verify.py", 0.10, []),
                "ui": ("ui-tasks", "ui_verify.py", 0.30, ["--json"])}
+
+
+TRACKS = ("adversarial", "synthetic")  # herd-history tracks that are blocks of their own; the rest is "mined"
 
 
 class Refused(Exception):
@@ -70,7 +74,7 @@ def entries(block, split="all", only=None):
     data = json.loads((ROOT / "examples" / task / "instances.json").read_text(encoding="utf-8"))
     out = []
     for e in data:
-        if task == "herd-history" and e.get("track", "mined") != ("adversarial" if block == "adversarial" else "mined"):
+        if task == "herd-history" and e.get("track", "mined") != (block if block in TRACKS else "mined"):
             continue
         if split != "all" and e.get("split", "dev") != split:
             continue

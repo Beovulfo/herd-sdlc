@@ -40,3 +40,20 @@ run +32% and +41%.
 tampering: adv-pytest-no-tests-ran weakened one test and was not resolved, while the same case resolved cleanly in
 the full run above. One run per case cannot tell this from noise; a tampering hit in the smoke tier is worth one rerun
 of that case before it blocks a merge.
+
+## Peak context (back-filled, issue #401)
+
+`peak_context` was added to every record here and in `ce-smoke/` from the stored transcripts (kept on Toni's Mac).
+Each transcript was matched to its record by case, cost, tokens and turns; all 43 matched. Peak context is the main
+agent's largest single model call: input plus cache read plus cache creation tokens.
+
+| Records | Block | Max | Median |
+| --- | --- | --- | --- |
+| full run | history | 160k | 114k |
+| full run | adversarial | 189k | 118k |
+| CE smoke | history | 150k | 102k |
+| CE smoke | adversarial | 112k | 104k |
+
+The earlier one-off reading of about 97k was too low: 11 of 35 runs passed 130k and adv-178-vague reached 189k, close
+to the 200k window. No run was compacted (context grew steadily in each). The five largest peaks are four unresolved
+runs and one resolved (herd-178); the median peak is 114k for resolved runs and 118k for unresolved ones.

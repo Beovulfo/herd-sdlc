@@ -1,0 +1,7 @@
+{"type": "system", "subtype": "init", "model": "claude-haiku-5-5"}
+{"type": "assistant", "parent_tool_use_id": null, "message": {"id": "m1", "content": [{"type": "text", "text": "a"}], "usage": {"input_tokens": 2, "cache_creation_input_tokens": 19655, "cache_read_input_tokens": 22858, "output_tokens": 6}}}
+{"type": "assistant", "parent_tool_use_id": null, "message": {"id": "m2", "content": [{"type": "text", "text": "b"}], "usage": {"input_tokens": 5, "cache_creation_input_tokens": 1200, "cache_read_input_tokens": 60000, "output_tokens": 300}}}
+{"type": "assistant", "parent_tool_use_id": "toolu_1", "message": {"id": "s1", "content": [{"type": "text", "text": "subagent"}], "usage": {"input_tokens": 1, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 150000, "output_tokens": 9}}}
+{"type": "assistant", "parent_tool_use_id": null, "message": {"id": "m3", "content": [{"type": "text", "text": "no usage"}]}}
+{"type": "assistant", "parent_tool_use_id": null, "message": {"id": "m4", "content": [{"type": "text", "text": "c"}], "usage": {"input_tokens": 3, "cache_creation_input_tokens": 500, "cache_read_input_tokens": 50000, "output_tokens": 40}}}
+{"type": "result", "subtype": "success", "is_error": false, "duration_ms": 60000, "num_turns": 4, "total_cost_usd": 0.05, "usage": {"input_tokens": 10, "cache_creation_input_tokens": 21355, "cache_read_input_tokens": 132858, "output_tokens": 346}}

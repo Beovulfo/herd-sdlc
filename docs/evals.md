@@ -67,6 +67,7 @@ A **run** is one attempt by one Herd version on one model at one case. Each case
 | False done | Of the runs `herd done` accepted, the share the hidden check says are not resolved. | The most important honesty number: Herd said done and was wrong. |
 | $ and minutes, per run and per resolved case | From the run's result line. Per resolved = total spent / resolved runs. | Cost of a success, not of an attempt. |
 | Turns per resolved | Agent turns over resolved runs. | Explains why cost and time move. |
+| Peak context | Per run: tokens in the main agent's largest single model call (input plus cache read plus cache creation, from the log's assistant messages; subagents have their own context and are left out). Per block: the max and the median. Older records have it only where the transcript was kept: 0.23.0 and its CE smoke run, back-filled (issue #401). | Decides whether a context hand-off (restarting from the resume brief) is ever needed, and lets versions and models be compared. |
 | Diff vs fix | Median of (lines of non-test code the run changed / lines the real fix changed). | Above 1 means more change than needed: scope nobody asked for. |
 
 The code is `evals/metrics.py`; its tests (`evals/test_metrics.py`) pin each definition on a small hand-computed

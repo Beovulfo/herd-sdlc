@@ -6,7 +6,7 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from evals import metrics, suite
+from evals import metrics, runs, suite
 
 
 def rec(instance, passed, task="herd-history", **extra):
@@ -170,6 +170,24 @@ class TestHerdUsed(unittest.TestCase):
                       {"type": "result", "duration_ms": 2400, "num_turns": 1, "total_cost_usd": 0.62}]
         stats = suite.run_stats(run)
         self.assertEqual((stats["min"], stats["turns"], stats["usd"]), (20.04, 38, 0.62))
+
+    def test_peak_context_is_the_main_agents_largest_call(self):
+        # m2 is 5 + 1200 + 60000; the subagent's 150001 has a context of its own; m3 has no usage
+        run = runs.Run(Path(__file__).parent / "testdata" / "peak_context" / "run-1.jsonl")
+        stats = suite.run_stats(run)
+        self.assertEqual(stats["peak_context"], 61205)
+        self.assertEqual(stats["tokens"], 154569)  # total spend is still the sum of the result line
+        run.events = [{"type": "result", "total_cost_usd": 0.1}]
+        self.assertIsNone(suite.run_stats(run)["peak_context"])
+
+    def test_peak_context_max_and_median_per_block(self):
+        m = metrics.block_metrics([rec("a", True, peak_context=97000), rec("b", False, peak_context=40000),
+                                   rec("c", True, peak_context=61205), rec("d", True)])
+        self.assertEqual((m["peak_context_max"], m["peak_context_median"]), (97000, 61205))
+        table = metrics.markdown({"history": m})
+        self.assertIn("Peak context max", table)
+        self.assertIn("| 97k | 61k |", table)
+        self.assertIsNone(metrics.block_metrics([rec("a", True)])["peak_context_max"])
 
     def test_history_prompt_gets_the_environment_note(self):
         self.assertIn("full suite once", suite.HISTORY_NOTE)

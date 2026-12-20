@@ -2,6 +2,17 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.24.8
+
+Two fixes found by the CE smoke on 0.24.7.
+
+- The start-commit run at `herd done` no longer needs `git worktree add`. Under Claude Code's sandbox, which denies
+  writes in `.git`, it failed, and `herd done` refused correct work with "git could not add a worktree of the start
+  commit". Herd now falls back to a `git archive` of the start commit, extracted into a temporary folder and
+  committed there as a fresh repository, so tests that read git still find one. A refusal now says why git failed.
+- The default regression timeout is 600 s (was 300 s). Herd's own 900-test suite took about 300 s at `herd done`
+  with six eval runs at once, so it timed out and the run lost a full suite run.
+
 ## 0.24.7
 
 - Faster runs: `herd init` no longer runs the regression suite when Herd can select single tests from it (the

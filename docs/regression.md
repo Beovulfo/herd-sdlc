@@ -27,7 +27,7 @@ An existing `[test] command` for pytest is reused with JUnit reporting. Use an e
 ```toml
 [regression]
 command = 'pytest --junitxml="$HERD_REGRESSION_REPORT"'
-timeout_s = 300
+timeout_s = 600
 ```
 
 The command runs in the project root and must write a complete JUnit XML report to the temporary path
@@ -49,7 +49,7 @@ gate.
 
 `herd done` can take as long as the suite: agents should give that call a long shell timeout and wait for it.
 
-The runs on the start commit happen in a temporary worktree, with the worktree's own folder (and its `src/`) first
+The default timeout is 600 s. The runs on the start commit happen in a temporary worktree (where git cannot add one, as under Claude Code's sandbox, which denies writes in `.git`, a `git archive` of the commit committed as a fresh repository), with the worktree's own folder (and its `src/`) first
 on `PYTHONPATH`, so an editable install of the modified checkout is not what they import. That worktree has no
 untracked or ignored files: a test that needs one (a generated file, a local `.env`) fails there. If the agent's
 change breaks such a test too, it counts as already failing, so give it a fixture in the repository. When Herd

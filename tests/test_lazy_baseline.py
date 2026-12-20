@@ -125,6 +125,17 @@ class TestLazyBaseline(Repo):
         self.assertEqual(probs, ["existing test regressed: tests.test_m.T.test_a (failed)"])
         self.assertIn("the whole suite on start commit", result["baseline"]["how"])
 
+    def test_without_git_worktrees_the_start_commit_comes_from_git_archive(self):
+        self.record()
+        (self.root / ".git" / "worktrees").write_text("")  # git cannot add a worktree, as under Claude Code's sandbox
+        (self.root / "mod.py").write_text("A = 2\nB = 1\nOLD = 0\n")
+        probs, result = self.done()
+        self.assertEqual(probs, ["existing test regressed: tests.test_m.T.test_a (failed)"])
+        self.assertIn("2 of 3 start tests rerun", result["baseline"]["how"])
+        with r.worktree(self.root, self.head) as cwd:
+            self.assertEqual(git(cwd, "log", "--format=%s"), "start")  # a repository, for tests that read git
+            self.assertEqual((cwd / "mod.py").read_text(), "A = 1\nB = 1\nOLD = 0\n")
+
     def test_a_custom_command_keeps_the_baseline_at_init(self):
         (self.root / "herd.toml").write_text('[regression]\ncommand = "true"\n')
         self.assertIsNone(r.lazy(self.root, self.head))

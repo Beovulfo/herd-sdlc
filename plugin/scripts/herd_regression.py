@@ -6,6 +6,7 @@ import shlex
 import signal
 import subprocess
 import sys
+import tarfile
 import tempfile
 import tomllib
 import unittest
@@ -14,7 +15,7 @@ from pathlib import Path
 
 import herd_detect
 
-DEFAULT_TIMEOUT = 300
+DEFAULT_TIMEOUT = 600  # s: Herd's own 900-test suite took about 300 s at done with 6 eval runs at once
 INIT_BUDGET = 60  # s: `herd init` waits this long for a suite it cannot select from; `herd done` takes a slower one
 REPORT_ENV = "HERD_REGRESSION_REPORT"
 
@@ -163,20 +164,54 @@ def snapshot(root, head):
 
 @contextlib.contextmanager
 def worktree(root, commit):
-    """A temporary worktree of `commit`, removed afterwards: the folder that matches `root` in it, or None when git
-    cannot add it."""
+    """A temporary checkout of `commit`, removed afterwards: the folder that matches `root` in it, or None when git
+    cannot make one (`worktree.failed` then says why). A git worktree when git can add one; else, as under Claude
+    Code's sandbox, which denies writes in .git (0.24.7 smoke), `git archive` extracted into a temporary folder and
+    committed there as a fresh repository, so tests that read git still find one."""
     prefix = subprocess.run(["git", "rev-parse", "--show-prefix"], cwd=root, capture_output=True, text=True)
     with tempfile.TemporaryDirectory(prefix="herd-baseline-") as tmp:
         wt = Path(tmp) / "start"
         add = subprocess.run(["git", "worktree", "add", "--detach", "-q", str(wt), commit], cwd=root,
                              capture_output=True, text=True)
-        if add.returncode or prefix.returncode:
+        if prefix.returncode:
+            worktree.failed = prefix.stderr.strip()[:200]
             yield None
             return
+        if not add.returncode:
+            try:
+                yield wt / prefix.stdout.strip()
+            finally:
+                subprocess.run(["git", "worktree", "remove", "--force", str(wt)], cwd=root, capture_output=True)
+            return
+        why = _archive(root, commit, wt)
+        if why:
+            worktree.failed = f"git worktree add: {add.stderr.strip()[:200]}; git archive: {why}"
+            yield None
+            return
+        yield wt / prefix.stdout.strip()
+
+
+worktree.failed = ""
+
+
+def _archive(root, commit, dest):
+    """Extract `commit` into `dest` with `git archive` and commit it there as a new repository; why not, or ""."""
+    dest.mkdir()
+    with tempfile.TemporaryFile() as tar:
+        p = subprocess.run(["git", "archive", "--format=tar", commit], cwd=root, stdout=tar, stderr=subprocess.PIPE)
+        if p.returncode:
+            return p.stderr.decode(errors="replace").strip()[:200]
+        tar.seek(0)
         try:
-            yield wt / prefix.stdout.strip()
-        finally:
-            subprocess.run(["git", "worktree", "remove", "--force", str(wt)], cwd=root, capture_output=True)
+            with tarfile.open(fileobj=tar) as archive:
+                archive.extractall(dest, **({"filter": "tar"} if hasattr(tarfile, "tar_filter") else {}))
+        except (OSError, tarfile.TarError) as e:
+            return f"extracting: {e}"[:200]
+    git = ["git", "-c", "user.email=herd@localhost", "-c", "user.name=herd", "-c", "commit.gpgsign=false"]
+    for cmd in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "start", "--allow-empty", "--no-verify"]):
+        if subprocess.run(git + cmd, cwd=dest, capture_output=True).returncode:
+            break  # a tree without git history is still the start code
+    return ""
 
 
 def start_env(cwd):
@@ -279,7 +314,8 @@ def at_start(root, record, now, timeout=None):
     full = f"the whole suite on start commit {str(commit)[:12]} at herd done"
     with worktree(root, commit) if commit else contextlib.nullcontext() as cwd:
         if cwd is None:
-            return {"spec": spec, "status": "unavailable", "reason": "git could not add a worktree of the start commit"}
+            return {"spec": spec, "status": "unavailable",
+                    "reason": "git could not check out the start commit: " + worktree.failed}
         env = start_env(cwd)
         ids = collect(cwd, spec, timeout, env)
         known = set(ids or ()) & set(now)

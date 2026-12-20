@@ -2,6 +2,17 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.23.3
+
+- `herd preflight` reports project markers, check command proposals and declared missing tools or
+  paths, without running a command, installing dependencies or starting services. The repository
+  defines its environment; the execution platform provisions it.
+- Optional `herd.toml` `[environment]` requirements are checked in the actual task checkout
+  before `herd init` or `herd reopen` writes task state. Strict mode refuses missing entries;
+  explicit warn mode reports them and continues. No contract means no new prerequisite gate.
+  Presence is not proof of versions, imports, service health or passing tests. See
+  [Environment contract](docs/environment.md).
+
 ## 0.23.2
 
 Two false blocks in the 0.23.1 shell-write guard, found by the full CE run on 0.23.1 (herd-116 rerun).

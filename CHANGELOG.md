@@ -2,6 +2,16 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.23.2
+
+- `herd init` records the existing suite's per-test outcomes and the command in guarded `start.json` (#400).
+  `herd done` and the external supervisor rerun that exact suite and refuse when a previously passing test
+  fails, disappears or is skipped. Existing failures alone do not block completion. A missing, incomplete or
+  timed-out configured report is a refusal, not passing evidence.
+- Automatic pytest and package-style unittest discovery; other runners can provide JUnit XML with
+  `herd.toml` `[regression]`. No supported suite, disabled policy and legacy tasks are explicitly not checked.
+  The default timeout is 300 seconds per invocation; see [regression settings](docs/regression.md).
+
 ## 0.23.1
 
 - The guard's `herd init` first rule (guard-init-first) and its after-`herd done` rule (guard-done-final) now see

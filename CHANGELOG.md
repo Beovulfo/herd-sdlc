@@ -11,7 +11,7 @@ at 300 s on a loaded machine and then refused every later `herd done`, and one a
 - A baseline that was unavailable at `herd init` is no longer a dead end: `herd done` runs the frozen suite command
   once more in a temporary worktree of the task's start commit (never on the modified code) and keeps it in
   `start.json` when it is recorded. A second failure is still a refusal, with both reasons.
-- The run skill tells the agent to give `herd done` a 10-minute shell timeout and wait for it in the foreground.
+- The run skill tells the agent to give `herd done` a 600000 ms (10-minute) shell timeout and wait for it, never in the background.
 
 ## 0.23.5
 

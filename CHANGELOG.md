@@ -37,8 +37,9 @@ proven, two refusals of correct work, and races between lifecycle commands. Each
   `herd note --test-change` way out as existing tests (rule `existing-tests-changed`). Test files written after the
   red run, and added assertions, stay free (#420). A test proves that an existing test whose assertion values were
   rewritten is refused too (#439).
-- Every final report (on its Limits line), `evidence.md` and PR body say what Herd does not check (whether it is worth building, UI and
-  UX, maintainability, security) and lists the changed files under `[floor] high` paths for the reviewer (#426).
+- Every final report (on its Limits line), `evidence.md` and PR body say what Herd does not check (whether it is
+  worth building, UI and UX, maintainability, security) and list the changed files under `[floor] high` paths for
+  the reviewer (#426).
 
 ## 0.24.2
 

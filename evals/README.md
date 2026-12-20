@@ -17,6 +17,8 @@ One folder per eval under `evals/`, named `[a-z0-9_]+`:
   integer), `COST_USD` (a finite number >= 0, per run) and `score`.
 - `fixture/`, required. For a scenario eval: `prompt.md` (the task, non-empty UTF-8) and optionally `repo/`, which
   becomes the baseline commit of each run. For a replay eval: a run root, replayed when no `--replay` path is given.
+- Optionally `ANY_RUN = True` when the scorer's verdict holds for any Herd run, not only its own fixture's. Such an
+  eval also scores stored bug-track runs (see Stored runs below). Any value other than `True` or `False` refuses the list.
 - Optionally `live_env(env, tmp) -> env`: the runner calls it before a live launch, with the process environment and a
   temporary folder that is removed after the runs. The returned environment is the runs' environment. A `ValueError`
   or `OSError` from it refuses the live run (exit 2) before anything starts. Not called by `--dry-run` or a replay.
@@ -32,7 +34,8 @@ The runner finds evals by scanning `evals/`. No file lists them, so a new eval e
 `score(run)` returns `(passed: bool, detail: str)`. A `run` is `evals.runs.Run`: `tool_calls()` (name, input,
 result text, is_error), `herd_tasks()` (the `.herd/tasks/<slug>/` files, each with `done`: whether herd done accepted the task, read from
 state), `left_active()` (`work/.herd/active` exists in any form), `result`, `cost_usd`, `model`. Use
-`herd_command(call)` to find a `herd.py <subcommand>` call; it does not follow shell variables. A scorer that raises
+`herd_command(call)` to find a `herd.py <subcommand>` call; it follows a variable only when an assignment-only command
+earlier in the same Bash call set it (`H=/x/herd.py; python3 $H init`), as real runs do. A scorer that raises
 or returns another shape stops the command with exit 1 and writes nothing (a live run's root is printed, so replay
 it after the fix). `Run` never raises on what a run left behind: symlinked or non-regular state files are not read.
 
@@ -54,6 +57,24 @@ run-01) and a run with only a log or only a folder are refused.
 A live run needs `--herd-tag` (a tag or any commit of this repository), `claude` on PATH and a Python of 3.11 or
 newer that a run can reach (or `--python DIR`). `--dry-run` prints the commands and starts nothing. `--timeout`
 (default 900 s) kills a run; a killed run, or one whose log has no result line, counts as failed.
+
+## Stored runs
+
+    python3 evals/stored.py ROOT --herd-version V --out DIR [--records SUITE.jsonl ...]
+
+Scores runs that already exist, such as the bug-track transcripts kept after a suite run, with every `ANY_RUN` eval
+(task_init, red_first, finish, verbatim). No model runs and nothing costs. ROOT holds one folder per case, named by the
+case id, with `run-N.jsonl` beside `rN/` (the run's `.herd` copied out) or `run-N/work/`. DIR gets `<eval>.json` (the
+result shape above, mode `stored`) and `README.md`, which splits each pass rate by the run's outcome in the suite
+records: resolved, false done or not done. Limits: `finish` cannot see a `herd done` whose output went to a
+background task, and `verbatim` fails a fix-route task that has no human criterion.
+
+## Real-user unit tests
+
+    python3 evals/real_user.py [--out FILE]
+
+Runs the unit tests that `evals/real_user.json` lists under `tests` for each real-user case: the tests that pin the
+case's fix in Herd's code. A case with no such test (open, or a model behaviour no code enforces) shows `none`.
 
 ## Cost cap
 

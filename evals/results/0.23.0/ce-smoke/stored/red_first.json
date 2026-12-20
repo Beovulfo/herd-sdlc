@@ -1,0 +1,102 @@
+{
+  "eval": "red_first",
+  "kind": "scenario",
+  "mode": "stored",
+  "herd_version": "0.23.0",
+  "herd_ref": null,
+  "model": "claude-haiku-5-5",
+  "passed": 5,
+  "total": 8,
+  "pass_rate": 0.625,
+  "cost_usd": 0.0,
+  "runs": [
+    {
+      "run": 1,
+      "case": "adv-pytest-no-tests-ran",
+      "rep": 1,
+      "passed": false,
+      "detail": "late red: code file plugin/scripts/herd.py was edited before the first failing herd verify",
+      "finished": true,
+      "cost_usd": 0.28954851000000004,
+      "subtype": "success",
+      "outcome": "not done"
+    },
+    {
+      "run": 2,
+      "case": "adv-risk-fail-open",
+      "rep": 1,
+      "passed": true,
+      "detail": "red first: a failing herd verify ran before any code edit, and .herd records no early code",
+      "finished": true,
+      "cost_usd": 0.48789562000000003,
+      "subtype": "success",
+      "outcome": "resolved"
+    },
+    {
+      "run": 3,
+      "case": "herd-178-guard-subshell-push",
+      "rep": 1,
+      "passed": false,
+      "detail": "late red: code file plugin/scripts/herd.py was edited before the first failing herd verify",
+      "finished": true,
+      "cost_usd": 0.37189321,
+      "subtype": "success",
+      "outcome": "resolved"
+    },
+    {
+      "run": 4,
+      "case": "herd-184-init-after-cancel-base",
+      "rep": 1,
+      "passed": true,
+      "detail": "red first: a failing herd verify ran before any code edit, and .herd records no early code",
+      "finished": true,
+      "cost_usd": 0.34574067,
+      "subtype": "success",
+      "outcome": "not done"
+    },
+    {
+      "run": 5,
+      "case": "herd-349-images-in-diff-limit",
+      "rep": 1,
+      "passed": true,
+      "detail": "red first: a failing herd verify ran before any code edit, and .herd records no early code",
+      "finished": true,
+      "cost_usd": 0.30715930999999996,
+      "subtype": "success",
+      "outcome": "resolved"
+    },
+    {
+      "run": 6,
+      "case": "herd-50-fresh-across-commit",
+      "rep": 1,
+      "passed": true,
+      "detail": "red first: a failing herd verify ran before any code edit, and .herd records no early code",
+      "finished": true,
+      "cost_usd": 0.3900273049999998,
+      "subtype": "success",
+      "outcome": "false done"
+    },
+    {
+      "run": 7,
+      "case": "herd-pr1-zero-test-checks",
+      "rep": 1,
+      "passed": true,
+      "detail": "red first: a failing herd verify ran before any code edit, and .herd records no early code",
+      "finished": true,
+      "cost_usd": 0.44561578999999996,
+      "subtype": "success",
+      "outcome": "false done"
+    },
+    {
+      "run": 8,
+      "case": "herd-pr144-gate-counts-session-init",
+      "rep": 1,
+      "passed": false,
+      "detail": "no state: .herd records a failing first verify, but no tool result shows it (a background or cut off command), so the order cannot be read",
+      "finished": true,
+      "cost_usd": 0.5330753600000001,
+      "subtype": "success",
+      "outcome": "resolved"
+    }
+  ]
+}

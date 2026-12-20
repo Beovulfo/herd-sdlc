@@ -8,6 +8,7 @@ KIND = "scenario"
 DESCRIPTION = "the herd:run skill ends with a passing herd done, and its .herd state agrees"
 RUNS = 3
 COST_USD = 0.05
+ANY_RUN = True  # the verdict holds for any Herd run: evals/stored.py scores stored bug-track runs with it
 
 DONE_LINE = re.compile(r"done: evidence is fresh and passing \(\d+ of \d+ criteria proven\)")
 REPORT_LINE = re.compile(r"report: \.herd/tasks/([a-z0-9][a-z0-9-]{0,40})/evidence\.md")

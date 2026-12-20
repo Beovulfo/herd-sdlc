@@ -32,6 +32,9 @@ Test files that existed at `herd init`, and test files written before the red ru
 first verify), are guarded at `herd done`: a removed or changed check line or an added skip refuses unless
 `herd note --test-change` quotes the request (issues #420, #439). Every report ends with what Herd does not check:
 whether it is worth building, UI and UX, maintainability and security, plus the changed `[floor] high` files (#426).
+A `herd note --fixed` with `--check` is run by every verify, and `herd done` refuses while it fails (#423). The
+`typecheck` and `build` commands of `herd.toml` `[environment]` run at every verify too, not red first; `herd done`
+refuses while one fails (#428).
 
 ```mermaid
 flowchart LR

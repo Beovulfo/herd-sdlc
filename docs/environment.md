@@ -56,8 +56,9 @@ globs = ["**/*.py"]
 Tool entries are executable names on PATH, not shell commands. Path entries are relative to
 the actual project checkout and may be files or directories. Test and lint reuse their existing
 configuration; an explicitly configured command takes precedence over detection proposals.
-The build/typecheck settings are proposals only. To require a check, include it in a task's
-success criteria as usual.
+Since Herd 0.24.3, `herd verify` runs a declared `build` and `typecheck` at every verify (not red first), the
+report shows them, and `herd done` refuses while one fails (rule `declared-check-failing`, issue #428). Detected
+proposals (npm scripts, a Makefile) are not run: declare them here to require them.
 
 The report status and exit code:
 

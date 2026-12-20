@@ -40,6 +40,12 @@ proven, two refusals of correct work, and races between lifecycle commands. Each
 - Every final report (on its Limits line), `evidence.md` and PR body say what Herd does not check (whether it is
   worth building, UI and UX, maintainability, security) and list the changed files under `[floor] high` paths for
   the reviewer (#426).
+- `herd note --fixed "..." --check "<cmd>"` keeps a lesson as a test: every verify runs it, the report shows its
+  status, and `herd done` refuses while it fails (rule `fixed-check-failing`). The report lists fixed notes with no
+  test. Herd still writes nothing outside `.herd/` (#423).
+- `herd verify` runs the `typecheck` and `build` commands `herd.toml` `[environment]` declares, not red first; the
+  report shows them, and `herd done` refuses while one fails (rule `declared-check-failing`). Projects that declare
+  neither see no change (#428).
 
 ## 0.24.2
 

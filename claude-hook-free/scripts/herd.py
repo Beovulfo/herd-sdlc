@@ -2519,7 +2519,8 @@ def verify_only(root, slug, only):
 def _attack_sig(notes):
     """Hash of the attack notes: one logged or changed after a verify makes its evidence stale (the stored attack
     results are those of the notes the verify ran)."""
-    keep = [{k: v for k, v in n.items() if k not in ("at", "elapsed_s")} for n in notes if n.get("attack")]
+    keep = [{k: v for k, v in n.items() if k not in ("at", "elapsed_s")} for n in notes
+            if n.get("attack") or (n.get("kind") == "fixed" and n.get("check"))]  # issue #423: fixed with a test
     return hashlib.sha1(json.dumps(keep, sort_keys=True, default=str).encode()).hexdigest()
 
 
@@ -2638,9 +2639,21 @@ def verify(root, slug, refreeze=True):  # noqa: C901
             r["zero_tests"] = r["status"] == "passing" and ran_zero_tests(out)  # proves nothing: herd done refuses
         results.append(r)
     summary = {s: sum(r["status"] == s for r in results) for s in ("passing", "failing", "unchecked")}
+    declared = []  # issue #428: herd.toml [environment] typecheck and build, run like checks, not red first
+    for name, cmd in herd_preflight.declared(root).items():
+        began = time.monotonic()
+        code, out = run_check(root, cmd, DEFAULT_TIMEOUT)
+        declared.append({"name": name, "check": cmd, "exit_code": code, "output_tail": out[-TAIL_CHARS:],
+                         "status": "passing" if code == 0 else "failing", "seconds": _elapsed(began)})
     ran_notes = load_notes(root, slug)  # a note logged while the attacks run makes the next verify run again
     owned_fault, owned_lost = owned_step(root, slug, ran_notes, owned_on, owned_first, full=refreeze or owned_first)
     attacks = run_attacks(root, ran_notes, {r["id"]: r for r in results})
+    fixed_checks = []  # issue #423: a fixed note with --check keeps its lesson as a test, run like an attack
+    for n in ran_notes:
+        if n.get("kind") == "fixed" and n.get("check"):
+            code, out = run_check(root, n["check"], n.get("timeout_s", DEFAULT_TIMEOUT))
+            fixed_checks.append({"text": n["text"], "check": n["check"], "exit_code": code,
+                                 "status": "passing" if code == 0 else "failing", "output_tail": out[-TAIL_CHARS:]})
     checks_s = _elapsed(checks_began)
     notes = load_notes(root, slug)  # verify writes no note: one read for the rest of it
     snap = git_state(root, fresh=True)  # the one git read of this verify, after the checks changed files
@@ -2760,7 +2773,8 @@ def verify(root, slug, refreeze=True):  # noqa: C901
           "results": results, "summary": summary, "attacks": attacks, "seconds": checks_s,
           "owned": owned_on, "owned_files": owned_files(root, slug), "owned_cases": cases_now, "owned_hand": hand_now,
           "fix_size": size, "changed_by_checks": moved, "check_outputs": made,
-          "named_files": named_files(root, slug), "not_docs": not_docs}
+          "named_files": named_files(root, slug), "not_docs": not_docs} | ({"declared": declared} if declared else {}) \
+        | ({"fixed_checks": fixed_checks} if fixed_checks else {})
     (d / "evidence.json").write_text(json.dumps(ev, indent=2))
     return ev
 
@@ -2872,8 +2886,8 @@ def add_note(root, slug, kind, text, attack=None, check=None, timeout=None, extr
         raise ValueError(f"note kind must be one of {NOTE_KINDS}")
     if attack is not None and (kind != "tried" or attack not in ATTACKS):
         raise ValueError(f"--attack goes with --tried and is one of: {', '.join(ATTACKS)}")
-    if check is not None and (attack is None or not check.strip()):
-        raise ValueError("--check goes with --attack and needs a command")
+    if check is not None and ((attack is None and kind != "fixed") or not check.strip()):
+        raise ValueError("--check goes with --attack (or --fixed, issue #423) and needs a command")
     if timeout is not None and (check is None or timeout <= 0):
         raise ValueError("--timeout goes with --check and is a positive number of seconds")
     if check is not None and re.match(r"\s*n/?a\b", check, re.I):  # issue #335: a reason is not a command
@@ -3161,6 +3175,16 @@ def report(ev, notes=None):  # noqa: C901
         lines.append(f"Test budget: {ev['test_budget']}")
     if ev.get("known_limits"):
         lines.append(f"Known limits: {ev['known_limits']}")
+    fixed = [n for n in ev.get("notes") or [] if n.get("kind") == "fixed"]
+    if any(n.get("check") for n in fixed):
+        lines.append("Fixed with a test: " + "; ".join(f"{_clip(x['text'], 80)} ({x['status']})"
+                                                       for x in ev.get("fixed_checks") or []))
+    if any(not n.get("check") for n in fixed):
+        lines.append("Fixed without a test (add one with `herd note --fixed \"...\" --check \"<cmd>\"`): "
+                     + "; ".join(_clip(n["text"], 80) for n in fixed if not n.get("check")))
+    if ev.get("declared"):
+        lines.append("Declared checks: " + ", ".join(f"{x['name']} `{x['check']}` {x['status']}"
+                                                     for x in ev["declared"]))
     lines.append(not_checked_line(ev))
     if ev.get("inputs"):
         lines.append(inputs_line(ev["inputs"]))
@@ -3816,6 +3840,10 @@ RULES = (
     ("checks-changed-work", "evidence", "a check or attack changed a work file while verify ran (issue #413)"),
     ("zero-tests", "evidence", "a criterion's check passed but ran zero tests or skipped every test (issue #410)"),
     ("none-proven", "evidence", "no criterion has a check that ran and passed (issue #410)"),
+    ("fixed-check-failing", "evidence", "the check of a `herd note --fixed` fails: the fixed bug is back (issue "
+     "#423)"),
+    ("declared-check-failing", "evidence", "the typecheck or build herd.toml [environment] declares fails (issue "
+     "#428)"),
     ("regression", "evidence", "a previously passing suite test regressed or its baseline is unavailable"),
     ("added-tests-failing", "evidence", "an added or changed test file has a failing test (issue #311)"),
     ("existing-tests-changed", "evidence", "an existing test's checks were removed, changed or skipped with no "
@@ -4784,6 +4812,12 @@ def problems(root, slug):  # noqa: C901
     if rule_on("zero-tests"):  # issue #410: an empty or all-skipped run proves nothing
         out += [f"{cid} ran zero tests (or skipped every test it found), so it proves nothing: make its check run "
                 "the tests that show it" for cid in empty]
+    if rule_on("fixed-check-failing"):
+        out += [f"the check of fixed note \"{_clip(x['text'], 60)}\" fails (exit {x['exit_code']}): the bug it fixed is "
+                "back; fix the code, then `herd verify`" for x in ev.get("fixed_checks") or [] if x["status"] != "passing"]
+    if rule_on("declared-check-failing"):
+        out += [f"the declared {x['name']} `{x['check']}` fails (exit {x['exit_code']}): fix it, then "
+                "`herd verify`" for x in ev.get("declared") or [] if x.get("status") != "passing"]
     if (not failing and not empty and not any(r["status"] == "passing" for r in ev["results"])
             and rule_on("none-proven")):
         out.append("no criterion is proven: none has a check that ran and passed; give the criteria runnable checks")

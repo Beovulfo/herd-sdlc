@@ -62,6 +62,16 @@ def _config(root):
     return config, cfg
 
 
+def declared(root):
+    """Issue #428: {"typecheck": cmd, "build": cmd}, the ones herd.toml [environment] declares; {} when none, or when
+    herd.toml is unreadable (preflight reports that)."""
+    try:
+        _, cfg = _config(Path(root))
+    except ValueError:
+        return {}
+    return {k: cfg[k] for k in ("typecheck", "build") if cfg and k in cfg}
+
+
 def _present(root, name):
     try:
         return (root / name).exists()

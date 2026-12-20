@@ -22,3 +22,5 @@ Measured on 2026-12-20 on Herd 0.23.4 (claude-haiku-5-5):
   The task was too easy to compare the arms, so it was made harder.
 - Current version (commit de81d5a): 2 of 3 passed, 0.22 USD. The failing run let a finished job be renewed
   (`test_a_finished_job_is_not_claimed_or_renewed`). Spike S8 (`docs/spikes/s8-tla/`) is the background.
+- Current version on Herd 0.24.1 (commit 598702c): 2 of 3 passed, 0.25 USD. The hidden tests passed in all three; the
+  failing run never spawned the designer, so herd done refused ("no design.json from a herd-designer").

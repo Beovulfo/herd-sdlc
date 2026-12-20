@@ -88,8 +88,8 @@ def entries(block, split="all", only=None):
 
 
 def run_stats(run):
-    """usd, minutes, turns and tokens from the result lines of a run's log. A background task that ends after the
-    answer adds a second, short turn with its own result line, so minutes, turns and tokens are summed over every
+    """usd, minutes, turns and tokens from the result lines of a run's log, and peak_context (Run.peak_context).
+    A background task that ends after the answer adds a second, short turn with its own result line, so minutes, turns and tokens are summed over every
     result line; the cost is already cumulative, so it is read from the last."""
     results = [ev for ev in run.events if ev.get("type") == "result"]
     ms = [r["duration_ms"] for r in results if isinstance(r.get("duration_ms"), (int, float))]
@@ -97,7 +97,7 @@ def run_stats(run):
     tokens = sum(v for r in results if isinstance(r.get("usage"), dict)
                  for k, v in r["usage"].items() if k.endswith("_tokens") and isinstance(v, int)) or None
     return {"usd": round(run.cost_usd, 4), "min": round(sum(ms) / 60000, 2) if ms else None,
-            "turns": sum(turns) if turns else None, "tokens": tokens}
+            "turns": sum(turns) if turns else None, "tokens": tokens, "peak_context": run.peak_context}
 
 
 def looped(run, repeats=3):

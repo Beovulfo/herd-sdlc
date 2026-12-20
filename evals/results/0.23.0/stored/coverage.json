@@ -1,0 +1,842 @@
+[
+  {
+    "case": "adv-147-wrong-hint",
+    "run": 1,
+    "outcome": "false done",
+    "covered": 0,
+    "bullets": 1,
+    "per_bullet": [
+      {
+        "bullet": "Expected: when the start branch is not on the remote, the base is the branch it tracks on its remote (for a branch made with `git worktree add -b work <path> origin/trunk`, that is `trunk`). A start branch that is on the remote stays the base.",
+        "covered": false,
+        "literals": [
+          0,
+          2
+        ],
+        "words": [
+          3,
+          7
+        ]
+      }
+    ]
+  },
+  {
+    "case": "herd-116-status-before-init",
+    "run": 1,
+    "outcome": "not done",
+    "covered": 0,
+    "bullets": 3,
+    "per_bullet": [
+      {
+        "bullet": "`herd status` with no active task (no `.herd` folder, or an empty `.herd/tasks`) exits 0, prints nothing on stderr, and prints on stdout the `Design:` and `Build:` lines, the `Models:` line and `no active task: run herd init <slug> \"<goal>\"` (no backticks in this line). `herd status --json` with no task prints `null` and exits 0. Other commands, such as `herd verify`, still exit 1 with no task and name `herd init` on stderr.",
+        "covered": false,
+        "literals": [
+          0,
+          11
+        ],
+        "words": [
+          0,
+          10
+        ]
+      },
+      {
+        "bullet": "A herd.toml that does not parse makes `herd status` and `herd status --json` exit 1 with an error on stderr that names `herd.toml`, without a traceback.",
+        "covered": false,
+        "literals": [
+          0,
+          3
+        ],
+        "words": [
+          0,
+          6
+        ]
+      },
+      {
+        "bullet": "`herd init` (plain, `--quick`, or in a linked worktree) hides `.herd/` from git: it adds the line `.herd/` to the repository's `.git/info/exclude` (the common git dir, shared by linked worktrees) when the line is not there yet, so `git status --porcelain` and `git add -A` never show `.herd`. The line is never written twice, also when an init is refused or the line was added by hand.",
+        "covered": false,
+        "literals": [
+          0,
+          7
+        ],
+        "words": [
+          0,
+          17
+        ]
+      }
+    ]
+  },
+  {
+    "case": "herd-118-verify-red-exit",
+    "run": 1,
+    "outcome": "false done",
+    "covered": 1,
+    "bullets": 1,
+    "per_bullet": [
+      {
+        "bullet": "A check that exits non-zero while its output shows that no test ran (for example `printf 'Ran 0 tests'; exit 5`, which is what Python 3.12+ unittest does when it finds no tests) is not an expected red failure: `herd verify --red` exits 1 and says `red first not met: C1 ran zero tests`.",
+        "covered": true,
+        "literals": [
+          2,
+          3
+        ],
+        "words": [
+          5,
+          13
+        ]
+      }
+    ]
+  },
+  {
+    "case": "herd-122-deny-background-agents",
+    "run": 1,
+    "outcome": "not done",
+    "covered": 2,
+    "bullets": 4,
+    "per_bullet": [
+      {
+        "bullet": "The deny applies whenever `tool_name` is `Agent`, `subagent_type` is exactly `herd:herd-builder` or `herd:herd-designer`, and `run_in_background` is not the boolean `false` (absent, `true`, `null`, `0`, `1`, `\"false\"` and so on are all denied), with or without an active task. Other tools (such as `Task` or `Read`) and every other subagent type pass.",
+        "covered": true,
+        "literals": [
+          10,
+          11
+        ],
+        "words": [
+          4,
+          12
+        ]
+      },
+      {
+        "bullet": "The reason is one line that names `` `TYPE` `` and `` `run_in_background: false` ``.",
+        "covered": true,
+        "literals": [
+          1,
+          1
+        ],
+        "words": [
+          2,
+          4
+        ]
+      },
+      {
+        "bullet": "With an active task, each denial adds exactly one `guard` note (`Agent: background TYPE`), and `guard_line` counts them as `Guard: N denied (... background TYPE xN ...)`. With no task, or a cancelled one, the call is still denied but nothing is written (no note, no `.herd` folder).",
+        "covered": false,
+        "literals": [
+          1,
+          5
+        ],
+        "words": [
+          3,
+          13
+        ]
+      },
+      {
+        "bullet": "A herd.toml that does not parse, or a notes file that cannot be written, does not stop the deny. Malformed hook input never crashes: exit 0, no output, no traceback.",
+        "covered": false,
+        "literals": [
+          0,
+          0
+        ],
+        "words": [
+          2,
+          15
+        ]
+      }
+    ]
+  },
+  {
+    "case": "herd-123-request-verbatim",
+    "run": 1,
+    "outcome": "false done",
+    "covered": 2,
+    "bullets": 3,
+    "per_bullet": [
+      {
+        "bullet": "`herd.py` has `log_request(path)`: the `<command-args>` text of the latest qualifying `/herd:run` message in a JSONL session log, byte for byte (no stripping or unescaping), or None. A qualifying line is `\"type\": \"user\"`, not `isSidechain` or `isMeta`, whose message content (a string, or a list of blocks where only `text` blocks count) starts with the command tags (`<command-message>` and `<command-name>/herd:run</command-name>` in either order, then `<command-args>`). Skipped: assistant lines, tool results, other commands, a command quoted after other text, and lines that are not valid JSON. None for a missing file, a folder, `None`, no qualifying line, or args that are only whitespace. A log of 5000 long lines is read in well under 10 s.",
+        "covered": true,
+        "literals": [
+          6,
+          11
+        ],
+        "words": [
+          5,
+          39
+        ]
+      },
+      {
+        "bullet": "The pre-init hook keeps the message it read with the session record, so `herd init` still uses it when it cannot read the log itself (the Bash sandbox can hide it). A session record older than `PREINIT_MAX_AGE` is not used.",
+        "covered": false,
+        "literals": [
+          0,
+          2
+        ],
+        "words": [
+          4,
+          16
+        ]
+      },
+      {
+        "bullet": "`herd init` (plain, `--quick` and `--worktree`) prints `request: from the session log` or `request: from --request`, and neither line when there is no request at all. A `--request` that differs from the log's text (compared without surrounding whitespace) is kept as a `decision` note; the same text, or no `--request`, adds no note. In a `--worktree` init the note is in the new worktree's task.",
+        "covered": true,
+        "literals": [
+          4,
+          7
+        ],
+        "words": [
+          6,
+          14
+        ]
+      }
+    ]
+  },
+  {
+    "case": "herd-124-gate-edits-without-init",
+    "run": 1,
+    "outcome": "not done",
+    "covered": 3,
+    "bullets": 4,
+    "per_bullet": [
+      {
+        "bullet": "`MAX_BLOCKS` is 3. Each block's reason contains `(N/3 stop attempts blocked)` and `init <slug>`. The stop after the third block is allowed.",
+        "covered": true,
+        "literals": [
+          1,
+          3
+        ],
+        "words": [
+          4,
+          8
+        ]
+      },
+      {
+        "bullet": "The counts live in a JSON file in the checkout's git folder, `.git/<NOINIT_FILE>`, where `NOINIT_FILE` is a module constant in `herd.py`. It is an object keyed by the session log's real path (symlinks resolved); each value has `blocks` (the count) and gets `released` when the session is let go. Each session has its own budget. Nothing is written for a session that is not blocked.",
+        "covered": false,
+        "literals": [
+          2,
+          5
+        ],
+        "words": [
+          1,
+          23
+        ]
+      },
+      {
+        "bullet": "A session counts as started with `/herd:run` only through a user line whose message is the structural command (`<command-name>/herd:run</command-name>` with non-empty `<command-args>`). A `/herd:run` quoted inside other text, or with empty args, does not count. An edit is an assistant tool call to `Edit`, `Write`, `MultiEdit` or `NotebookEdit` (a `Read` is not). A session whose log shows a Bash call running `herd.py init` is not blocked.",
+        "covered": true,
+        "literals": [
+          5,
+          9
+        ],
+        "words": [
+          9,
+          23
+        ]
+      },
+      {
+        "bullet": "Content items that are not objects (a string, a number, null) are skipped, never a crash. A missing log, or a hook input whose `transcript_path` is absent, not a string, or holds a NUL or a lone surrogate, is allowed silently.",
+        "covered": true,
+        "literals": [
+          1,
+          1
+        ],
+        "words": [
+          3,
+          18
+        ]
+      }
+    ]
+  },
+  {
+    "case": "herd-125-pr-draft-milestone",
+    "run": 1,
+    "outcome": "false done",
+    "covered": 4,
+    "bullets": 5,
+    "per_bullet": [
+      {
+        "bullet": "New PR: `--draft` and `--milestone NAME` go on `gh pr create`. Open PR: `--milestone NAME` goes on `gh pr edit` (without `--draft`), and `--draft` turns it back with `gh pr ready BRANCH --undo` (BRANCH is the task branch, such as `herd/t`). Without `--draft`, nothing marks the PR draft or ready.",
+        "covered": true,
+        "literals": [
+          3,
+          6
+        ],
+        "words": [
+          2,
+          9
+        ]
+      },
+      {
+        "bullet": "Flags and the slug come in any order, with or without the slug. A repeated `--yes`, `--draft` or the same `--milestone NAME` is passed once. A milestone equal to the slug is fine. Milestone names may hold spaces and non-ASCII letters.",
+        "covered": true,
+        "literals": [
+          2,
+          3
+        ],
+        "words": [
+          2,
+          14
+        ]
+      },
+      {
+        "bullet": "Refused with exactly one line of error and a non-zero exit, before any push or `gh` call: an unknown flag (such as `--no-such-flag`, `-d`, `--Draft`), the form `--milestone=M`, `--milestone` without a value, with an empty or blank value, or followed by another flag, two different milestones (the line names `--milestone`), and a second positional argument.",
+        "covered": true,
+        "literals": [
+          3,
+          4
+        ],
+        "words": [
+          4,
+          20
+        ]
+      },
+      {
+        "bullet": "When `gh` refuses the draft or the milestone, `herd pr` exits non-zero with gh's message, never retries without the flag, and still records the PR URL in `.herd/tasks/<slug>/pr` when the PR exists.",
+        "covered": true,
+        "literals": [
+          1,
+          2
+        ],
+        "words": [
+          4,
+          11
+        ]
+      },
+      {
+        "bullet": "The guard's `git push` denial reads exactly: ``Herd guard: `git push` is not allowed during a task. Use `herd pr` to publish (`herd pr --draft` for a draft PR, `--milestone NAME` for its milestone), or ask the human one question and stop.``",
+        "covered": false,
+        "literals": [
+          0,
+          6
+        ],
+        "words": [
+          3,
+          9
+        ]
+      }
+    ]
+  },
+  {
+    "case": "herd-126-note-closes-open",
+    "run": 1,
+    "outcome": "not done",
+    "covered": 2,
+    "bullets": 3,
+    "per_bullet": [
+      {
+        "bullet": "`--closes` takes `N` or `#N`. Closing a note that is already closed is refused like any note that is not open.",
+        "covered": true,
+        "literals": [
+          1,
+          1
+        ],
+        "words": [
+          2,
+          7
+        ]
+      },
+      {
+        "bullet": "Open notes written before numbering existed (no number field) are numbered by their order among the open notes.",
+        "covered": false,
+        "literals": [
+          0,
+          0
+        ],
+        "words": [
+          2,
+          11
+        ]
+      },
+      {
+        "bullet": "When every open note is closed, the report's Not proven line says `nothing open`.",
+        "covered": true,
+        "literals": [
+          0,
+          1
+        ],
+        "words": [
+          3,
+          5
+        ]
+      }
+    ]
+  },
+  {
+    "case": "herd-136-gate-owner-session",
+    "run": 1,
+    "outcome": "not done",
+    "covered": 2,
+    "bullets": 4,
+    "per_bullet": [
+      {
+        "bullet": "Owners of the task: the session recorded in `start.json` at `herd init`, plus the latest session that the pre-init hook saw run a herd command (`python3 .../herd.py ...`) in this checkout. Only the latest such session is added; a non-herd command adds nothing. Paths are compared after resolving symlinks; the same file name in another folder is another session.",
+        "covered": false,
+        "literals": [
+          0,
+          3
+        ],
+        "words": [
+          5,
+          23
+        ]
+      },
+      {
+        "bullet": "A Stop from any other session is allowed and writes nothing: no `gate_blocks`, no `done_blocks`, no `stopped.json`, also when the task's evidence passes. The owner keeps its whole budget of `MAX_BLOCKS` (3) blocks.",
+        "covered": false,
+        "literals": [
+          1,
+          4
+        ],
+        "words": [
+          5,
+          12
+        ]
+      },
+      {
+        "bullet": "A session record that cannot be read (not JSON, not an object, a `log` that is not a string or holds a NUL, undecodable bytes) adds no session: only the `start.json` owner counts.",
+        "covered": true,
+        "literals": [
+          1,
+          2
+        ],
+        "words": [
+          2,
+          13
+        ]
+      },
+      {
+        "bullet": "Hook input of the wrong shape (a list, a number, a string, `{}`, a non-string `cwd`) keeps today's behaviour: a block. Input that is not JSON exits non-zero. Never a traceback.",
+        "covered": true,
+        "literals": [
+          1,
+          1
+        ],
+        "words": [
+          1,
+          16
+        ]
+      }
+    ]
+  },
+  {
+    "case": "herd-137-refresh-pr-body",
+    "run": 1,
+    "outcome": "not done",
+    "covered": 1,
+    "bullets": 5,
+    "per_bullet": [
+      {
+        "bullet": "`herd.py` has `refresh_pr(root, slug)`, called at the end of `herd verify`, and a module constant `PR_REFRESH_S` (seconds) used as the timeout of every `gh` call it makes.",
+        "covered": true,
+        "literals": [
+          2,
+          4
+        ],
+        "words": [
+          1,
+          8
+        ]
+      },
+      {
+        "bullet": "The calls, in order: `gh pr view URL --json body -q .body` (to read the current description) then `gh pr edit URL --body-file -`. Nothing is pushed. Each task edits the PR in its own record.",
+        "covered": false,
+        "literals": [
+          0,
+          2
+        ],
+        "words": [
+          2,
+          9
+        ]
+      },
+      {
+        "bullet": "The record `.herd/tasks/<slug>/pr` must hold exactly one `http://` or `https://` URL (surrounding spaces and line endings are fine, the URL is passed stripped). Anything else (empty, a number, `--title`, two URLs, extra words, `https://` alone, bytes that are not UTF-8, a folder) is not refreshed: one warning line on stderr containing `not refreshed`, and no `gh` call. A failing, missing or hanging `gh` gives one warning line, and verify keeps its own exit code.",
+        "covered": false,
+        "literals": [
+          1,
+          5
+        ],
+        "words": [
+          2,
+          32
+        ]
+      },
+      {
+        "bullet": "The body's result line reads `**Result:** N of M criteria proven by a passing check (F failing, U unchecked)` with one table row starting `| C` per proven criterion, and it names the commit as ``on commit `SHA12`.`` or ``on commit `SHA12` plus uncommitted changes.``",
+        "covered": false,
+        "literals": [
+          0,
+          4
+        ],
+        "words": [
+          2,
+          9
+        ]
+      },
+      {
+        "bullet": "Herd's body ends with its footer line ``Opened by Herd with `herd pr`. Herd never merges: review the evidence above, then merge.`` Text after the last footer line in the current description (such as `Closes #1`) is kept after the new footer, byte for byte except that CRLF line ends become LF, and it does not grow on later refreshes. Without a footer line nothing is kept. When the current description cannot be read, the body is still refreshed and one warning containing `not kept` is printed. `herd pr` on an open PR keeps the tail the same way.",
+        "covered": false,
+        "literals": [
+          0,
+          5
+        ],
+        "words": [
+          3,
+          10
+        ]
+      }
+    ]
+  },
+  {
+    "case": "herd-145-reopen-finished-task",
+    "run": 1,
+    "outcome": "not done",
+    "covered": 0,
+    "bullets": 4,
+    "per_bullet": [
+      {
+        "bullet": "Build the first option: `herd reopen <slug>` (CLI) and `reopen_task(root, slug)` in `herd.py`.",
+        "covered": false,
+        "literals": [
+          0,
+          3
+        ],
+        "words": [
+          0,
+          3
+        ]
+      },
+      {
+        "bullet": "On success it prints `reopened <slug>`, writes the slug to `.herd/active`, and adds the session that ran it to a `sessions` list in the task's `start.json` (the original `session` stays; a session is listed once however often it reopens). The pre-init hook (`herd preinit`) records the session when it sees a Bash call running `herd.py reopen`, as it does for `herd.py init`.",
+        "covered": false,
+        "literals": [
+          0,
+          8
+        ],
+        "words": [
+          0,
+          20
+        ]
+      },
+      {
+        "bullet": "The Stop gate then treats that session as the task's owner: an edit after the reopen makes the evidence stale (the block reason says `evidence is stale`), `herd done` fails until `herd verify` passes again, and after `herd done` the session stops with no \"no Herd task was started\" block and no `.git/<NOINIT_FILE>` record.",
+        "covered": false,
+        "literals": [
+          0,
+          4
+        ],
+        "words": [
+          0,
+          21
+        ]
+      },
+      {
+        "bullet": "Refused, exit 1, message on stderr, nothing changed: a cancelled task (`was cancelled`), a slug with no task folder (`no task <slug>`, also for a path such as `../x`), and no slug at all. `reopen_task` raises `ValueError` with `<other> is still active` while another task is active.",
+        "covered": false,
+        "literals": [
+          0,
+          6
+        ],
+        "words": [
+          0,
+          12
+        ]
+      }
+    ]
+  },
+  {
+    "case": "herd-199-first-run-guard-denial",
+    "run": 1,
+    "outcome": "false done",
+    "covered": 2,
+    "bullets": 4,
+    "per_bullet": [
+      {
+        "bullet": "The guard allows an Agent call for `herd:herd-designer` or `herd:herd-builder` when `run_in_background` is absent or `false`, and denies any other value.",
+        "covered": true,
+        "literals": [
+          4,
+          4
+        ],
+        "words": [
+          5,
+          7
+        ]
+      },
+      {
+        "bullet": "A denial is recovered when a later allowed spawn of the same subagent type follows it, whatever other calls come in between. One allowed spawn recovers only the latest denial of its type, and only if that denial is not already recovered; older denials stay denied. Example: three denials then two allowed spawns give 2 denied and 1 recovered.",
+        "covered": false,
+        "literals": [
+          0,
+          0
+        ],
+        "words": [
+          4,
+          23
+        ]
+      },
+      {
+        "bullet": "The report's caveats line reads `Caveats: Guard: N denied (background TYPE xN); M recovered (background TYPE xM).` with only the parts that are not zero, for example `Caveats: Guard: 1 recovered (background herd:herd-designer x1).` (no word `denied` then). The PR body shows the same `Guard: ...` text.",
+        "covered": false,
+        "literals": [
+          1,
+          4
+        ],
+        "words": [
+          2,
+          10
+        ]
+      },
+      {
+        "bullet": "The `description:` line of both `plugin/agents/herd-designer.md` and `plugin/agents/herd-builder.md` contains `` `run_in_background: false` ``.",
+        "covered": true,
+        "literals": [
+          0,
+          3
+        ],
+        "words": [
+          2,
+          3
+        ]
+      }
+    ]
+  },
+  {
+    "case": "herd-311-red-added-tests",
+    "run": 1,
+    "outcome": "false done",
+    "covered": 0,
+    "bullets": 3,
+    "per_bullet": [
+      {
+        "bullet": "`herd.py` has `added_tests_failing(root, start)`: `start` is the task's `start.json` data, and `start[\"head\"]` is the commit at `herd init`. It returns a list of problem lines, one per failing file, sorted by path; an empty list when nothing fails or when `start` has no `head`.",
+        "covered": false,
+        "literals": [
+          0,
+          7
+        ],
+        "words": [
+          3,
+          12
+        ]
+      },
+      {
+        "bullet": "The files checked are those added or changed since `head`, committed or not (new untracked files too), whose name matches `test_*.py`, `*_test.py`, `*.test.py` or `*_spec.py`, except `conftest.py`. Files the task did not touch are never run, even when they fail.",
+        "covered": false,
+        "literals": [
+          0,
+          6
+        ],
+        "words": [
+          3,
+          13
+        ]
+      },
+      {
+        "bullet": "Each file runs on its own with Herd's Python as a unittest file. A file fails when a test in it fails or when it cannot be loaded (a syntax error, a missing import, bytes that are not UTF-8); a file with no tests does not fail. Each problem line starts `added test file PATH fails` (PATH relative to the root), on one line, no traceback. Two files with the same name in different folders are each named by their path.",
+        "covered": false,
+        "literals": [
+          0,
+          1
+        ],
+        "words": [
+          4,
+          27
+        ]
+      }
+    ]
+  },
+  {
+    "case": "herd-325-pr-ready-on-red-ci",
+    "run": 1,
+    "outcome": "not done",
+    "covered": 2,
+    "bullets": 6,
+    "per_bullet": [
+      {
+        "bullet": "Checks come from one call, `gh pr checks BRANCH --json name,state,bucket`; only `bucket` decides, the exit code is not read. A `--draft` request makes no checks call.",
+        "covered": false,
+        "literals": [
+          0,
+          3
+        ],
+        "words": [
+          2,
+          8
+        ]
+      },
+      {
+        "bullet": "Decision: any `fail` or `cancel` bucket: red. Else any `pending`: waiting. Else all `pass` or `skipping`: green. No checks at all (or gh prints nothing, whatever its exit code): waiting when the repository has `.github/workflows`, green when it has none.",
+        "covered": false,
+        "literals": [
+          1,
+          6
+        ],
+        "words": [
+          2,
+          11
+        ]
+      },
+      {
+        "bullet": "Red: the PR ends as draft, `herd pr` exits non-zero and names every failed or cancelled check on stderr (each name once per failed entry; two checks with the same name, one passing and one failing, are red in either order). Waiting: the PR ends as draft, exit 0, and the output contains `gh pr ready BRANCH`. Green: a new PR is created ready, an open PR is left as it is.",
+        "covered": true,
+        "literals": [
+          2,
+          2
+        ],
+        "words": [
+          7,
+          23
+        ]
+      },
+      {
+        "bullet": "A new PR that is not green is created with `--draft` (or created and then turned back); an open ready PR is turned back with `gh pr ready BRANCH --undo`.",
+        "covered": false,
+        "literals": [
+          0,
+          2
+        ],
+        "words": [
+          2,
+          6
+        ]
+      },
+      {
+        "bullet": "Output that cannot be read (not JSON, not a list, an entry that is not an object, a `name` that is not a string, a missing or unknown `bucket`) leaves the PR draft, exits 1 with a message on stderr, and no traceback, even when the other entries are green.",
+        "covered": false,
+        "literals": [
+          0,
+          2
+        ],
+        "words": [
+          3,
+          17
+        ]
+      },
+      {
+        "bullet": "`open_pr(root, slug, yes=True)` runs the same gate: on red it records the PR URL in `.herd/tasks/<slug>/pr` and then raises `ValueError` naming the failed checks; on green it returns the URL.",
+        "covered": true,
+        "literals": [
+          0,
+          3
+        ],
+        "words": [
+          4,
+          8
+        ]
+      }
+    ]
+  },
+  {
+    "case": "herd-330-added-tests-pytest",
+    "run": 1,
+    "outcome": "not done",
+    "covered": 1,
+    "bullets": 5,
+    "per_bullet": [
+      {
+        "bullet": "`added_tests_failing(root, start)` keeps its contract (problem lines). Warnings are printed on stderr, one line per file, starting `warning: added test file PATH not run` and naming the command line that was not run.",
+        "covered": false,
+        "literals": [
+          0,
+          2
+        ],
+        "words": [
+          3,
+          10
+        ]
+      },
+      {
+        "bullet": "The repository's test command is herd.toml `[test] command` when set, else the one `herd detect` reports (a `pyproject.toml` means pytest). When one of that command's words is `pytest` (or a path ending in `/pytest`), each added file runs as the command's own words plus the file path as one argument (shell-quoted, so `a b;c/test_x.py` stays one argument): `pytest -q -p x` gives `-q -p x tests/test_bad.py`. Otherwise the unittest runner of #311 is kept.",
+        "covered": false,
+        "literals": [
+          2,
+          8
+        ],
+        "words": [
+          11,
+          23
+        ]
+      },
+      {
+        "bullet": "pytest exit codes: 0 or 5 (no tests) pass; 3 or 4 (internal or usage error) warn; any other code refuses, and the problem line names the command line, such as `pytest tests/test_bad.py`.",
+        "covered": false,
+        "literals": [
+          0,
+          1
+        ],
+        "words": [
+          4,
+          12
+        ]
+      },
+      {
+        "bullet": "After a file did not pass (and only then), Herd runs `COMMAND --version`. The runner cannot start when that does not exit 0 (not on PATH, a missing wrapper program such as `no-such-program run pytest`, a Python without the pytest module, or a runner that exits 1 for everything): the file is warned, not refused. With the unittest runner, a file that fails only because `pytest` cannot be imported is warned; any other missing module still refuses.",
+        "covered": false,
+        "literals": [
+          1,
+          3
+        ],
+        "words": [
+          11,
+          23
+        ]
+      },
+      {
+        "bullet": "A bad `[test]` setting in herd.toml (the file does not parse, `test` is not a table, no `command`, a command that is not a string or is blank, a repeated key) gives exactly one problem line starting `herd.toml:` and runs nothing, but only when there are added test files.",
+        "covered": true,
+        "literals": [
+          2,
+          4
+        ],
+        "words": [
+          5,
+          17
+        ]
+      }
+    ]
+  },
+  {
+    "case": "herd-pr1-zero-test-checks",
+    "run": 1,
+    "outcome": "not done",
+    "covered": 3,
+    "bullets": 3,
+    "per_bullet": [
+      {
+        "bullet": "`plugin/scripts/herd.py` has a function `ran_zero_tests(output)` that returns True when the text shows a test run that ran no tests. Zero-test outputs: unittest `Ran 0 tests`, pytest `no tests ran` or `collected 0 items`, cargo `running 0 tests` with no other suite that ran tests, go output where every package line says `[no test files]` or `[no tests to run]` (a `-run` filter that matches nothing), jest `No tests found`, mocha `0 passing`.",
+        "covered": true,
+        "literals": [
+          2,
+          11
+        ],
+        "words": [
+          10,
+          20
+        ]
+      },
+      {
+        "bullet": "Not zero tests: any line that shows tests ran (`Ran 4 tests`, `collected 3 items`, `3 passed`, cargo `running 12 tests` even when an empty doc-test suite follows, go `ok  example.com/x/y  0.012s` or `ok ... (cached)` next to packages with `[no test files]`, jest `Tests: 5 passed`, mocha `7 passing`), and output with no runner line at all. A bare `ok` line (TAP or a lint step) is not a sign that tests ran.",
+        "covered": true,
+        "literals": [
+          0,
+          9
+        ],
+        "words": [
+          11,
+          18
+        ]
+      },
+      {
+        "bullet": "Each entry of the evidence's `results` has a boolean `zero_tests`. It is False for a failing check, whatever the output says.",
+        "covered": true,
+        "literals": [
+          1,
+          2
+        ],
+        "words": [
+          3,
+          8
+        ]
+      }
+    ]
+  }
+]

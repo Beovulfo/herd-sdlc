@@ -66,7 +66,10 @@ Scores runs that already exist, such as the bug-track transcripts kept after a s
 (task_init, red_first, finish, verbatim). No model runs and nothing costs. ROOT holds one folder per case, named by the
 case id, with `run-N.jsonl` beside `rN/` (the run's `.herd` copied out) or `run-N/work/`. DIR gets `<eval>.json` (the
 result shape above, mode `stored`) and `README.md`, which splits each pass rate by the run's outcome in the suite
-records: resolved, false done or not done. Limits: `finish` cannot see a `herd done` whose output went to a
+records: resolved, false done or not done. For a history case whose prompt has a "Behaviour the hidden tests check"
+section, `coverage.json` and the README also give criteria coverage (`evals/coverage.py`): the share of those
+bullets the run's criteria name, a bullet counting when half of its backtick literals or half of its content words
+appear in the criteria text and checks. It counts words, it does not judge meaning. Limits: `finish` cannot see a `herd done` whose output went to a
 background task, and `verbatim` fails a fix-route task that has no human criterion.
 
 ## Real-user unit tests

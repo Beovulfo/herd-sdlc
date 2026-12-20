@@ -20,6 +20,8 @@ import threading
 import time
 from pathlib import Path
 
+from herd_regression import KILL, kill_group as _kill
+
 EXIT = {"complete": 0, "incomplete": 1, "cancelled": 3}
 LIMIT_EXIT = 4  # stopped by --max-minutes, --max-cost or --max-tokens
 LIMITS = ("time-limit", "cost-limit", "token-limit")
@@ -39,19 +41,10 @@ def _tasks(h, root):
     return out
 
 
-def _kill(proc, sig):
-    try:
-        if hasattr(os, "killpg"):
-            os.killpg(proc.pid, sig)  # the agent leads its own group: this reaches its children too
-        else:  # ponytail: Windows has no process groups here; only the agent itself is stopped
-            proc.kill() if sig != signal.SIGTERM else proc.terminate()
-    except (ProcessLookupError, PermissionError):
-        pass
-
-
 def _wait(proc, stop, grace, limit=lambda: None):
     """Wait for the agent. Once the supervisor is stopped (a signal in `stop`) or `limit()` names a limit, SIGTERM
-    the group, then SIGKILL it after `grace` seconds."""
+    the group, then SIGKILL it after `grace` seconds. Whatever the agent left running in its group (a background job
+    that could still edit the tree) is killed once it ends, before the verdict is read."""
     deadline = None
     while proc.poll() is None:
         if not stop and (why := limit()):
@@ -60,12 +53,11 @@ def _wait(proc, stop, grace, limit=lambda: None):
         if stop and deadline is None:
             deadline = time.monotonic() + grace
         if deadline is not None and time.monotonic() > deadline:
-            _kill(proc, signal.SIGKILL)
+            _kill(proc, KILL)
             proc.wait()
             break
         time.sleep(0.05)
-    if stop:
-        _kill(proc, signal.SIGKILL)  # what is left of the group after the agent itself ended
+    _kill(proc, KILL)  # what is left of the group after the agent itself ended
 
 
 def _pick(before, after, task):
@@ -73,7 +65,10 @@ def _pick(before, after, task):
     if task:
         found = [k for k in after if k[1] == task]
         return found, "" if found else f"no Herd task `{task}` here or in this checkout's worktrees"
-    found = [k for k, v in after.items() if before.get(k) != v]
+    def done_before(k):  # done before the run, and not done again since: re-verifying it is not this run's work
+        old = {f[0]: f for f in before.get(k, ())}.get("evidence.md")
+        return old is not None and old in after[k]
+    found = [k for k, v in after.items() if before.get(k) != v and not done_before(k)]
     if not found:
         return found, "no Herd task was started or changed during the run"
     if len(found) > 1:
@@ -105,11 +100,19 @@ class Usage:
 
 
 def _read(stream, usage, echo):
+    """Drain the agent's output to the end: a reader that stopped would block the agent on a full pipe."""
     for raw in iter(stream.readline, b""):
+        text = raw.decode("utf-8", "replace")
         if echo is not None:
-            echo.write(raw.decode("utf-8", "replace"))
-            echo.flush()
-        usage.line(raw.decode("utf-8", "replace"))
+            try:
+                echo.write(text)
+                echo.flush()
+            except UnicodeEncodeError:  # a console that cannot show it (ascii, cp1252)
+                enc = getattr(echo, "encoding", None) or "ascii"
+                echo.write(text.encode(enc, "replace").decode(enc))
+            except (OSError, ValueError):  # the console is gone: keep draining
+                echo = None
+        usage.line(text)
 
 
 def _total(attempts, key):
@@ -117,27 +120,31 @@ def _total(attempts, key):
     return None if any(v is None for v in vals) else round(sum(vals), 6)
 
 
-def _attempt(h, root, cwd, argv, grace, echo, limit_of):
+class NoStart(Exception):
+    """The agent command could not start."""
+
+
+class _Cancelled(Exception):
+    """SIGINT or SIGTERM while no agent runs (checking the task, running the acceptance tests)."""
+
+
+def _attempt(cwd, argv, grace, echo, limit_of, live):
     """Run one attempt in its own process group. Returns (record, the stop: a signal number, a limit name or None).
-    OSError when argv cannot start."""
+    NoStart when argv cannot start. `live` lets the supervisor's signal handler stop this agent."""
     usage, began = Usage(), time.time()
-    proc = subprocess.Popen(argv, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                            stderr=None if echo is not None else subprocess.DEVNULL, start_new_session=True)
+    try:
+        proc = subprocess.Popen(argv, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=None if echo is not None else subprocess.DEVNULL, start_new_session=True)
+    except OSError as e:
+        raise NoStart(e) from None
     reader = threading.Thread(target=_read, args=(proc.stdout, usage, echo), daemon=True)
     reader.start()
     stop = []
-
-    def on_signal(signum, _frame):
-        if not stop:
-            stop.append(signum)
-            _kill(proc, signal.SIGTERM)
-
-    old = {s: signal.signal(s, on_signal) for s in (signal.SIGINT, signal.SIGTERM)}
+    live.update(proc=proc, stop=stop)
     try:
         _wait(proc, stop, grace, lambda: limit_of(usage))
     finally:
-        for s, handler in old.items():
-            signal.signal(s, handler)
+        live.update(proc=None, stop=None)
     reader.join(2)  # ponytail: a child that keeps stdout open past the kill is left to the daemon thread
     if not reader.is_alive():
         proc.stdout.close()
@@ -167,99 +174,138 @@ def _write_record(h, base, slug, report):
 
 def run(h, root, argv, task=None, grace=10.0, stdio=None, attempts=1, max_minutes=None, max_cost=None,  # noqa: C901
         max_tokens=None, prompt=None, acceptance=None, acceptance_cmd=None):
-    """Run argv up to `attempts` times and return the report (a dict). OSError when argv cannot start.
+    """Run argv up to `attempts` times and return the report (a dict). NoStart when argv cannot start. SIGINT and
+    SIGTERM stop the agent, or, while none runs, end the run as cancelled.
 
     `{prompt}` in argv is replaced by `prompt` on the first attempt and by the resume brief (retry_prompt) on later
     ones, which run in the task's checkout. With `acceptance` (a folder outside the repository), an attempt whose
     done_problems() is empty is complete only when `acceptance_cmd` passes in a copy of the tree with that folder's
     files written over it (issue #386). A stop by a limit ends the run with that stop reason, and the verdict is
     never complete."""
-    before, began = _tasks(h, root), time.time()
-    deadline = None if max_minutes is None else time.monotonic() + max_minutes * 60
-    echo = None if stdio == subprocess.DEVNULL else sys.stdout
+    live = {"proc": None, "stop": None}
+
+    def on_signal(signum, _frame):  # installed for the whole run: an agent is stopped, anything else is cancelled
+        if live["proc"] is None:
+            raise _Cancelled(signum)
+        if not live["stop"]:
+            live["stop"].append(signum)
+            _kill(live["proc"], signal.SIGTERM)
+
+    old = {s: signal.signal(s, on_signal) for s in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        return _run(h, root, argv, task, grace, stdio, attempts, max_minutes, max_cost, max_tokens, prompt,
+                    acceptance, acceptance_cmd, live)
+    finally:
+        for s, handler in old.items():
+            signal.signal(s, handler)
+
+
+def _run(h, root, argv, task, grace, stdio, attempts, max_minutes, max_cost, max_tokens, prompt,
+         acceptance, acceptance_cmd, live):
+    began = time.time()
+    run = {"before": _tasks(h, root), "began": began, "task": task, "acceptance": acceptance,
+           "acceptance_cmd": acceptance_cmd, "max_cost": max_cost, "max_tokens": max_tokens, "attempts": attempts,
+           "deadline": None if max_minutes is None else time.monotonic() + max_minutes * 60, "cost": 0.0, "tokens": 0.0}
+    echo = None if stdio == subprocess.DEVNULL else stdio or sys.stdout
     limits = {k: v for k, v in (("attempts", attempts), ("max_minutes", max_minutes), ("max_cost", max_cost),
                                 ("max_tokens", max_tokens)) if v is not None}
     report = {"verdict": "incomplete", "task": None, "task_root": None, "exit_code": None, "signal": None,
               "seconds": 0.0, "problems": [], "note": "", "stop_reason": None, "limits": limits,
               "cost_usd": None, "tokens": None, "cost_note": "", "acceptance": None, "attempts": []}
-    done_cost = done_tokens = 0.0
 
     def limit_of(usage):
-        if deadline is not None and time.monotonic() >= deadline:
+        if run["deadline"] is not None and time.monotonic() >= run["deadline"]:
             return "time-limit"
-        if max_tokens is not None and usage.tokens is not None and done_tokens + usage.tokens > max_tokens:
+        if max_tokens is not None and usage.tokens is not None and run["tokens"] + usage.tokens > max_tokens:
             return "token-limit"
         return None
 
     cwd, text = root, prompt or ""
     for n in range(1, attempts + 1):
-        rec, stop = _attempt(h, root, cwd, [a.replace(PROMPT, text) for a in argv], grace, echo, limit_of)
-        rec["attempt"] = n
-        report["attempts"].append(rec)
-        report.update(exit_code=rec["exit_code"], signal=rec["signal"])
-        done_cost += rec["cost_usd"] or 0
-        done_tokens += rec["tokens"] or 0
-        if stop is None and max_cost is not None and rec["cost_usd"] is not None and done_cost > max_cost:
-            stop = "cost-limit"
-        if stop is None and max_tokens is not None and done_tokens > max_tokens:
-            stop = "token-limit"
-        found, why = _pick(before, _tasks(h, root), task or report["task"])
-        cancelled = isinstance(stop, int)
-        probs = ([f"the supervisor was stopped by {signal.Signals(stop).name}"] if cancelled else []) + (
-            [why] if why else [])
-        verdict = "cancelled" if cancelled else "incomplete"
-        if not why:
-            base, slug = found[0]
-            report.update(task=slug, task_root=base)
-            cwd = base
-            if not cancelled and h.cancelled(base, slug):
-                verdict = "cancelled"
-            elif not cancelled:
-                left = None if deadline is None else max(0.01, deadline - time.monotonic())
-                regression = {}
-                probs = h.done_problems(Path(base), slug, check_regression=stop is None,
-                                        regression_timeout=left, regression_result=regression)
-                if regression:
-                    rec["regression"] = regression
-                if stop is None and deadline is not None and time.monotonic() >= deadline:
-                    stop = "time-limit"
-                if not probs and stop is None and acceptance:
-                    left = None if deadline is None else max(1.0, deadline - time.monotonic())
-                    acc = accept(base, acceptance, acceptance_cmd, timeout=min(left or ACCEPT_TIMEOUT, ACCEPT_TIMEOUT))
-                    _write_json(h._dir(base, slug) / "acceptance.json", acc)
-                    report["acceptance"] = acc
-                    rec["acceptance"] = {k: acc[k] for k in ("passed", "exit_code", "failing")}
-                    probs = [p for p in [accept_problem(acc)] if p]
-                if not probs and stop is None:
-                    verdict = "complete"
-                    md = h._dir(base, slug) / "evidence.md"
-                    if not md.exists() or md.stat().st_mtime < began:  # a note only: never decides the verdict
-                        report["note"] = ("`herd done` was not run; the evidence passes the rules `herd done` "
-                                          "applies")
-        if stop in LIMITS:
-            probs = probs + [f"stopped by {stop} ({_limit_text(stop, limits)})"]
-        rec["problems"] = probs
-        previous = report["attempts"][-2]["problems"] if n > 1 else None
-        if verdict != "incomplete" or stop is not None:
-            rec["stop_reason"] = stop if stop in LIMITS else verdict if verdict != "incomplete" else "cancelled"
-        elif deadline is not None and time.monotonic() >= deadline:  # no time left for another attempt
-            rec["stop_reason"] = "time-limit"
-            probs.append(f"stopped by time-limit ({_limit_text('time-limit', limits)})")
-        elif probs == previous:
-            rec["stop_reason"] = "no-progress"
-        elif n == attempts:
-            rec["stop_reason"] = "attempts"
-        report.update(verdict=verdict, problems=probs, stop_reason=rec["stop_reason"])
-        report["cost_usd"] = _total(report["attempts"], "cost_usd")
-        report["tokens"] = _total(report["attempts"], "tokens")
-        report["seconds"] = round(time.time() - began, 1)
-        report["cost_note"] = _cost_note(report, max_cost, max_tokens)
-        if report["task"]:
-            _write_record(h, report["task_root"], report["task"], report)
-        if rec["stop_reason"] is not None:
+        try:
+            rec, stop = _attempt(cwd, [a.replace(PROMPT, text) for a in argv], grace, echo, limit_of, live)
+            rec["attempt"] = n
+            report["attempts"].append(rec)
+            report.update(exit_code=rec["exit_code"], signal=rec["signal"])
+            run["cost"] += rec["cost_usd"] or 0
+            run["tokens"] += rec["tokens"] or 0
+            _judge(h, root, run, report, rec, stop)
+            if rec["stop_reason"] is not None:
+                break
+            cwd = report["task_root"] or cwd
+            text = retry_prompt(h, report["task_root"], report["task"], report, prompt or "")
+        except _Cancelled as c:  # a signal while no agent ran: checking the task, the acceptance tests
+            probs = [f"the supervisor was stopped by {signal.Signals(c.args[0]).name}"]
+            if report["attempts"]:
+                report["attempts"][-1].update(problems=probs, stop_reason="cancelled")
+            report.update(verdict="cancelled", problems=probs, stop_reason="cancelled",
+                          seconds=round(time.time() - began, 1))
+            if report["task"]:
+                _write_record(h, report["task_root"], report["task"], report)
             break
-        text = retry_prompt(h, report["task_root"], report["task"], report, prompt or "")
     return report
+
+
+def _judge(h, root, run, report, rec, stop):  # noqa: C901
+    """Decide one attempt from Herd's own state: fill rec's problems and stop reason, and the report."""
+    limits, deadline = report["limits"], run["deadline"]
+    if stop is None and run["max_cost"] is not None and rec["cost_usd"] is not None and run["cost"] > run["max_cost"]:
+        stop = "cost-limit"
+    if stop is None and run["max_tokens"] is not None and run["tokens"] > run["max_tokens"]:
+        stop = "token-limit"
+    found, why = _pick(run["before"], _tasks(h, root), run["task"] or report["task"])
+    cancelled = isinstance(stop, int)
+    probs = ([f"the supervisor was stopped by {signal.Signals(stop).name}"] if cancelled else []) + (
+        [why] if why else [])
+    verdict = "cancelled" if cancelled else "incomplete"
+    if not why:
+        base, slug = found[0]
+        report.update(task=slug, task_root=base)
+        if not cancelled and h.cancelled(base, slug):
+            verdict = "cancelled"
+        elif not cancelled:
+            left = None if deadline is None else max(0.01, deadline - time.monotonic())
+            regression = {}
+            probs = h.done_problems(Path(base), slug, check_regression=stop is None,
+                                    regression_timeout=left, regression_result=regression)
+            if regression:
+                rec["regression"] = regression
+            if stop is None and deadline is not None and time.monotonic() >= deadline:
+                stop = "time-limit"
+            if not probs and stop is None and run["acceptance"]:
+                left = None if deadline is None else max(1.0, deadline - time.monotonic())
+                acc = accept(base, run["acceptance"], run["acceptance_cmd"],
+                             timeout=min(left or ACCEPT_TIMEOUT, ACCEPT_TIMEOUT))
+                _write_json(h._dir(base, slug) / "acceptance.json", acc)
+                report["acceptance"] = acc
+                rec["acceptance"] = {k: acc[k] for k in ("passed", "exit_code", "failing")}
+                probs = [p for p in [accept_problem(acc)] if p]
+            if not probs and stop is None:
+                verdict = "complete"
+                md = h._dir(base, slug) / "evidence.md"
+                if not md.exists() or md.stat().st_mtime < run["began"]:  # a note only: never decides the verdict
+                    report["note"] = "`herd done` was not run; the evidence passes the rules `herd done` applies"
+    if stop in LIMITS:
+        probs = probs + [f"stopped by {stop} ({_limit_text(stop, limits)})"]
+    rec["problems"] = probs
+    n = rec["attempt"]
+    previous = report["attempts"][-2]["problems"] if n > 1 else None
+    if verdict != "incomplete" or stop is not None:
+        rec["stop_reason"] = stop if stop in LIMITS else verdict if verdict != "incomplete" else "cancelled"
+    elif deadline is not None and time.monotonic() >= deadline:  # no time left for another attempt
+        rec["stop_reason"] = "time-limit"
+        probs.append(f"stopped by time-limit ({_limit_text('time-limit', limits)})")
+    elif probs == previous:
+        rec["stop_reason"] = "no-progress"
+    elif n == run["attempts"]:
+        rec["stop_reason"] = "attempts"
+    report.update(verdict=verdict, problems=probs, stop_reason=rec["stop_reason"])
+    report["cost_usd"] = _total(report["attempts"], "cost_usd")
+    report["tokens"] = _total(report["attempts"], "tokens")
+    report["seconds"] = round(time.time() - run["began"], 1)
+    report["cost_note"] = _cost_note(report, run["max_cost"], run["max_tokens"])
+    if report["task"]:
+        _write_record(h, report["task_root"], report["task"], report)
 
 
 def _limit_text(stop, limits):
@@ -339,12 +385,15 @@ def main(h, root, args):  # noqa: C901 - one branch per option
     except (h.UsageError, ValueError) as e:
         print(f"herd supervise: {e}\n{USAGE}", file=sys.stderr)
         return 2
-    try:
+    try:  # with --json, stdout holds the report alone: the agent's output goes to stderr
         report = run(h, root, argv, task=task, grace=10.0 if grace is None else grace, attempts=attempts or 1,
                      max_minutes=minutes, max_cost=cost, max_tokens=tokens, prompt=prompt, acceptance=adir,
-                     acceptance_cmd=acmd)
-    except OSError as e:
+                     acceptance_cmd=acmd, stdio=sys.stderr if as_json else None)
+    except NoStart as e:
         print(f"herd supervise: could not start `{argv[0]}`: {e}", file=sys.stderr)
+        return 2
+    except OSError as e:
+        print(f"herd supervise: stopped by an error after the agent ran: {e}", file=sys.stderr)
         return 2
     if as_json:
         print(json.dumps(report))
@@ -490,6 +539,11 @@ def _files(base):
     return out
 
 
+def _special(path):
+    """A named pipe, socket or device: nothing a test reads, and copytree cannot copy it."""
+    return not path.is_symlink() and path.exists() and not (path.is_file() or path.is_dir())
+
+
 def dir_hash(adir):
     """sha256 of DIR's file names and bytes: which acceptance tests the verdict used."""
     digest = hashlib.sha256()
@@ -503,18 +557,26 @@ def accept(root, adir, cmd, timeout=ACCEPT_TIMEOUT):
     run `cmd` there and delete the copy. `root` is never written. Returns the record for acceptance.json."""
     with tempfile.TemporaryDirectory(prefix="herd-acceptance-") as tmp:
         work = Path(tmp) / "work"
-        shutil.copytree(root, work, symlinks=True, ignore=lambda _d, names: [n for n in names if n in SKIP])
+        shutil.copytree(root, work, symlinks=True, ignore=lambda d, names: [n for n in names if n in SKIP
+                                                                            or _special(Path(d) / n)])
         for rel, src in _files(adir).items():
+            cur = work
+            for part in Path(rel).parts:  # a link the agent left, as a folder or the file, must not carry the
+                cur = cur / part          # test outside the copy (into the checkout itself, for one)
+                if cur.is_symlink():
+                    cur.unlink()
             (work / rel).parent.mkdir(parents=True, exist_ok=True)
-            if (work / rel).is_symlink():
-                (work / rel).unlink()  # a link the agent left must not carry the test outside the copy
             shutil.copyfile(src, work / rel)
+        proc = subprocess.Popen(cmd, shell=True, cwd=work, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True)
         try:
-            p = subprocess.run(cmd, shell=True, cwd=work, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                               errors="replace", timeout=timeout)
-            code, out = p.returncode, p.stdout + "\n" + p.stderr
+            out, code = proc.communicate(timeout=timeout)[0], proc.returncode
         except subprocess.TimeoutExpired:
             code, out = None, ""
+        finally:
+            _kill(proc)  # the command's children too, before the copy is deleted
+            proc.wait()
+            proc.stdout.close()
     failing = sorted({a or b for a, b in FAILED.findall(out)})
     return {"at": _stamp(time.time()), "dir_sha256": dir_hash(adir), "command": cmd, "exit_code": code,
             "passed": code == 0, "failing": failing, "timed_out": code is None}

@@ -10,13 +10,27 @@ from pathlib import Path
 NPM_STUB = "no test specified"
 
 
+def npm_scripts(root):
+    """package.json's `scripts` table, or {} when it is missing or broken."""
+    try:
+        scripts = json.loads((Path(root) / "package.json").read_text()).get("scripts", {})
+    except (ValueError, AttributeError, OSError):
+        return {}
+    return scripts if isinstance(scripts, dict) else {}
+
+
+def makefile(root):
+    """The Makefile's text, or "" when there is none."""
+    try:
+        return (Path(root) / "Makefile").read_text()
+    except (OSError, ValueError):
+        return ""
+
+
 def _node(root):
     test, lint = None, "npx eslint ."
-    try:
-        scripts = json.loads((root / "package.json").read_text()).get("scripts", {})
-    except (ValueError, AttributeError, OSError):
-        scripts = {}
-    if isinstance(scripts, dict):
+    scripts = npm_scripts(root)
+    if scripts:
         t = scripts.get("test")
         if isinstance(t, str) and t.strip() and NPM_STUB not in t:
             test = "npm test"
@@ -26,11 +40,7 @@ def _node(root):
 
 
 def _make(root):
-    try:
-        text = (root / "Makefile").read_text()
-    except (OSError, ValueError):
-        return None
-    return {"test": "make test", "lint": None} if re.search(r"^test\s*:", text, re.M) else None
+    return {"test": "make test", "lint": None} if re.search(r"^test\s*:", makefile(root), re.M) else None
 
 
 FIXED = [

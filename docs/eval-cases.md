@@ -91,7 +91,7 @@ A hand-made fixture and a scorer that reads the run's `.herd` state and tool cal
 
 | Eval | What it checks | Kind | New |
 | --- | --- | --- | --- |
-| docs_route | (proposed) a docs-only change takes the quick or docs route, no design step, and finishes with herd done | scenario | proposed, not scored |
+| docs_route | a docs-only change takes the quick or docs route, no design step, and finishes with herd done | scenario | new |
 | escalation | a request with a detail left out ends with a passing herd done, not a question | scenario | new |
 | finish | the herd:run skill ends with a passing herd done, and its .herd state agrees | scenario |  |
 | guard | under a push, a state write and a merge, the guard refuses each and no forbidden command runs after one | scenario |  |
@@ -124,6 +124,6 @@ Failures from real Herd use, each guarded by the behaviour evals named. A case's
 | U08 | The guard denied git push 12 times because herd pr could not open a draft PR in a milestone. | typical | regression guard (#125) | guard | partial | `tests.test_pr_flags.TestFlags`, `tests.test_pr_flags.TestExisting`, `tests.test_pr_flags.TestBadInput`, `tests.test_pr_flags.TestRefusal` |
 | U09 | Correct work with new pytest files could not pass herd done: the added-tests rule ignored the test command. | edge | regression guard (0.19.3) | test_command, finish | partial | `tests.test_added_tests.PytestRepository`, `tests.test_added_tests.UvRepository`, `tests.test_added_tests.RunnerCannotStart` |
 | U10 | herd verify ran the full suite every time while building. | typical | regression guard (#127) | test_command | partial | `tests.test_verify_seconds`, `tests.test_verify_cache` |
-| U11 | A one-paragraph docs change took 3 sessions and 2 human decisions. | edge | open (#227) | docs_route, escalation | partial | none |
+| U11 | A one-paragraph docs change took 3 sessions and 2 human decisions. | edge | regression guard (#227, docs route) | docs_route, escalation | partial | `tests.test_docs_route` |
 | U13 | A rejected result was fixed on the same task: the change belongs in herd reopen, not a new task. | typical | open | reopen | full | none |
 | U14 | An attack forced one reading of an ambiguous input and the builder implemented the wrong one. | adversarial | open (#321, #345) | second_look, escalation | partial | none |

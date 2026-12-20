@@ -14,6 +14,8 @@ All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`
   `docs-red-failed`). The route is kept in `start.json`, so editing `task.toml` cannot leave it.
 - `herd reopen --standard <slug>` also turns a docs task into a standard task in place.
 - Run skill: step 1 names the docs route; new reference file `skills/run/docs.md`.
+- The `docs_route` eval is no longer proposed: 3 of 3 live Haiku runs on this branch (commit d1e9d8b) took the
+  docs route and passed, 0.036 USD in total.
 
 ## 0.23.4
 

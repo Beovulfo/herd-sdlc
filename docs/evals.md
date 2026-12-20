@@ -252,6 +252,13 @@ Second run, Herd 0.21.4 (main 19e68c0), same settings, all 35 cases, 2026-12-17
 The resolve-rate change on history is +4 points with a 95% CI of [-7, +15]. Most false dones pass on narrow
 criteria that skip edge cases the request names; one run kept editing after `herd done` and left a broken tree.
 
+Herd 0.23.1 (main 194f601), continuous evaluation full tier, 2026-12-19
+([records and findings](../evals/results/0.23.1/README.md)): history 6 of 27 resolved (22%), adversarial 5 of 8
+(62%), gate ok against 0.23.0 (history +4 points, 95% CI [+0, +11]; gained herd-173, lost none), 13.65 USD for 38
+runs including 3 reruns. 0.23.1 makes the init guard deny shell writes (Sonnet edited only through Bash and skipped
+`herd init`); its one skipped init here was a false block on `cd "$TMPDIR"`, fixed in 0.23.2. False done stays
+high (82% on history).
+
 ## 12. Best-practices checklist
 
 | Practice from the guide | Here | Status |

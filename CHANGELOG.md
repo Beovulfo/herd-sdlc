@@ -2,6 +2,16 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.23.2
+
+Two false blocks in the 0.23.1 shell-write guard, found by the full CE run on 0.23.1 (herd-116 rerun).
+
+- `$VAR` in a Bash command is expanded from the environment. `cd "$TMPDIR" && printf x > m.py` was read as a
+  write to a folder named `$TMPDIR` inside the project and denied before `herd init`. A variable left unset is an
+  unknown folder, not the project: relative writes after `cd` into it are not counted.
+- `herd init`, `reopen` and `done` count as run only when `herd.py` (or `herd`) is a word of a command followed by
+  the verb. A grep for the text "herd done" was read as a passing `herd done`.
+
 ## 0.23.1
 
 - The guard's `herd init` first rule (guard-init-first) and its after-`herd done` rule (guard-done-final) now see

@@ -11,7 +11,7 @@ import tempfile
 from codex_cloud import launch
 
 
-def main():
+def main():  # noqa: C901
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--env")
     parser.add_argument("--allow-file", action="append", required=True,

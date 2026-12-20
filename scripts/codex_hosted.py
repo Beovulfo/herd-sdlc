@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 
-def run(server, prompt):
+def run(server, prompt):  # noqa: C901 - one branch per App Server message
     def send(message):
         server.stdin.write(json.dumps(message) + "\n")
         server.stdin.flush()

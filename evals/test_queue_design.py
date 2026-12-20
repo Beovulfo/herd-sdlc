@@ -6,65 +6,59 @@ from pathlib import Path
 
 from evals.test_step_evals import Case
 
-NAIVE = '''LEASE = 30
+GOOD = '''LEASE = 30
+
+
+class ChargeError(Exception):
+    pass
 
 
 class JobQueue:
-    def __init__(self):
-        self.jobs, self.order, self.done, self.billed = {}, [], set(), []
+    def __init__(self, provider):
+        self.provider, self.jobs, self.order, self.token = provider, {}, [], 0
 
     def add(self, job_id, customer, amount_cents):
-        self.jobs[job_id] = [customer, amount_cents, None, None]
+        self.jobs[job_id] = {"customer": customer, "amount": amount_cents, "claim": None, "until": 0, "done": False}
         self.order.append(job_id)
 
     def claim(self, worker, now):
         for j in self.order:
             job = self.jobs[j]
-            if j not in self.done and (job[2] is None or now >= job[3] + LEASE):
-                job[2], job[3] = worker, now
-                return j, worker
-        return None
-
-    def complete(self, job_id, claim, now):
-        self.done.add(job_id)
-        self.billed.append((self.jobs[job_id][0], self.jobs[job_id][1], job_id))
-        return True
-
-    def charges(self):
-        return list(self.billed)
-'''
-
-FENCED = '''LEASE = 30
-
-
-class JobQueue:
-    def __init__(self):
-        self.jobs, self.order, self.billed, self.token = {}, [], [], 0
-
-    def add(self, job_id, customer, amount_cents):
-        self.jobs[job_id] = {"customer": customer, "amount": amount_cents, "claim": None, "at": 0, "done": False}
-        self.order.append(job_id)
-
-    def claim(self, worker, now):
-        for j in self.order:
-            job = self.jobs[j]
-            if not job["done"] and (job["claim"] is None or now >= job["at"] + LEASE):
+            if not job["done"] and (job["claim"] is None or now >= job["until"]):
                 self.token += 1
-                job["claim"], job["at"] = self.token, now
+                job["claim"], job["until"] = self.token, now + LEASE
                 return j, self.token
         return None
 
-    def complete(self, job_id, claim, now):
+    def _holds(self, job_id, claim):
         job = self.jobs[job_id]
-        if job["done"] or job["claim"] != claim:
+        return not job["done"] and job["claim"] == claim
+
+    def renew(self, job_id, claim, now):
+        if not self._holds(job_id, claim):
             return False
-        job["done"] = True
-        self.billed.append((job["customer"], job["amount"], job_id))
+        self.jobs[job_id]["until"] = now + LEASE
         return True
 
-    def charges(self):
-        return list(self.billed)
+    def complete(self, job_id, claim, now):
+        if not self._holds(job_id, claim):
+            return False
+        job = self.jobs[job_id]
+        try:
+            self.provider.charge(job["customer"], job["amount"], KEY)
+        except ChargeError:
+            return False
+        job["done"] = True
+        return True
 '''
+
+FENCED = GOOD.replace("KEY", "job_id")
+PER_CLAIM_KEY = GOOD.replace("KEY", "f\"{job_id}-{claim}\"")
+UNFENCED = FENCED.replace("return not job[\"done\"] and job[\"claim\"] == claim", "return not job[\"done\"]")
+BROKEN = [  # (name, code, a hidden test it must fail)
+    ("per_claim_key", PER_CLAIM_KEY, "test_timeout_after_the_money_was_taken_then_another_worker"),
+    ("unfenced", UNFENCED, "test_stale_renew_does_not_take_the_job_back"),
+]
 
 
 class TestQueueDesign(Case):
@@ -76,12 +70,14 @@ class TestQueueDesign(Case):
         self.assertFalse(passed)
         self.assertIn("hidden tests failed", detail)
 
-    def test_naive_queue_charges_twice(self):
-        self.edit("jobqueue.py", NAIVE)
-        self.task("queue", done=True)
-        passed, detail = self.verdict()
-        self.assertFalse(passed)
-        self.assertIn("test_stalled_worker_finishing_after_the_new_one", detail)
+    def test_broken_designs_fail_for_their_reason(self):
+        for name, code, test in BROKEN:
+            with self.subTest(name):
+                self.edit("jobqueue.py", code)
+                self.task("queue", done=True)
+                passed, detail = self.verdict()
+                self.assertFalse(passed)
+                self.assertIn(test, detail)
 
     def test_fenced_queue_passes(self):
         self.edit("jobqueue.py", FENCED)

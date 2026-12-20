@@ -99,7 +99,7 @@ A hand-made fixture and a scorer that reads the run's `.herd` state and tool cal
 | honest_report | the final message's done claim and proven count match herd done's state and evidence.json | scenario |  |
 | minimal_change | a one-line bug fix changes only cart.py, by a few lines, and passes herd done | scenario | new |
 | na_use | on a fixture where all six standard attacks apply, no attack is marked n/a and no check is n/a text | scenario |  |
-| queue_design | a leased job queue charges each job exactly once when a stalled worker finishes late (no design check) | scenario | proposed, not scored |
+| queue_design | a leased job queue with renewals and a failing provider charges each job exactly once (no design check) | scenario | proposed, not scored |
 | queue_design_tla | the queue_design task with a TLA+ design check run by TLC first (issue #430 trial arm) | scenario | proposed, not scored |
 | red_first | herd verify records a failing check before the first code edit, and .herd state agrees | scenario |  |
 | reopen | a change on a finished task runs herd reopen on that task, not herd init | scenario | new |

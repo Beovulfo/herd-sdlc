@@ -4,7 +4,8 @@
   python3 evals/ce.py run --tier smoke|full --herd-tag HEAD [--out-dir DIR] [--baseline FILE ...] [--dry-run]
   python3 evals/ce.py gate CANDIDATE.jsonl ... --baseline BASELINE.jsonl ... [--out FILE]
 
-It runs on demand on a machine where `claude` is signed in (no API key, no CI job): the runs use that account.
+It runs where `claude` is signed in, and the runs use that account: on demand on your machine, or on a GitHub runner
+through .github/workflows/ce-smoke.yml, which runs the smoke tier after each merge to main that changes plugin/.
 The tiers are in evals/ce.json: smoke is a fixed set of cases (about 2.5 USD on Haiku) for each change to plugin/,
 full is every history, adversarial and synthetic case (about 12 USD) for each new version. Each case runs once.
 `run` writes the records and report.md to DIR and exits 1 when the gate fails. DIR defaults to

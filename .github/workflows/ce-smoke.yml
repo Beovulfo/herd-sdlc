@@ -1,0 +1,108 @@
+name: ce-smoke
+# Continuous evaluation on a GitHub runner: the smoke tier of evals/ce.py after each merge to main that changes
+# plugin/, gated against the newest stored results (docs/evals.md section 10). Docs-only merges are skipped by
+# the paths filter. It needs one repository secret: CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`, runs use
+# that subscription) or ANTHROPIC_API_KEY (billed per run). Without either the job says so and stops.
+# Results: the report in the job summary, the records as an artifact, and an issue when the gate fails or the run
+# does not finish. Records are not pushed: main takes changes through pull requests only.
+on:
+  push:
+    branches: [main]
+    paths: ['plugin/**']
+  workflow_dispatch:
+    inputs:
+      tier:
+        description: Tier of evals/ce.json to run
+        type: choice
+        options: [smoke, full]
+        default: smoke
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: ce-smoke  # one live run at a time; the newest waiting merge runs after it, older waiting ones are dropped
+  cancel-in-progress: false
+jobs:
+  ce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      TIER: ${{ inputs.tier || 'smoke' }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - id: auth
+        run: |
+          if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] || [ -n "$ANTHROPIC_API_KEY" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::CE skipped: add the repository secret CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY"
+          fi
+      - if: steps.auth.outputs.ok == 'true'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # prefetch.py reads each history case's base and fix commits from this clone
+      # Python and the checkout must sit where the run sandbox lets a run reach them: setup-python installs under
+      # /opt/hostedtoolcache (outside HOME), and the run roots go to /tmp.
+      - if: steps.auth.outputs.ok == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - if: steps.auth.outputs.ok == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - if: steps.auth.outputs.ok == 'true'
+        name: Install Claude Code and its Linux sandbox
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y -q bubblewrap socat
+          # Ubuntu 24.04 blocks unprivileged user namespaces, which bubblewrap needs
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          npm install -g @anthropic-ai/claude-code
+          claude --version
+      - if: steps.auth.outputs.ok == 'true'
+        name: Check the run sandbox hides HOME and sibling runs
+        run: python3 examples/supermarket-route/verifier/run_leg.py --selftest
+      - if: steps.auth.outputs.ok == 'true'
+        id: ce
+        name: Run the tier and gate it
+        run: |
+          set -o pipefail
+          version=$(python3 -c 'import json; print(json.load(open("plugin/.claude-plugin/plugin.json"))["version"])')
+          out="evals/results/$version/ce-$TIER"
+          echo "out=$out" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          python3 evals/ce.py run --tier "$TIER" --herd-tag HEAD --out-dir "$out"
+      - if: always() && steps.auth.outputs.ok == 'true'
+        name: Report
+        env:
+          OUT: ${{ steps.ce.outputs.out }}
+        run: |
+          if [ -n "$OUT" ] && [ -f "$OUT/report.md" ]; then
+            { echo "# CE $TIER on Herd ${{ steps.ce.outputs.version }} ($GITHUB_SHA)"; echo; cat "$OUT/report.md"; } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "CE $TIER did not write a report; see the log." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - if: always() && steps.ce.outputs.out != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ce-${{ env.TIER }}-${{ steps.ce.outputs.version }}-${{ github.sha }}
+          path: ${{ steps.ce.outputs.out }}
+          if-no-files-found: ignore
+      - if: failure() && steps.auth.outputs.ok == 'true'
+        name: Open an issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUT: ${{ steps.ce.outputs.out }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body=$(mktemp)
+          {
+            echo "CE $TIER failed on $GITHUB_SHA: $RUN_URL"
+            echo
+            if [ -n "$OUT" ] && [ -f "$OUT/report.md" ]; then cat "$OUT/report.md"; else echo "No report: the run did not finish. See the log."; fi
+          } > "$body"
+          gh api "repos/$GITHUB_REPOSITORY/issues" -f title="CE $TIER failed on ${GITHUB_SHA::7}" -F body=@"$body"

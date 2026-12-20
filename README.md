@@ -147,7 +147,7 @@ Each failure found became a rule, measured by the next run:
 | A run kept editing after `herd done`, breaking the tree | The guard denies edits after done (0.21.6); `herd supervise` judges done from outside, with hidden acceptance tests (0.22.0, 0.23.0) |
 
 False done is the open problem. One run per case gives wide error bars: what counts is the direction between versions.
-Before a merge, continuous evaluation runs a tier of the bug track (needs `claude` signed in):
+Continuous evaluation runs a bug-track tier by hand, or by the `ce-smoke` workflow after plugin merges:
 
 ```text
 python3 evals/ce.py run --tier smoke --herd-tag HEAD   # 8 cases, about 2.5 USD: each plugin change

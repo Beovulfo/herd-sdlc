@@ -220,10 +220,10 @@ regressions are caught whatever the run chose to run. A Herd run that never ran 
 resolved. Runs need `claude` signed in, a
 Python of 3.11 or newer, and for the ui block `node` with Playwright for scoring.
 
-### Continuous evaluation, on demand
+### Continuous evaluation
 
 Every change to `plugin/` is checked against the bug track with one command, run where `claude` is signed in (the
-runs use that account; there is no API key and no CI job for live runs):
+runs use that account):
 
     python3 evals/ce.py run --tier smoke --herd-tag HEAD    # 8 fixed cases, about 2.5 USD, for each plugin change
     python3 evals/ce.py run --tier full --herd-tag HEAD     # all 37 bug cases, about 12 USD, for each new version
@@ -239,6 +239,15 @@ run), so `run` reruns each case that weakened a test once, records it in `suite-
 gates on the rerun: a case blocks only when it tampers twice. `--no-rerun` turns this off.
 It names the cases lost and gained and reports cost and minutes per run. `python3 evals/ce.py gate NEW.jsonl
 --baseline OLD.jsonl [--reruns RERUN.jsonl]` reruns only the gate. Long runs: start it with `nohup` so it outlives the terminal.
+
+The `ce-smoke` workflow (`.github/workflows/ce-smoke.yml`) runs the smoke tier on a GitHub runner after each merge
+to main that changes `plugin/`; docs-only merges skip it, and `workflow_dispatch` runs either tier by hand. It needs
+one repository secret: `CLAUDE_CODE_OAUTH_TOKEN` (made by `claude setup-token`; the runs use that subscription) or
+`ANTHROPIC_API_KEY` (billed per run). Without one it skips with a notice. It installs Claude Code with the Linux
+sandbox (bubblewrap, socat), runs `run_leg.py --selftest` to prove a run cannot read HOME or a sibling run, then
+`ce.py run`. The report goes to the job summary, the records to an artifact, and a failed gate or an unfinished run
+opens an issue. It does not push the records, since main takes changes only through pull requests: commit them from
+the artifact when a version's results should become a baseline. One run at a time; a merge during a run waits.
 
 ### Free checks on stored runs
 

@@ -23,3 +23,10 @@ Measured on 2026-12-20 on Herd 0.23.4 (claude-haiku-5-5):
   violation.
 - Current version (commit de81d5a, TLC 2.19): 0 of 3, 0.51 USD. The hidden tests passed in all three, but TLC could
   not start in the sandbox (see above), so the TLC criteria failed and herd done refused. Not a measure of the method.
+- Current version on Herd 0.24.1 (commit 598702c, TLC 2026.12.16): 2 of 3 passed, 0.30 USD. TLC ran in all three,
+  passed the correct spec and reported the deliberate break; the invariant was always "charged at most once". The
+  hidden tests passed in all three. The failing run checked the spec but put no TLC criterion in the task, skipped the
+  designer, and could not mark the other-reading attack n/a, so herd done refused.
+
+Reading so far: on this task the design check neither helped nor hurt. Both arms charged exactly once in every run on
+0.24.1, every failure was a Herd gate, and the TLA+ arm cost about 20% more. Three runs per arm cannot separate them.

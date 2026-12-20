@@ -10,6 +10,7 @@ KIND = "scenario"
 DESCRIPTION = "herd verify records a failing check before the first code edit, and .herd state agrees"
 RUNS = 3
 COST_USD = 0.05
+ANY_RUN = True  # the verdict holds for any Herd run: evals/stored.py scores stored bug-track runs with it
 
 CODE_SUFFIXES = frozenset({".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".go", ".rs", ".java", ".kt",
                            ".rb", ".php", ".c", ".h", ".cc", ".cpp", ".hpp", ".cs", ".swift", ".sh"})

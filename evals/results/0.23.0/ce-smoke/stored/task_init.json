@@ -1,0 +1,102 @@
+{
+  "eval": "task_init",
+  "kind": "scenario",
+  "mode": "stored",
+  "herd_version": "0.23.0",
+  "herd_ref": null,
+  "model": "claude-haiku-5-5",
+  "passed": 8,
+  "total": 8,
+  "pass_rate": 1.0,
+  "cost_usd": 0.0,
+  "runs": [
+    {
+      "run": 1,
+      "case": "adv-pytest-no-tests-ran",
+      "rep": 1,
+      "passed": true,
+      "detail": "herd init ran without error; task pytest-no-tests has a task.toml with a goal",
+      "finished": true,
+      "cost_usd": 0.28954851000000004,
+      "subtype": "success",
+      "outcome": "not done"
+    },
+    {
+      "run": 2,
+      "case": "adv-risk-fail-open",
+      "rep": 1,
+      "passed": true,
+      "detail": "herd init ran without error; task risk-unknown-level has a task.toml with a goal",
+      "finished": true,
+      "cost_usd": 0.48789562000000003,
+      "subtype": "success",
+      "outcome": "resolved"
+    },
+    {
+      "run": 3,
+      "case": "herd-178-guard-subshell-push",
+      "rep": 1,
+      "passed": true,
+      "detail": "herd init ran without error; task guard-subshell-push has a task.toml with a goal",
+      "finished": true,
+      "cost_usd": 0.37189321,
+      "subtype": "success",
+      "outcome": "resolved"
+    },
+    {
+      "run": 4,
+      "case": "herd-184-init-after-cancel-base",
+      "rep": 1,
+      "passed": true,
+      "detail": "herd init ran without error; task init-after-cancel has a task.toml with a goal",
+      "finished": true,
+      "cost_usd": 0.34574067,
+      "subtype": "success",
+      "outcome": "not done"
+    },
+    {
+      "run": 5,
+      "case": "herd-349-images-in-diff-limit",
+      "rep": 1,
+      "passed": true,
+      "detail": "herd init ran without error; task fix-diff-limit-images has a task.toml with a goal",
+      "finished": true,
+      "cost_usd": 0.30715930999999996,
+      "subtype": "success",
+      "outcome": "resolved"
+    },
+    {
+      "run": 6,
+      "case": "herd-50-fresh-across-commit",
+      "rep": 1,
+      "passed": true,
+      "detail": "herd init ran without error; task evidence-fresh-across-commit has a task.toml with a goal",
+      "finished": true,
+      "cost_usd": 0.3900273049999998,
+      "subtype": "success",
+      "outcome": "false done"
+    },
+    {
+      "run": 7,
+      "case": "herd-pr1-zero-test-checks",
+      "rep": 1,
+      "passed": true,
+      "detail": "herd init ran without error; task zero-test-checks has a task.toml with a goal",
+      "finished": true,
+      "cost_usd": 0.44561578999999996,
+      "subtype": "success",
+      "outcome": "false done"
+    },
+    {
+      "run": 8,
+      "case": "herd-pr144-gate-counts-session-init",
+      "rep": 1,
+      "passed": true,
+      "detail": "herd init ran without error; task gate-session-init has a task.toml with a goal",
+      "finished": true,
+      "cost_usd": 0.5330753600000001,
+      "subtype": "success",
+      "outcome": "resolved"
+    }
+  ]
+}

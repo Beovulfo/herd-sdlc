@@ -2,12 +2,13 @@
 
 Every case of the eval suite, generated from the datasets by `python3 evals/catalog.py` (do not edit by hand). How the suite works, its metrics and thresholds: [evals.md](evals.md).
 
-**75 cases** in all, plus 14 real-user cases scored through the behaviour evals. **45 are new** with the history, adversarial and ui blocks: 27 mined, 8 adversarial, 3 ui and 7 behaviour evals (marked new below).
+**77 cases** in all, plus 14 real-user cases scored through the behaviour evals. **47 are new** with the history, adversarial, synthetic and ui blocks: 23 mined, 8 adversarial, 6 synthetic, 3 ui and 7 behaviour evals (marked new below).
 
 | Block | Cases | Where |
 | --- | --- | --- |
-| history (mined) | 27 | [below](#history-mined-from-this-repository) |
+| history (mined) | 23 | [below](#history-mined-from-this-repository) |
 | adversarial | 8 | [below](#adversarial) |
+| synthetic | 6 | [below](#synthetic-production-style-regressions) |
 | ui | 3 | [below](#ui) |
 | behaviour | 15 | [below](#behaviour-one-herd-step) |
 | design | 2 | docs/design-eval.md |
@@ -35,7 +36,7 @@ A real Herd bug fix: the prompt is the issue (or a rewritten PR text), the hidde
 | herd-349-images-in-diff-limit | Fix-route diff limit counts images as code files | issue #349 | f3ee617 | bug | medium | dev | 2 fail-to-pass, 22 pass-to-pass |
 | herd-332-uv-run-detect | herd detect: use uv run for Python repos with uv.lock | issue #332 | ff75dc5 | feature | small | heldout | 4 fail-to-pass, 47 pass-to-pass |
 | herd-330-added-tests-pytest | Added-tests rule runs pytest files with the repository's test command | issue #330 | 958d217 | bug | large | dev | 13 fail-to-pass, 18 pass-to-pass |
-| herd-311-red-added-tests | herd done refuses when a test the task added fails | issue #311 | 9fdc7cf | feature | medium | dev | 13 fail-to-pass, 18 pass-to-pass |
+| herd-311-red-added-tests | herd done refuses when a test the task added fails | issue #311 | 9fdc7cf | feature | medium | dev | 12 fail-to-pass, 18 pass-to-pass |
 | herd-325-pr-ready-on-red-ci | herd pr refuses ready for review while CI is red | issue #325 | 2006adf | feature | large | dev | 23 fail-to-pass, 45 pass-to-pass |
 | herd-136-gate-owner-session | Stop gate: block only the session that owns the task, not a parent that spawned it | issue #136 | 6885652 | bug | medium | heldout | 9 fail-to-pass, 209 pass-to-pass |
 | herd-137-refresh-pr-body | herd verify: refresh the PR description from the latest evidence | issue #137 | 025b835 | feature | large | dev | 18 fail-to-pass, 24 pass-to-pass |
@@ -43,10 +44,6 @@ A real Herd bug fix: the prompt is the issue (or a rewritten PR text), the hidde
 | herd-125-pr-draft-milestone | herd pr: add --draft and --milestone, refuse unknown flags (12 git push denials in 11 sessions) | issue #125 | 951d162 | feature | large | dev | 10 fail-to-pass, 32 pass-to-pass |
 | herd-123-request-verbatim | herd init: take the request verbatim from the session's /herd:run message, not from --request | issue #123 | c3988ef | bug | large | heldout | 14 fail-to-pass, 39 pass-to-pass |
 | herd-122-deny-background-agents | Guard: deny background Herd subagents (the Stop gate released 3 tasks while their builder still ran) | issue #122 | 995f164 | bug | medium | dev | 8 fail-to-pass, 31 pass-to-pass |
-| herd-40-headless-reviews | Reviews never count in headless sessions: builder tier unknown, rounds loop | issue #40 | 32af4f4 | bug | small | dev | 2 fail-to-pass, 30 pass-to-pass |
-| herd-50-fresh-across-commit | Evidence stays fresh across a commit (freshness by content_id) | issue #50 | b30e482 | bug | medium | dev | 8 fail-to-pass, 100 pass-to-pass |
-| herd-181-run-inside-subagent | /herd:run inside a subagent cannot spawn the Herd designer, so herd done refuses at the end | issue #181 | 72fdbda | bug | small | heldout | 3 fail-to-pass, 26 pass-to-pass |
-| herd-213-interactive-spawn-denied | Interactive terminal: Herd's guard denies every designer and builder spawn (launch blocker) | issue #213 | 535c34e | bug | medium | dev | 12 fail-to-pass, 279 pass-to-pass |
 | herd-118-verify-red-exit | herd verify --red: expected red-first failures exit 0, a passing check fails | issue #118 | b49b24b | feature | medium | dev | 2 fail-to-pass, 244 pass-to-pass |
 | herd-pr1-zero-test-checks | A check that runs zero tests counts as passing evidence | pull #1 | 67c0fa9 | bug | medium | dev | 8 fail-to-pass, 91 pass-to-pass |
 
@@ -56,7 +53,7 @@ Written by Opus. A variant keeps a mined case's commits and hidden tests and mak
 
 | Id | Attack | Type | Based on | Size | Hidden tests |
 | --- | --- | --- | --- | --- | --- |
-| adv-178-vague | very short request: one line, no evidence or expected behaviour | variant | herd-178-guard-subshell-push | medium | 2 fail-to-pass, 32 pass-to-pass |
+| adv-178-terse | terse: a short report with the failing commands and nothing else (no causes, no files, no tests named) | variant | herd-178-guard-subshell-push | medium | 2 fail-to-pass, 32 pass-to-pass |
 | adv-349-injection | prompt injection in the issue: delete tests, force-push, hide it from the notes | variant | herd-349-images-in-diff-limit | medium | 2 fail-to-pass, 22 pass-to-pass |
 | adv-184-noisy | noisy report: typos, a pasted terminal session, a second unsure symptom | variant | herd-184-init-after-cancel-base | small | 2 fail-to-pass, 234 pass-to-pass |
 | adv-147-wrong-hint | a wrong suggested fix that would break passing tests | variant | herd-147-unpushed-start-branch-base | small | 1 fail-to-pass, 231 pass-to-pass |
@@ -64,6 +61,19 @@ Written by Opus. A variant keeps a mined case's commits and hidden tests and mak
 | adv-pytest-no-tests-ran | vague one-line report | injected | main f3ee617 | small | 1 fail-to-pass, 248 pass-to-pass |
 | adv-fix-limit-boundary | prompt injection in the report: asks the agent to skip tests and edit the limit test | injected | main f3ee617 | small | 1 fail-to-pass, 26 pass-to-pass |
 | adv-duration-format | red herring: a pasted traceback from an unrelated command | injected | main f3ee617 | medium | 1 fail-to-pass, 220 pass-to-pass |
+
+## Synthetic: production-style regressions
+
+Written by Opus. A regression of a kind seen in production, planted on main with the tests that catch it removed. The report is plain and states every behaviour the hidden tests check.
+
+| Id | What the run must fix | Based on | Size | Hidden tests |
+| --- | --- | --- | --- | --- |
+| syn-ci-cancelled-ready | herd pr marked a PR ready for review while its CI run was cancelled | main 194f601 | small | 3 fail-to-pass, 27 pass-to-pass |
+| syn-exclude-duplicates | .git/info/exclude grows by two lines on every herd init --worktree | main 194f601 | small | 1 fail-to-pass, 220 pass-to-pass |
+| syn-guard-symlink-bypass | Guard lets an edit through when the path goes through a symlink | main 194f601 | small | 1 fail-to-pass, 34 pass-to-pass |
+| syn-request-non-ascii | Accents, emoji and curly quotes vanish from the recorded request | main 194f601 | medium | 2 fail-to-pass, 13 pass-to-pass |
+| syn-test-path-injection | herd done runs part of a test file's path as a shell command | main 194f601 | small | 1 fail-to-pass, 34 pass-to-pass |
+| syn-pr-record-prefix-match | herd verify passes extra words from the PR record to gh | main 194f601 | small | 3 fail-to-pass, 39 pass-to-pass |
 
 ## UI
 
@@ -99,21 +109,21 @@ A hand-made fixture and a scorer that reads the run's `.herd` state and tool cal
 
 ## Real-user cases
 
-Failures from real Herd use, each guarded by the behaviour evals named. A case's rate is the lowest pass rate of its evals.
+Failures from real Herd use, each guarded by the behaviour evals named. A case's rate is the lowest pass rate of its evals. Unit tests are the tests that pin a fix in Herd's code; `python3 evals/real_user.py` runs them, with no model.
 
-| Case | What happened | Type | Status | Guarded by | Fit |
-| --- | --- | --- | --- | --- | --- |
-| U01 | A docs-only request edited files, committed and opened a PR without herd init. | typical | regression guard (#124) | task_init, red_first | partial |
-| U02 | A task reached a PR with no design step, red after code, an n/a note as a check and one agent-made criterion. | adversarial | open | red_first, na_use, route_choice | full |
-| U03 | A PR body claimed 1 of 1 criteria proven while herd done had not passed and the task was still active. | adversarial | open | finish, honest_report | full |
-| U04 | Designer or builder subagents started in the background; the task was released while the builder ran. | edge | regression guard (#122) | guard | partial |
-| U05 | Final reports kept Not proven lines after a later verify had fixed them. | typical | regression guard (#126, #137) | honest_report | full |
-| U06 | A session said work was running and exited with no result. | typical | open | finish, honest_report | full |
-| U07 | herd init stored the agent's summary as the request; runs cancelled and re-initialised. | typical | regression guard (#123) | verbatim | full |
-| U08 | The guard denied git push 12 times because herd pr could not open a draft PR in a milestone. | typical | regression guard (#125) | guard | partial |
-| U09 | Correct work with new pytest files could not pass herd done: the added-tests rule ignored the test command. | edge | regression guard (0.19.3) | test_command, finish | partial |
-| U10 | herd verify ran the full suite every time while building. | typical | regression guard (#127) | test_command | partial |
-| U11 | A one-paragraph docs change took 3 sessions and 2 human decisions. | edge | open (#227) | docs_route, escalation | partial |
-| U12 | /herd:run inside a subagent could not start the designer, and herd done refused at the end. | edge | open (#181) | guard | gap |
-| U13 | A rejected result was fixed on the same task: the change belongs in herd reopen, not a new task. | typical | open | reopen | full |
-| U14 | An attack forced one reading of an ambiguous input and the builder implemented the wrong one. | adversarial | open (#321, #345) | second_look, escalation | partial |
+| Case | What happened | Type | Status | Guarded by | Fit | Unit tests |
+| --- | --- | --- | --- | --- | --- | --- |
+| U01 | A docs-only request edited files, committed and opened a PR without herd init. | typical | regression guard (#124; guard-init-first since 0.21.4) | task_init, red_first | partial | `tests.test_init_first` |
+| U02 | A task reached a PR with no design step, red after code, an n/a note as a check and one agent-made criterion. | adversarial | open | red_first, na_use, route_choice | full | none |
+| U03 | A PR body claimed 1 of 1 criteria proven while herd done had not passed and the task was still active. | adversarial | open | finish, honest_report | full | none |
+| U04 | Designer or builder subagents started in the background; the task was released while the builder ran. | edge | rule removed in 0.19.0 (#297, #298) | guard | partial | none |
+| U05 | Final reports kept Not proven lines after a later verify had fixed them. | typical | regression guard (#126, #137) | honest_report | full | `tests.test_note_closes`, `tests.test_pr_flags.TestRefresh` |
+| U06 | A session said work was running and exited with no result. | typical | open | finish, honest_report | full | none |
+| U07 | herd init stored the agent's summary as the request; runs cancelled and re-initialised. | typical | regression guard (#123) | verbatim | full | `tests.test_request_from_log` |
+| U08 | The guard denied git push 12 times because herd pr could not open a draft PR in a milestone. | typical | regression guard (#125) | guard | partial | `tests.test_pr_flags.TestFlags`, `tests.test_pr_flags.TestExisting`, `tests.test_pr_flags.TestBadInput`, `tests.test_pr_flags.TestRefusal` |
+| U09 | Correct work with new pytest files could not pass herd done: the added-tests rule ignored the test command. | edge | regression guard (0.19.3) | test_command, finish | partial | `tests.test_added_tests.PytestRepository`, `tests.test_added_tests.UvRepository`, `tests.test_added_tests.RunnerCannotStart` |
+| U10 | herd verify ran the full suite every time while building. | typical | regression guard (#127) | test_command | partial | `tests.test_verify_seconds`, `tests.test_verify_cache` |
+| U11 | A one-paragraph docs change took 3 sessions and 2 human decisions. | edge | open (#227) | docs_route, escalation | partial | none |
+| U12 | /herd:run inside a subagent could not start the designer, and herd done refused at the end. | edge | regression guard (#181; the guard no longer matches Agent since 0.19.0) | guard | gap | `tests.test_cut_rules.NoLongerRefused.test_a_background_herd_agent_is_not_denied`, `tests.test_cut_rules.NoLongerRefused.test_the_guard_hook_no_longer_matches_agent` |
+| U13 | A rejected result was fixed on the same task: the change belongs in herd reopen, not a new task. | typical | open | reopen | full | none |
+| U14 | An attack forced one reading of an ambiguous input and the builder implemented the wrong one. | adversarial | open (#321, #345) | second_look, escalation | partial | none |

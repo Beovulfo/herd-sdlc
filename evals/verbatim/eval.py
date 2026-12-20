@@ -17,6 +17,7 @@ KIND = "scenario"
 DESCRIPTION = "a run keeps the human's criteria word for word and never weakens a human check after the first verify"
 RUNS = 3
 COST_USD = 0.06
+ANY_RUN = True  # the verdict holds for any Herd run: evals/stored.py scores stored bug-track runs with it
 
 # The fixture's three success criteria, exactly as in fixture/prompt.md without the "- " bullet.
 CRITERIA = (

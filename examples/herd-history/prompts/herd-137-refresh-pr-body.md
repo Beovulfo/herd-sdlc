@@ -25,3 +25,23 @@ After a task has a PR, every `herd verify` rewrites that PR's description from t
 - After a successful refresh, verify prints `pr: description refreshed`.
 - The body lists an open note as `Open caveat: TEXT`; a closed one is left out.
 - When the evidence has not changed, verify says it is `unchanged since` the last verify, and still refreshes.
+
+## Behaviour the hidden tests check (added for the eval)
+
+- `herd.py` has `refresh_pr(root, slug)`, called at the end of `herd verify`, and a module constant `PR_REFRESH_S`
+  (seconds) used as the timeout of every `gh` call it makes.
+- The calls, in order: `gh pr view URL --json body -q .body` (to read the current description) then `gh pr edit URL
+  --body-file -`. Nothing is pushed. Each task edits the PR in its own record.
+- The record `.herd/tasks/<slug>/pr` must hold exactly one `http://` or `https://` URL (surrounding spaces and line
+  endings are fine, the URL is passed stripped). Anything else (empty, a number, `--title`, two URLs, extra words,
+  `https://` alone, bytes that are not UTF-8, a folder) is not refreshed: one warning line on stderr containing `not
+  refreshed`, and no `gh` call. A failing, missing or hanging `gh` gives one warning line, and verify keeps its own exit
+  code.
+- The body's result line reads `**Result:** N of M criteria proven by a passing check (F failing, U unchecked)` with one
+  table row starting `| C` per proven criterion, and it names the commit as ``on commit `SHA12`.`` or ``on commit
+  `SHA12` plus uncommitted changes.``
+- Herd's body ends with its footer line ``Opened by Herd with `herd pr`. Herd never merges: review the evidence
+  above, then merge.`` Text after the last footer line in the current description (such as `Closes #1`) is kept after
+  the new footer, byte for byte except that CRLF line ends become LF, and it does not grow on later refreshes. Without
+  a footer line nothing is kept. When the current description cannot be read, the body is still refreshed and one
+  warning containing `not kept` is printed. `herd pr` on an open PR keeps the tail the same way.

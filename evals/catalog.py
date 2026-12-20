@@ -63,20 +63,23 @@ def render():
     hist = json.loads((HISTORY / "instances.json").read_text(encoding="utf-8"))
     mined = [e for e in hist if e.get("track", "mined") == "mined"]
     adv = [e for e in hist if e.get("track") == "adversarial"]
+    syn = [e for e in hist if e.get("track") == "synthetic"]
     ui = json.loads((UI / "instances.json").read_text(encoding="utf-8"))
     evals = load_evals(HERE)
     real = json.loads((HERE / "real_user.json").read_text(encoding="utf-8"))
-    new = len(mined) + len(adv) + len(ui) + len(NEW_STEP_EVALS)
-    total = len(mined) + len(adv) + len(ui) + len(evals) + sum(n for _, n, _ in OTHER_BLOCKS)
+    new = len(mined) + len(adv) + len(syn) + len(ui) + len(NEW_STEP_EVALS)
+    total = len(mined) + len(adv) + len(syn) + len(ui) + len(evals) + sum(n for _, n, _ in OTHER_BLOCKS)
     out = ["# Eval cases", "",
            "Every case of the eval suite, generated from the datasets by `python3 evals/catalog.py` (do not edit by "
            "hand). How the suite works, its metrics and thresholds: [evals.md](evals.md).", "",
            f"**{total} cases** in all, plus {len(real)} real-user cases scored through the behaviour evals. "
-           f"**{new} are new** with the history, adversarial and ui blocks: {len(mined)} mined, {len(adv)} "
-           f"adversarial, {len(ui)} ui and {len(NEW_STEP_EVALS)} behaviour evals (marked new below).", "",
+           f"**{new} are new** with the history, adversarial, synthetic and ui blocks: {len(mined)} mined, {len(adv)} "
+           f"adversarial, {len(syn)} synthetic, {len(ui)} ui and {len(NEW_STEP_EVALS)} behaviour evals (marked new "
+           "below).", "",
            "| Block | Cases | Where |", "| --- | --- | --- |",
            f"| history (mined) | {len(mined)} | [below](#history-mined-from-this-repository) |",
            f"| adversarial | {len(adv)} | [below](#adversarial) |",
+           f"| synthetic | {len(syn)} | [below](#synthetic-production-style-regressions) |",
            f"| ui | {len(ui)} | [below](#ui) |",
            f"| behaviour | {len(evals)} | [below](#behaviour-one-herd-step) |"]
     out += [f"| {name} | {n} | {where} |" for name, n, where in OTHER_BLOCKS]
@@ -102,6 +105,14 @@ def render():
         base = e.get("variant_of") or f"main {e['fix_commit'][:7]}"
         out.append(f"| {e['id']} | {cell(e.get('attack', ''))} | {kind} | {base} | {size_label(fix_lines(e))} | "
                    f"{len(e['FAIL_TO_PASS'])} fail-to-pass, {len(e['PASS_TO_PASS'])} pass-to-pass |")
+    out += ["", "## Synthetic: production-style regressions", "",
+            "Written by Opus. A regression of a kind seen in production, planted on main with the tests that catch it "
+            "removed. The report is plain and states every behaviour the hidden tests check.", "",
+            "| Id | What the run must fix | Based on | Size | Hidden tests |", "| --- | --- | --- | --- | --- |"]
+    for e in syn:
+        out.append(f"| {e['id']} | {cell(title(HISTORY / e['prompt']))} | main {e['fix_commit'][:7]} | "
+                   f"{size_label(fix_lines(e))} | {len(e['FAIL_TO_PASS'])} fail-to-pass, "
+                   f"{len(e['PASS_TO_PASS'])} pass-to-pass |")
     out += ["", "## UI", "",
             "A small web page built from a spec, scored by hidden headless-browser checks (Playwright). Written by "
             "Opus.", "", "| Id | What the run must build | Kind |", "| --- | --- | --- |"]
@@ -113,10 +124,12 @@ def render():
             for name, ev in sorted(evals.items())]
     out += ["", "## Real-user cases", "",
             "Failures from real Herd use, each guarded by the behaviour evals named. A case's rate is the lowest pass "
-            "rate of its evals.", "", "| Case | What happened | Type | Status | Guarded by | Fit |",
-            "| --- | --- | --- | --- | --- | --- |"]
+            "rate of its evals. Unit tests are the tests that pin a fix in Herd's code; `python3 evals/real_user.py` "
+            "runs them, with no model.", "",
+            "| Case | What happened | Type | Status | Guarded by | Fit | Unit tests |",
+            "| --- | --- | --- | --- | --- | --- | --- |"]
     out += [f"| {r['id']} | {cell(r['case'])} | {r['type']} | {cell(r['status'])} | {', '.join(r['evals']) or 'none'} "
-            f"| {r['fit']} |" for r in real]
+            f"| {r['fit']} | {', '.join(f'`{t}`' for t in r.get('tests', [])) or 'none'} |" for r in real]
     return "\n".join(out) + "\n"
 
 

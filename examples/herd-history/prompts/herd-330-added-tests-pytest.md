@@ -15,3 +15,22 @@ a private research project task of PR #106 passes `herd done` with Herd 0.19.3 w
 
 ## Exact output (added for the eval: the hidden tests check this wording)
 - A refused pytest file is named with the command that ran it, for example `pytest tests/test_bad.py`.
+
+## Behaviour the hidden tests check (added for the eval)
+
+- `added_tests_failing(root, start)` keeps its contract (problem lines). Warnings are printed on stderr, one line per
+  file, starting `warning: added test file PATH not run` and naming the command line that was not run.
+- The repository's test command is herd.toml `[test] command` when set, else the one `herd detect` reports (a
+  `pyproject.toml` means pytest). When one of that command's words is `pytest` (or a path ending in `/pytest`), each added file runs as the command's own words
+  plus the file path as one argument (shell-quoted, so `a b;c/test_x.py` stays one argument): `pytest -q -p x` gives
+  `-q -p x tests/test_bad.py`. Otherwise the unittest runner of #311 is kept.
+- pytest exit codes: 0 or 5 (no tests) pass; 3 or 4 (internal or usage error) warn; any other code refuses, and the
+  problem line names the command line, such as `pytest tests/test_bad.py`.
+- After a file did not pass (and only then), Herd runs `COMMAND --version`. The runner cannot start when that does
+  not exit 0 (not on PATH, a missing wrapper program such as
+  `no-such-program run pytest`, a Python without the pytest module, or a runner that exits 1 for everything): the
+  file is warned, not refused. With the unittest runner, a file that fails only because `pytest` cannot be imported is
+  warned; any other missing module still refuses.
+- A bad `[test]` setting in herd.toml (the file does not parse, `test` is not a table, no `command`, a command that is
+  not a string or is blank, a repeated key) gives exactly one problem line starting `herd.toml:` and runs nothing,
+  but only when there are added test files.

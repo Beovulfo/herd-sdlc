@@ -13,3 +13,9 @@ Before any code, `herd verify --red` prints the red summary and exits 0 on a cor
 
 ## Exact output (added for the eval: the hidden tests check this wording)
 - In the run skill, step 4 (Red) says to run `` `herd verify --red` before writing code ``.
+
+## Behaviour the hidden tests check (added for the eval)
+
+- A check that exits non-zero while its output shows that no test ran (for example `printf 'Ran 0 tests'; exit 5`,
+  which is what Python 3.12+ unittest does when it finds no tests) is not an expected red failure: `herd verify --red`
+  exits 1 and says `red first not met: C1 ran zero tests`.

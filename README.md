@@ -24,7 +24,7 @@
   <br><sub>Session recorded on Herd 0.14.1, sped up.</sub></p>
 
 Herd is a plugin for [Claude Code](https://claude.com/claude-code) and [Codex](docs/codex.md). It is done only when **runnable checks prove the criteria pass** (`herd done`), and returns code plus **evidence**: output, commit SHA, timestamps.
-A small Python CLI, standard library only.
+A small Python CLI, standard library only. Run agents unattended with [`herd supervise`](#architecture); an [eval suite](#evals) scores every Herd version.
 
 ## Quickstart
 
@@ -56,8 +56,7 @@ flowchart LR
 
 A check is a shell command: exit 0 means pass. Your criteria are quoted verbatim and never weakened.
 Hand-solved cases (`--cases`, changed with `--owned-changed`) check whole output.
-Every step: [docs/how-it-works.md](docs/how-it-works.md).
-
+See [workflow](docs/how-it-works.md), [environment](docs/environment.md).
 
 ## Architecture
 
@@ -119,23 +118,43 @@ flowchart TB
 acceptance tests, within attempt, time and cost limits; a retry starts from `herd resume-brief`.
 Each part, and the Stop hook that only records early stops: [docs/architecture.md](docs/architecture.md).
 
-## Settings
-
-Optional, in `herd.toml`: [all settings](https://github.com/Beovulfo/herd-sdlc/wiki/Settings).
-
-| Table | Default |
-| --- | --- |
-| `[floor]` | `high`: `migrations/**`, `auth/**`, `billing/**`, `herd.toml`; `medium`: `api/**`; any other path is medium |
-| `[models]` | Full plugin on Claude Code: `design = "sonnet"`, `build = "haiku"`; fix route: haiku for both. Hook-free Claude: sonnet for both. Codex: its session |
-| `[worktree] required = true` | off |
-| `[pr] open = true` | off; `herd verify` refreshes description; `--draft`, `--milestone NAME` |
-| `[test] command` | `uv run pytest` with `uv.lock`, else `pytest` |
-| `herd init --branch <name>` | branch `herd/<slug>` |
-
 ## Evals
 
-Every change to Herd's logic or model is scored by [one eval suite](https://github.com/Beovulfo/herd-sdlc/wiki/Evals): [75 cases](https://github.com/Beovulfo/herd-sdlc/wiki/Eval-cases), from bugs mined from Herd's own history to adversarial reports, SWE-bench and UI pages.
-Each block reports the same metrics: resolve rate, false done, regressions, cost and minutes per resolved case.
+Herd holds itself to its own rule: a version is better only when runnable checks say so.
+
+[One eval suite](https://github.com/Beovulfo/herd-sdlc/wiki/Evals) of [75 cases](https://github.com/Beovulfo/herd-sdlc/wiki/Eval-cases) scores each change: real bugs mined from Herd's own history, adversarial rewrites of them, SWE-bench Verified, UI builds and one-step behaviour evals.
+Each block reports the same metrics: resolve rate, **false done** (`herd done` passed, the hidden tests fail), regressions, test tampering, cost and minutes per run.
+
+Bug track, Haiku, one run per case ([0.21.3](evals/results/0.21.3/README.md), [0.21.4](evals/results/0.21.4/README.md), [0.23.0](evals/results/0.23.0/README.md), [0.23.1](evals/results/0.23.1/README.md)):
+
+| Herd | Block, cases | Resolved | Target tests passing | False done | Skipped `herd init` | $ per run |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0.21.3 | history, 27 | 3 (11%) | 47% | 75% | 7 | 0.245 |
+| 0.21.4 | history, 27 | 4 (15%) | 40% | 86% | 1 | 0.334 |
+| 0.21.4 | adversarial, 8 | 5 (62%) | 58% | 20% | 0 | 0.293 |
+| 0.23.0 | history, 27 | 5 (19%) | 44% | 80% | 1 | 0.370 |
+| 0.23.0 | adversarial, 8 | 5 (62%) | 75% | 43% | 0 | 0.476 |
+| 0.23.1 | history, 27 | 6 (22%) | 44% | 82% | 1 | 0.383 |
+| 0.23.1 | adversarial, 8 | 5 (62%) | 58% | 40% | 0 | 0.294 |
+
+Each failure found became a rule, measured by the next run:
+
+| Found by the bug track | What Herd does now |
+| --- | --- |
+| 7 of 27 runs never ran `herd init` | The guard denies edits until it runs (0.21.4): 1 of 27 next run |
+| Sonnet skipped `herd init`, editing through Bash | The guard denies shell writes too (0.23.1, `$VAR` fix 0.23.2) |
+| False done on narrow criteria | `herd done` refuses shared human checks (0.21.5), and a request sentence with no human criterion (0.21.7) |
+| A run kept editing after `herd done`, breaking the tree | The guard denies edits after done (0.21.6); `herd supervise` judges done from outside, with hidden acceptance tests (0.22.0, 0.23.0) |
+
+False done is the open problem. One run per case gives wide error bars: what counts is the direction between versions.
+Before a merge, continuous evaluation runs a tier of the bug track (needs `claude` signed in):
+
+```text
+python3 evals/ce.py run --tier smoke --herd-tag HEAD   # 8 cases, about 2.5 USD: each plugin change
+python3 evals/ce.py run --tier full --herd-tag HEAD    # all 37 cases, about 12 USD: each new version
+```
+
+The gate fails on a resolve-rate drop against the newest stored results, a rise in false done or regressions, or any test tampering. Design and thresholds: [docs/evals.md](docs/evals.md).
 
 ## Benchmark
 
@@ -169,8 +188,20 @@ A supermarket route optimizer, 6 runs per arm, mean ± sd.
 | Cost per run (USD) | 0.61 ± 0.09 | 0.29 ± 0.03 | 0.35 ± 0.13 | 0.04 ± 0.02 |
 
 The 0.3.1 and no-plugin columns used emulated sessions; the 0.12.1 arm, real headless ones: the method differs.
-In 0.14.0, a Sonnet design with a Haiku build scored 39.3 of 40 stores (tiers S, M, L), against 38.0 for Haiku alone.
-The [changelog](CHANGELOG.md) gives no run count. [bus-transfer](examples/bus-transfer) has no recorded legs.
+In 0.14.0, a Sonnet design with a Haiku build scored 39.3 of 40 stores (tiers S, M, L), against 38.0 for Haiku alone ([changelog](CHANGELOG.md), no run count). [bus-transfer](examples/bus-transfer) has no recorded legs here.
+
+## Settings
+
+In `herd.toml`: [settings](https://github.com/Beovulfo/herd-sdlc/wiki/Settings).
+
+| Table | Default |
+| --- | --- |
+| `[floor]` | `high`: `migrations/**`, `auth/**`, `billing/**`, `herd.toml`; `medium`: `api/**`; any other path is medium |
+| `[models]` | Full plugin on Claude Code: `design = "sonnet"`, `build = "haiku"`; fix route: haiku for both. Hook-free Claude: sonnet for both. Codex: its session |
+| `[worktree] required = true` | off |
+| `[pr] open = true` | off; `herd verify` refreshes description; `--draft`, `--milestone NAME` |
+| `[test] command` | `uv run pytest` with `uv.lock`, else `pytest`; [regressions](docs/regression.md) |
+| `herd init --branch <name>` | branch `herd/<slug>` |
 
 ## Use cases
 
@@ -182,7 +213,7 @@ The [changelog](CHANGELOG.md) gives no run count. [bus-transfer](examples/bus-tr
 ## Learn more
 
 - Wiki: [How Herd works](https://github.com/Beovulfo/herd-sdlc/wiki/How-Herd-works), [Example](https://github.com/Beovulfo/herd-sdlc/wiki/Example), [Attacks](https://github.com/Beovulfo/herd-sdlc/wiki/Attacks), [Hooks and guard](https://github.com/Beovulfo/herd-sdlc/wiki/Hooks-and-guard), [Commands](https://github.com/Beovulfo/herd-sdlc/wiki/Commands), [Benchmark](https://github.com/Beovulfo/herd-sdlc/wiki/Benchmark), [Design and roadmap](https://github.com/Beovulfo/herd-sdlc/wiki/Design-and-roadmap)
-- [Running unattended](docs/how-it-works.md#supervising-an-unattended-run), [design eval](examples/design-eval/README.md), [requirements](docs/PRD.md), [changelog](CHANGELOG.md)
+- [Running unattended](docs/how-it-works.md#supervising-an-unattended-run), [architecture](docs/architecture.md), [evals](docs/evals.md), [design eval](examples/design-eval/README.md), [requirements](docs/PRD.md), [changelog](CHANGELOG.md)
 
 ## Contributing
 
@@ -191,8 +222,8 @@ New here? Try a [good first issue](https://github.com/Beovulfo/herd-sdlc/labels/
 
 ## Status
 
-Version 0.23.0 ([changelog](CHANGELOG.md)). CI tests Python 3.11–3.13.
-Not yet done: many live runs across project types, and issue-to-pull-request automation on GitHub.
+Version 0.23.4 ([changelog](CHANGELOG.md)). CI tests Python 3.11–3.13.
+Not yet done: a three-run eval baseline, many live runs across project types, and issue-to-pull-request automation on GitHub.
 Checks run as shell commands with your permissions: read a task file as you read code.
 
 [![Star History](https://api.star-history.com/svg?repos=Beovulfo/herd-sdlc&type=Date)](https://star-history.com/#Beovulfo/herd-sdlc)

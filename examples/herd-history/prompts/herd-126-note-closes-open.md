@@ -26,3 +26,9 @@ Open notes are numbered in `herd note` output and in `herd status`. A closed ope
 ## Exact output (added for the eval: the hidden tests check this wording)
 - `herd note --open` prints the note number as `#N`. `herd status` lists open notes as `- open #N: TEXT`, a closed one as `open #N (closed at T): TEXT`, and a count such as `1 open, 1 closed`.
 - The report's Caveats line counts notes: `Caveats during the run: 1 found, 1 fixed, 1 open`, then one line per note with the time since the start, such as `- 1m 40s found: TEXT`, and open notes as `open #N: TEXT`; a closed one reads `open #N opened at T, closed at T2: TEXT`.
+
+## Behaviour the hidden tests check (added for the eval)
+
+- `--closes` takes `N` or `#N`. Closing a note that is already closed is refused like any note that is not open.
+- Open notes written before numbering existed (no number field) are numbered by their order among the open notes.
+- When every open note is closed, the report's Not proven line says `nothing open`.

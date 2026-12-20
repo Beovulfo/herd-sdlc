@@ -434,7 +434,7 @@ class TestVerbatim(Base):
     def test_quote_is_accepted_ignoring_case_and_spacing(self):
         task = self.human("the optimized route saves more than 20 percent of the time vs a random walk")
         self.assertEqual(herd.human_unquoted(task, self.REQUEST), [])
-        self.assertEqual(herd.check_warnings(task, self.REQUEST), [])
+        self.assertEqual([w for w in herd.check_warnings(task, self.REQUEST) if "verbatim" in w], [])
 
     def test_reworded_or_narrowed_human_criterion_is_flagged(self):
         task = self.human("Given the sample store, when compared over 10 runs, then optimized is more than 20% lower")
@@ -446,7 +446,7 @@ class TestVerbatim(Base):
     def test_agent_proposed_criteria_are_not_checked(self):
         task = self.human("Given anything, then something", source="agent-proposed")
         self.assertEqual(herd.human_unquoted(task, self.REQUEST), [])
-        self.assertEqual(herd.check_warnings(task, self.REQUEST), [])
+        self.assertEqual([w for w in herd.check_warnings(task, self.REQUEST) if "verbatim" in w], [])
 
     def test_no_request_recorded_warns_for_human_criteria_only(self):
         warn = herd.check_warnings(self.human("anything"), None)

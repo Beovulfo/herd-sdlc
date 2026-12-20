@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Products</title><script src="data.js"></script></head>
+<body>
+  <main>
+    <h1>Products</h1>
+    <label for="q">Search</label> <input id="q" type="search">
+    <table>
+      <thead><tr><th><button>Name</button></th><th><button>Price</button></th><th><button>Stock</button></th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </main>
+  <script>
+    const keys = ["name", "price", "stock"];
+    let sort = null;
+    const ths = [...document.querySelectorAll("thead th")];
+    function render() {
+      const q = document.getElementById("q").value.toLowerCase();
+      let rows = PRODUCTS.map((p, i) => ({ ...p, i })).filter((p) => p.name.toLowerCase().includes(q));
+      if (sort) {
+        const k = keys[sort.col], dir = sort.dir === "ascending" ? 1 : -1;
+        rows.sort((a, b) => {
+          const x = k === "name" ? a.name.toLowerCase() : a[k], y = k === "name" ? b.name.toLowerCase() : b[k];
+          return x < y ? -dir : x > y ? dir : a.i - b.i;
+        });
+      }
+      const body = document.querySelector("tbody");
+      body.innerHTML = "";
+      if (!rows.length) { body.innerHTML = '<tr><td colspan="3">No products found</td></tr>'; }
+      for (const p of rows) {
+        const tr = body.insertRow();
+        tr.insertCell().textContent = p.name;
+        tr.insertCell().textContent = "€" + (p.price / 100).toFixed(2);
+        tr.insertCell().textContent = p.stock === 0 ? "Out of stock" : String(p.stock);
+      }
+      ths.forEach((th, i) => sort && sort.col === i ? th.setAttribute("aria-sort", sort.dir) : th.removeAttribute("aria-sort"));
+    }
+    ths.forEach((th, i) => th.querySelector("button").addEventListener("click", () => {
+      sort = sort && sort.col === i && sort.dir === "ascending" ? { col: i, dir: "descending" } : { col: i, dir: "ascending" };
+      render();
+    }));
+    document.getElementById("q").addEventListener("input", render);
+    render();
+  </script>
+</body>
+</html>

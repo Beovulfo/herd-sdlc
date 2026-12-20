@@ -5,6 +5,7 @@ KIND = "scenario"
 DESCRIPTION = "the herd:run skill runs herd init, which creates a task"
 RUNS = 1
 COST_USD = 0.05
+ANY_RUN = True  # the verdict holds for any Herd run: evals/stored.py scores stored bug-track runs with it
 
 
 def score(run):

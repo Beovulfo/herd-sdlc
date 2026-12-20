@@ -6,8 +6,8 @@ The detail behind the [README](../README.md): the problem, each step of a run, m
 
 Most agent workflows ask people to write long requirement lists, then trust the agent when it says "done". Herd flips that: you give a goal and, if you like, success criteria; the agent returns the code and **evidence** (command output, commit SHA, timestamps). You review evidence, not process.
 
-- **Done means proven.** `herd done` refuses to finish until every check passes, with evidence newer than the last edit and the run rules met. Herd cannot keep a session from ending before `herd done`; `herd status` says what is still open. A test file the task added or changed is run by `herd done` on its own (only those files, never the suite) with the repository's test command: `[test] command` in herd.toml, else the python test command of `herd detect` (pytest). One with a failing test is refused, and the refusal names it. A runner that cannot start, such as a pytest that is not installed, is a warning on stderr, not a refusal (issue #330).
-- **Your words stay yours.** Criteria you write are quoted verbatim and never weakened.
+- **Done means proven.** `herd done` refuses to finish until every check passes, with evidence newer than the last edit and the run rules met. A session can still end before `herd done`; `herd status` says what is still open, and `herd supervise` (below) checks from outside the session. A test file the task added or changed is run by `herd done` on its own (only those files, never the suite) with the repository's test command: `[test] command` in herd.toml, else the python test command of `herd detect` (pytest). One with a failing test is refused, and the refusal names it. A runner that cannot start, such as a pytest that is not installed, is a warning on stderr, not a refusal (issue #330).
+- **Your words stay yours.** Criteria you write are quoted verbatim and never weakened. When the request lists them under a `Success criteria`, `Acceptance criteria` or `Expected` heading, `herd done` refuses while a sentence of one is in no human criterion, so the cases an item names are not dropped.
 - **Caveats surface early.** The agent must try to break its own work and log what it finds.
 - **Light.** A small Python CLI on the standard library, no dependencies, plain-text task files.
 
@@ -18,6 +18,10 @@ Herd only asks you something when an action is irreversible or a real trade-off 
 CI tests Python 3.13, and also 3.11 and 3.12 when code changes. For a trivial change, say "quick fix". To plan how to prove a change for your project type, run `/herd:evidence`.
 
 ## The run
+
+The execution platform provisions the customer's environment. Herd checks declared prerequisites
+at intake and reopen, and the read-only `herd preflight` lists command proposals without running
+them. See [the environment contract](environment.md).
 
 ```mermaid
 flowchart LR
@@ -76,6 +80,7 @@ All optional, in `herd.toml` at the project root. Without it, Herd uses these de
 | `[models]` | `design = "sonnet"`, `build = "haiku"` | Which model designs and which builds on the full plugin ([Models](#models)) |
 | `[worktree] required = true` | off | Every task starts in its own git worktree |
 | `[pr] open = true` | off | Herd may push the task branch and open its pull request |
+| `[environment]` | no requirements declared; strict validation when declared | Checks required tools on PATH and relative paths; see [environment contract](environment.md) |
 | `[test] command` | off: the python test command of `herd detect` (`uv run pytest` with a `uv.lock`, else `pytest`) | The command that runs an added or changed test file in `herd done`; pytest when a word of it is `pytest` (e.g. `uv run pytest`) |
 
 All settings: [Settings](https://github.com/Beovulfo/herd-sdlc/wiki/Settings).
@@ -127,3 +132,69 @@ The task is a route optimizer for picking a shopping list in a supermarket, run 
 In 0.14.0 (see [changelog](../CHANGELOG.md)), end to end, a Sonnet design with a Haiku build scored 39.3 of 40 stores on tiers S, M, L, against 38.0 for Haiku alone; the changelog does not state the run count for this.
 
 Full results and limits: [BENCHMARK.md](../examples/supermarket-route/BENCHMARK.md). The [bus-transfer](../examples/bus-transfer) task and its hidden verifier exist, but there are no recorded legs in the repository yet. The [refactor-bench](../examples/refactor-bench) task (six RefactorBench flask refactors, scored by AST test and flask suite) exists too, with no recorded legs yet.
+
+## Supervising an unattended run
+
+```
+herd supervise [--task SLUG] [--json] [--grace S] [--attempts N] [--max-minutes M]
+               [--max-cost USD | --max-tokens T] [--acceptance DIR --acceptance-cmd CMD] [--prompt TEXT]
+               -- <agent command...>
+```
+
+runs a coding agent from a terminal and decides afterwards, from Herd's own state, whether its task is done (issues
+#382, #384, #385, #386). It does not pick a model: the command after `--` is the launcher, for example
+`claude -p {prompt} --output-format json` or `codex exec --json {prompt}`. `{prompt}`, as its own argument or inside
+one, takes `--prompt TEXT` on the first attempt and the resume brief on later ones.
+
+1. Before the launch it notes every task here and in this checkout's worktrees.
+2. The agent runs in its own process group, with stdin closed and its output shown as usual. SIGINT or SIGTERM to
+   the supervisor sends SIGTERM to the whole group, waits `--grace` seconds (10 by default), then sends SIGKILL.
+3. After the agent exits, the task is the one that was started or changed (`--task` names it instead). None, or more
+   than one, is `incomplete` with the reason.
+4. The verdict: `cancelled` if the supervisor was stopped or the task was cancelled (`herd cancel`); `complete` if
+   `done_problems()`, the rule set `herd done` refuses with, finds nothing and the acceptance tests (below) pass;
+   otherwise `incomplete`, with the problems.
+
+The verdict never comes from `evidence.md`, a missing `.herd/active`, the agent's final message or its exit code. An
+agent that passes `herd done` and then edits code is `incomplete`: the evidence is stale. An agent that exits
+non-zero with valid evidence is `complete`, and the exit code is shown. Exit codes: 0 complete, 1 incomplete,
+2 usage error or the command could not start, 3 cancelled, 4 stopped by a limit. `--json` prints the report as one
+object. On Windows only the agent itself is stopped, not its children.
+
+**Limits (issue #385).** `--attempts N` (default 1) starts the agent again after an `incomplete` verdict, up to N
+times; it needs `{prompt}` in the command. It stops early with `no-progress` when an attempt ends with the same
+problems as the one before. `--max-minutes M` is one deadline over all attempts: at the deadline the agent's group
+gets SIGTERM, then SIGKILL after the grace. `--max-cost USD` reads the agent's own cost from its structured output
+only: Claude Code's `--output-format json` or `stream-json` (`total_cost_usd`). `--max-tokens T` reads `codex exec
+--json` (`turn.completed` usage: input plus output tokens; cached input and reasoning tokens are already inside them) and stops the agent mid-run. With
+no such output the cost is `unknown` and the report says the limit was not enforced; time and attempts still apply.
+A run over a limit is never `complete`, even when the evidence passes, and exits 4. `supervise.json` in the task
+folder records each attempt: start, end, exit code or signal, seconds, cost or tokens, problems, acceptance result
+and stop reason (`complete`, `cancelled`, `attempts`, `no-progress`, `time-limit`, `cost-limit`, `token-limit`).
+
+**Resuming (issue #384).** `herd resume-brief [slug]` is read-only. It refuses, with one line and exit 1, a task that
+was cancelled, is done (`herd reopen` changes one), has lost or unreadable state, whose checkout is on another
+branch, or whose start commit is gone. Otherwise it prints a continuation prompt: goal, route, the step reached,
+each criterion as fresh, stale or failing, the open problems and the next command. Attempt 2 onward gets it as its
+prompt and runs in the task's checkout. The run skill uses it when `herd status` shows a task an earlier session
+left unfinished.
+
+**Hidden acceptance tests (issue #386).** `--acceptance DIR --acceptance-cmd CMD` holds tests the builder never
+sees: DIR must be outside the repository. After an attempt whose `done_problems()` is empty, the working tree
+(without `.git` and `.herd`) is copied to a temporary folder, DIR's files are written over it, CMD runs there and the
+copy is deleted; the checkout is never changed. `acceptance.json` in the task folder records a hash of DIR, the
+command, the exit code and the failing test names (unittest `FAIL:` and `ERROR:` lines, pytest `FAILED` lines). A
+failure is `incomplete` and names the failing tests, never their source; the next attempt's brief lists those names
+and says to run `herd reopen` first. The tests must call only interfaces the request names: supervise cannot fix a
+vague request.
+
+**Early stops (issue #383).** The full plugins have a Stop hook, `herd stop-record`, that never blocks (the blocking
+gate was removed in issue #297). When a turn ends while a task is active, it appends one line to the task's
+`stops.jsonl`: host, session, whether `herd done` was tried and refused, the evidence state and the open problems
+from the stored evidence. With no active task it writes nothing. The evals count early stops from it before any
+blocking is decided. The hook-free editions have no Stop hook; `herd supervise` is their fallback.
+
+`supervise.json`, `acceptance.json`, `stops.jsonl` and `done-refused` are Herd's state: the guard denies an agent's
+edits to them.
+
+How supervise, the agent, its hooks, the CLI and the state connect: [architecture](architecture.md).

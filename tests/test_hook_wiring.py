@@ -45,6 +45,7 @@ class TestHookWiring(Base):
             ("PreToolUse", "preinit"): self.event("PreToolUse", "Bash",
                                                   tool_input={"command": "python3 scripts/herd.py status"}),
             ("PreToolUse", "guard"): self.event("PreToolUse", "Edit", tool_input=edit),
+            ("Stop", "stop-record"): self.event("Stop", stop_hook_active=False, last_assistant_message="done"),
             ("SubagentStop", "design-hook"): self.event("SubagentStop", agent_type=herd.DESIGNER, agent_id="a1",
                                                         agent_transcript_path=str(self.subagent_log()),
                                                         stop_hook_active=False),

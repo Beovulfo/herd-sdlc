@@ -13,7 +13,9 @@ answers, and `herd done` still requires fresh, passing evidence. The Claude Code
 and build in one Sonnet session with no model split: new tasks record `sonnet` for both, and
 `herd status` says the session must run on Sonnet. Herd cannot see the session model without hooks,
 so this is by instruction only. Codex tasks are unchanged. Start Herd before editing.
-Hook-free editions have no hooks: no guard, no preinit and no lint hook, and no design hook. Automatic
+Hook-free editions have no hooks: no guard, no preinit and no lint hook, no design hook and no Stop hook
+(which only records early stops in the full plugins). To catch a run that stops early or claims done, run it under
+`herd supervise` ([how it works](how-it-works.md#supervising-an-unattended-run)). Automatic
 edit blocking, pre-init patch tracking, and lint after edits are available in the full plugin through
 the repository marketplaces.
 

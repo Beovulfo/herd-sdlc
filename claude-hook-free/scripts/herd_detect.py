@@ -28,7 +28,7 @@ def _node(root):
 def _make(root):
     try:
         text = (root / "Makefile").read_text()
-    except OSError:
+    except (OSError, ValueError):
         return None
     return {"test": "make test", "lint": None} if re.search(r"^test\s*:", text, re.M) else None
 

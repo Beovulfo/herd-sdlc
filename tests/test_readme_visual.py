@@ -10,7 +10,12 @@ BEFORE_WORDS = 1382  # `wc -w README.md` on main before the rewrite
 # raised for the first-screen lines and the Quickstart pull request line (#201),
 # then for the bare-model columns and their limits in the Benchmark section (#201)
 # then for the `--branch` row of the settings table (0.18.1)
-LIMIT = 1110
+# then for the Evals section (#376)
+# then for the architecture diagram and its two lines (0.23.0)
+# then for the Evals section's results, what they changed and continuous evaluation (README refresh, 0.23.0)
+# then for the 0.23.0 rows of the bug-track table
+# then for the 0.23.1 rows and the shell-write guard row (0.23.2)
+LIMIT = 1871
 MOVED = "docs/how-it-works.md"
 # facts the old README carried that now live in docs/how-it-works.md
 MOVED_FACTS = ["--covered-by", "--expect", "--fresh", "herd done` refuses a design", "No second model reviews",
@@ -117,7 +122,7 @@ class TestSize(unittest.TestCase):  # C1
 class TestDiagram(unittest.TestCase):  # C2
     def setUp(self):
         found = re.findall(r"```mermaid\n(.*?)```", read("README.md"), re.S)
-        self.assertEqual(len(found), 1)
+        self.assertEqual(len(found), 2)  # the run flow, then the architecture diagram (0.23.0)
         self.diagram = found[0]
 
     def test_flow_has_every_step(self):
@@ -225,7 +230,9 @@ class TestNumbers(unittest.TestCase):  # recount
     def test_every_number_comes_from_a_source(self):
         corpus = " ".join(read(n) for n in ("examples/supermarket-route/BENCHMARK.md", "CHANGELOG.md",
                                             "plugin/.claude-plugin/plugin.json", "docs/PRD.md",
-                                            "plugin/skills/run/adversarial.md"))
+                                            "plugin/skills/run/adversarial.md", "docs/evals.md", "docs/eval-cases.md",
+                                            *sorted(str(p.relative_to(ROOT)) for p in
+                                                    (ROOT / "evals" / "results").glob("*/README.md"))))
         text = re.sub(r"https?://\S+|\([\w./#-]+\)", " ", read("README.md"))
         text = re.sub(r"```mermaid.*?```", " ", text, flags=re.S)
         missing = [n for n in re.findall(r"\d+(?:\.\d+)*", text) if n not in corpus]

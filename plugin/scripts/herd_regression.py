@@ -1,0 +1,211 @@
+"""Baseline-aware regression checks. Reports are read from a fresh file, never from stdout."""
+import json
+import os
+import shlex
+import signal
+import subprocess
+import sys
+import tempfile
+import tomllib
+import unittest
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import herd_detect
+
+DEFAULT_TIMEOUT = 300
+REPORT_ENV = "HERD_REGRESSION_REPORT"
+
+
+def plan(root):  # noqa: C901
+    root = Path(root)
+    config = root / "herd.toml"
+    project = tomllib.loads(config.read_text()) if config.exists() else {}
+    cfg = project.get("regression", {})
+    if not isinstance(cfg, dict) or set(cfg) - {"command", "timeout_s", "enabled"}:
+        raise ValueError("herd.toml: [regression] accepts command, timeout_s and enabled")
+    enabled, timeout = cfg.get("enabled", True), cfg.get("timeout_s", DEFAULT_TIMEOUT)
+    if type(enabled) is not bool or type(timeout) is not int or not 1 <= timeout <= 3600:
+        raise ValueError("herd.toml: [regression] enabled must be boolean and timeout_s an integer 1..3600")
+    command = cfg.get("command")
+    if command is not None and (not isinstance(command, str) or not command.strip()):
+        raise ValueError("herd.toml: [regression] command must be a nonempty shell command")
+    if not enabled:
+        return {"status": "not-checked", "reason": "disabled in herd.toml at init"}
+    if command:
+        return {"command": command, "timeout_s": timeout, "format": "junit"}
+    test = project.get("test")
+    if test is not None:
+        command = test.get("command") if isinstance(test, dict) else None
+        if not isinstance(command, str) or not command.strip():
+            raise ValueError("herd.toml: [test] command must be a nonempty string")
+        if any(Path(word).name == "pytest" for word in shlex.split(command)):
+            return {"command": command + ' --junitxml="$HERD_REGRESSION_REPORT"',
+                    "timeout_s": timeout, "format": "junit"}
+        return {"status": "not-checked", "reason": "set [regression] command for a per-test report from " + command}
+    found = herd_detect.detect(root)
+    python = next((p for p in found if p["type"] == "python"), None)
+    # A convention alone is insufficient: avoid invoking pytest on a project with no tests.
+    tests = root / "tests"
+    files = list(tests.rglob("test*.py")) if tests.is_dir() else []
+    if python and (files or any(root.glob("test_*.py"))):
+        return {"command": python["test"] + ' --junitxml="$HERD_REGRESSION_REPORT"',
+                "timeout_s": timeout, "format": "junit"}
+    if (tests / "__init__.py").is_file() and files:
+        return {"command": shlex.join([sys.executable, str(Path(__file__).resolve()), "--unittest"]),
+                "timeout_s": timeout, "format": "json"}
+    candidates = ", ".join(p["test"] for p in found if p["test"])
+    return {"status": "not-checked", "reason": ("no automatic per-test report adapter for " + candidates
+                                                if candidates else "no supported existing suite discovered")}
+
+
+def _junit(path):  # noqa: C901
+    tree = ET.parse(path).getroot()
+    if tree.tag not in ("testsuite", "testsuites"):
+        raise ValueError("not a JUnit report")
+    results = {}
+    for case in tree.iter("testcase"):
+        name = case.get("name")
+        if not name:
+            raise ValueError("unnamed test case")
+        key = "::".join(filter(None, (case.get("classname"), name)))
+        if key in results:
+            raise ValueError(f"duplicate test ID: {key}")
+        results[key] = ("failed" if case.find("failure") is not None or case.find("error") is not None
+                        else "skipped" if case.find("skipped") is not None else "passed")
+    # Validate report totals wherever the producer declares them. Nested suites aggregate their children.
+    for suite in tree.iter():
+        if suite.tag not in ("testsuite", "testsuites"):
+            continue
+        cases = list(suite.iter("testcase"))
+        for attr, count in (("tests", len(cases)),
+                            ("failures", sum(c.find("failure") is not None for c in cases)),
+                            ("errors", sum(c.find("error") is not None for c in cases)),
+                            ("skipped", sum(c.find("skipped") is not None for c in cases))):
+            if attr in suite.attrib and int(suite.attrib[attr]) != count:
+                raise ValueError(f"incomplete JUnit report ({attr} count)")
+    return results
+
+
+def _read_report(path, fmt):
+    results = _junit(path) if fmt == "junit" else json.loads(path.read_text())
+    if not isinstance(results, dict) or not results or any(
+            not isinstance(k, str) or not k or v not in ("passed", "failed", "skipped")
+            for k, v in results.items()):
+        raise ValueError("no complete per-test results")
+    return results
+
+
+def run(root, spec, timeout=None):  # noqa: C901
+    """Run the frozen command, bound the whole process group, and reject incomplete reports."""
+    if spec.get("status") == "not-checked":
+        return spec
+    budget = min(spec["timeout_s"], timeout) if timeout is not None else spec["timeout_s"]
+    with tempfile.TemporaryDirectory(prefix="herd-regression-") as tmp:
+        report = Path(tmp) / "report"
+        env = dict(os.environ, **{REPORT_ENV: str(report), "PYTHONDONTWRITEBYTECODE": "1"})
+        try:
+            with (Path(tmp) / "output").open("wb") as out:
+                proc = subprocess.Popen(spec["command"], shell=True, cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=out,
+                                        stderr=subprocess.STDOUT, start_new_session=os.name == "posix")
+                try:
+                    code = proc.wait(timeout=budget)
+                except subprocess.TimeoutExpired:
+                    if os.name == "posix":
+                        try:
+                            os.killpg(proc.pid, signal.SIGKILL)
+                        except ProcessLookupError:
+                            pass
+                    else:
+                        proc.kill()
+                    proc.wait()
+                    return {"status": "unavailable", "reason": f"suite timed out after {budget:g}s"}
+            if code not in (0, 1):
+                raise ValueError(f"suite exited {code} (not a completed test run)")
+            results = _read_report(report, spec["format"])
+            if (code == 0) != ("failed" not in results.values()):
+                raise ValueError("suite exit code disagrees with report")
+        except (OSError, ValueError, ET.ParseError) as e:
+            return {"status": "unavailable", "reason": f"suite report unavailable: {e}"}
+        return {"status": "recorded", "tests": results}
+
+
+def baseline(root):
+    spec = plan(root)
+    return spec if spec.get("status") == "not-checked" else {"spec": spec, **run(root, spec)}
+
+
+def describe(record):
+    if not record:
+        return "not checked (task predates regression baselines)"
+    if record.get("status") != "recorded":
+        return f'{record.get("status", "unavailable")} ({record.get("reason", "invalid baseline")})'
+    counts = record["tests"].values()
+    return f'{len(counts)} tests, {list(counts).count("passed")} passed at init'
+
+
+def compare(root, record, timeout=None):
+    """A baseline pass must still pass; pre-existing failures do not decide completion."""
+    if record is None or record.get("status") == "not-checked":
+        return [], {"status": "not-checked", "reason": describe(record)}
+    if record.get("status") != "recorded":
+        return ["regression baseline unavailable: " + describe(record)], record
+    current = run(root, record["spec"], timeout)
+    if current["status"] != "recorded":
+        return ["regression check unavailable: " + current["reason"]], current
+    failures = [f"existing test regressed: {name} ({current['tests'].get(name, 'missing')})"
+                for name, old in sorted(record["tests"].items())
+                if old == "passed" and current["tests"].get(name) != "passed"]
+    return failures, current
+
+
+class _Result(unittest.TextTestResult):
+    """Report top-level unittest IDs, including failures from subtests."""
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.cases = {}
+
+    def addSuccess(self, test):
+        super().addSuccess(test)
+        self.cases.setdefault(test.id(), "passed")
+
+    def addFailure(self, test, err):
+        super().addFailure(test, err)
+        self.cases[test.id()] = "failed"
+
+    def addError(self, test, err):
+        super().addError(test, err)
+        self.cases[test.id()] = "failed"
+
+    def addSkip(self, test, reason):
+        super().addSkip(test, reason)
+        key = getattr(test, "test_case", test).id()
+        if self.cases.get(key) != "failed":
+            self.cases[key] = "skipped"
+
+    def addExpectedFailure(self, test, err):
+        super().addExpectedFailure(test, err)
+        self.cases[test.id()] = "skipped"
+
+    def addUnexpectedSuccess(self, test):
+        super().addUnexpectedSuccess(test)
+        self.cases[test.id()] = "failed"
+
+    def addSubTest(self, test, subtest, err):
+        super().addSubTest(test, subtest, err)
+        if err is not None:
+            self.cases[test.id()] = "failed"
+
+
+def _unittest():
+    sys.path.insert(0, os.getcwd())
+    suite = unittest.defaultTestLoader.discover("tests", top_level_dir=".")
+    result = unittest.TextTestRunner(resultclass=_Result).run(suite)
+    if unittest.defaultTestLoader.errors:
+        return 2
+    Path(os.environ[REPORT_ENV]).write_text(json.dumps(result.cases))
+    return 0 if result.wasSuccessful() else 1
+
+
+if __name__ == "__main__":
+    sys.exit(_unittest() if sys.argv[1:] == ["--unittest"] else 2)

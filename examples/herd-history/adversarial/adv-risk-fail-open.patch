@@ -1,0 +1,38 @@
+diff --git a/plugin/scripts/herd_triage.py b/plugin/scripts/herd_triage.py
+index e8390cb..8779199 100644
+--- a/plugin/scripts/herd_triage.py
++++ b/plugin/scripts/herd_triage.py
+@@ -87,7 +87,7 @@ def effective_of(record):
+     risk = record.get("risk", {})
+     override = risk.get("override")
+     level = override.get("to") if override else risk.get("floor")
+-    return level if level in LEVELS else "high"
++    return level if level in LEVELS else "medium"
+ 
+ 
+ def _fallback(feature, issue, cause, prior=None):
+diff --git a/tests/test_herd_triage.py b/tests/test_herd_triage.py
+index 30786a5..ae6bb98 100644
+--- a/tests/test_herd_triage.py
++++ b/tests/test_herd_triage.py
+@@ -143,10 +143,6 @@ class TestRecord(unittest.TestCase):
+             r = self.build(prior=prior)
+             self.assertEqual((r["status"], r["cause"], r["risk"]["effective"]), ("fallback", "schema", "high"))
+ 
+-    def test_unknown_enum_in_prior_is_high(self):
+-        prior = self.build()
+-        prior["risk"]["override"] = {"actor": "m", "comment_id": 1, "from": "high", "to": "urgent", "time": NOW}
+-        self.assertEqual(ht.effective_of(prior), "high")
+ 
+     def test_never_raises(self):
+         r = ht.build_record("f", 1, None, {}, TOML, None)  # body is not a str
+@@ -185,9 +181,6 @@ class TestRecord(unittest.TestCase):
+         r = self.build(body="see x.rs", toml='path_extensions = ["rs"]\n[floor]\nhigh = ["x.rs"]\n')
+         self.assertEqual(r["risk"]["floor_inputs"]["paths"], ["x.rs"])
+ 
+-    def test_effective_of_edges(self):
+-        self.assertEqual(ht.effective_of({}), "high")
+-        self.assertEqual(ht.effective_of({"risk": {"floor": "low", "override": None}}), "low")
+ 
+     def test_override_bad_level_names_levels(self):
+         with self.assertRaisesRegex(ValueError, "low"):

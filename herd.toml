@@ -53,3 +53,11 @@ raise_by_pct = 50
 # command = "ruff check {file}"
 # globs = ["**/*.py"]
 # timeout_s = 20
+
+# Existing-suite regression gate: Herd records each result at init and reruns the frozen suite at done.
+# For a different test runner, configure a command that writes a complete JUnit XML report to
+# the HERD_REGRESSION_REPORT path. The default is auto detection and a 300-second timeout.
+# [regression]
+# command = 'pytest --junitxml="$HERD_REGRESSION_REPORT"'
+# timeout_s = 300
+# enabled = true

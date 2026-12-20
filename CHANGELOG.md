@@ -2,6 +2,203 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.23.4
+
+- `herd init` records the existing suite's per-test outcomes and the command in guarded `start.json` (#400).
+  `herd done` and the external supervisor rerun that exact suite and refuse when a previously passing test
+  fails, disappears or is skipped. Existing failures alone do not block completion. A missing, incomplete or
+  timed-out configured report is a refusal, not passing evidence.
+- Automatic pytest and package-style unittest discovery; other runners can provide JUnit XML with
+  `herd.toml` `[regression]`. No supported suite, disabled policy and legacy tasks are explicitly not checked.
+  The default timeout is 300 seconds per invocation; see [regression settings](docs/regression.md).
+
+## 0.23.3
+
+- `herd preflight` reports project markers, check command proposals and declared missing tools or
+  paths, without running a command, installing dependencies or starting services. The repository
+  defines its environment; the execution platform provisions it.
+- Optional `herd.toml` `[environment]` requirements are checked in the actual task checkout
+  before `herd init` or `herd reopen` writes task state. Strict mode refuses missing entries;
+  explicit warn mode reports them and continues. No contract means no new prerequisite gate.
+  Presence is not proof of versions, imports, service health or passing tests. See
+  [Environment contract](docs/environment.md).
+
+## 0.23.2
+
+Two false blocks in the 0.23.1 shell-write guard, found by the full CE run on 0.23.1 (herd-116 rerun).
+
+- `$VAR` in a Bash command is expanded from the environment. `cd "$TMPDIR" && printf x > m.py` was read as a
+  write to a folder named `$TMPDIR` inside the project and denied before `herd init`. A variable left unset is an
+  unknown folder, not the project: relative writes after `cd` into it are not counted.
+- `herd init`, `reopen` and `done` count as run only when `herd.py` (or `herd`) is a word of a command followed by
+  the verb. A grep for the text "herd done" was read as a passing `herd done`.
+
+## 0.23.1
+
+- The guard's `herd init` first rule (guard-init-first) and its after-`herd done` rule (guard-done-final) now see
+  shell writes, not only the edit tools. In three Sonnet eval runs (herd-pr1, herd-118, herd-125) every edit went
+  through Bash (`sed -i`, a python heredoc), so the guard never fired and `herd init` was skipped. While a
+  /herd:run session has no successful `herd init` or `herd reopen`, a Bash command that writes into the project is
+  denied: redirections (`>`, `>>`), `sed -i`, `perl -i`, `tee`, `cp`, `mv`, `rm`, `touch`, `git apply`, `patch`,
+  and inline python, node or ruby code (`-c`, `-e`, a heredoc) that writes files. Read-only commands, test runs,
+  writes outside the project (`/tmp`) and herd's own commands pass. A script file that writes is still not seen.
+
+## 0.23.0
+
+Runtime reliability for unattended runs (issues #383, #384, #385, #386).
+
+- `herd supervise --attempts N --max-minutes M --max-cost USD | --max-tokens T` (#385). One deadline over all
+  attempts; at it the agent's process group gets SIGTERM, then SIGKILL after `--grace`. Cost is read only from the
+  agent's structured output (Claude Code `total_cost_usd`, `codex exec --json` `turn.completed` tokens), else it is
+  `unknown` and the limit is not enforced. A run over a limit is never complete and exits 4. Retries stop early with
+  `no-progress` when the problems repeat. `supervise.json` in the task folder records each attempt.
+- `herd resume-brief [slug]` (#384): read-only; refuses with one line (exit 1) a cancelled, done or lost task, a
+  checkout on another branch or a start commit that is gone; otherwise prints the continuation prompt. Supervise
+  passes it to attempt 2 onward through `{prompt}` in the agent command (`--prompt TEXT` for the first). The run
+  skill uses it for a task an earlier session left unfinished.
+- `herd supervise --acceptance DIR --acceptance-cmd CMD` (#386): hidden acceptance tests from a folder outside the
+  repository run in a copy of the working tree after `done_problems()` passes; the checkout is never changed.
+  Complete needs both. A failure names the failing tests (names only) in the verdict and in the next attempt's brief.
+  `acceptance.json` records DIR's hash, the command, the exit code and the failing names.
+- A Stop hook that never blocks (#383, measure first): `herd stop-record` appends one line per early stop to the
+  active task's `stops.jsonl` (host, session, whether `herd done` was tried, evidence state, open problems), in
+  Claude Code and Codex. No task: nothing written. The hook-free editions have none; supervise is their fallback.
+  `herd done` records a refusal in `done-refused`.
+- `supervise.json`, `acceptance.json`, `stops.jsonl` and `done-refused` are guarded Herd state.
+- The README has an Architecture section with a diagram of the human, `herd supervise`, the coding agent (Claude
+  Code or Codex) with its hooks, the CLI, its state and GitHub; `docs/architecture.md` explains each part. The
+  README tests now allow two diagrams, 202 lines (was 150) and 1434 words (was 1160) to fit it.
+
+## 0.22.0
+
+`herd supervise` checks a run from outside the agent's session (issue #382).
+
+- `herd supervise [--task SLUG] [--json] [--grace S] -- <agent command...>` runs a coding agent in its own process
+  group, waits, then decides from Herd's state whether the task it started or changed is done: exit 0 complete,
+  1 incomplete, 2 usage or launch failure, 3 cancelled. SIGINT or SIGTERM sends SIGTERM to the agent's group, then
+  SIGKILL after the grace period. Nothing the agent writes or says decides done: not `evidence.md`, not a missing
+  `.herd/active`, not its final message or exit code. An agent that passes `herd done` and then keeps editing, as
+  herd-pr187 did in the 0.21.4 eval run, is reported incomplete with stale evidence, also in the hook-free editions.
+- New `done_problems()`: every refusal of `herd done`, with no writes. `herd done` and `herd supervise` both use it.
+  `herd done` behaves as before.
+- The guard now denies an agent's edits to a task's `evidence.md`, which only `herd done` writes.
+
+## 0.21.7
+
+Against false done, from the 0.21.4 bug-track rerun on Haiku (12 of 14 `herd done` passes on history were wrong).
+
+- Rule `request-criterion-missing` now asks for every sentence of a listed item, not a quote of part of it. A
+  sentence is held when a human criterion's text contains it (one criterion may hold several). The cases an item
+  names after its first sentence are no longer dropped: in herd-pr1 the human criterion quoted "Detection reads the
+  runner's output", the next sentence named the mixed-output cases, and those never got a check. The refusal and the
+  evidence's `request_uncovered` now name the sentence. A `herd note --human-change` note that holds the sentence is
+  still the escape.
+- A list under an `Expected` heading (`Expected`, `Expected behaviour` or `behavior`, `Expected result` or
+  `outcome`) counts like a `Success criteria` list. herd-pr1's cases were listed there.
+- The report and PR show how many of the six attacks were n/a (`Adversarial pass: 6 attempts recorded, 4 of 6
+  attacks n/a; ...`). In herd-50 all six were n/a, in pr1 five. Toni chose to report it, not cap it.
+
+Effect on the 35 eval prompts: 21 have a list Herd reads (one more than before, herd-pr1), and only herd-pr1 has an
+item with more than one sentence, so correct runs elsewhere are unchanged. Known limits: a sentence held in a
+criterion can still get a weak check; the `Exact output` sections of the eval prompts are not read.
+
+## 0.21.6
+
+The guard denies an edit inside the project after the session's `herd done` passed, until `herd reopen` (rule
+`guard-done-final`, group guard). In the 0.21.4 bug-track rerun on Haiku, herd-pr187 passed `herd done` on a
+commit, then kept editing without committing: the tree left behind had a `herd.py` that failed on import, so all 265
+tests failed, and nothing looked at the work after done.
+
+Behaviour. The 0.21.4 init check reads the session log on edit tools when no task is active. It now also follows
+`herd done`: when the last successful one of `herd init`, `herd reopen` and `herd done` after the latest
+`/herd:run` message is `herd done`, an edit inside the project is denied and the reason names `herd reopen`. A
+refused `herd done` changes nothing; a new `herd init` or a `herd reopen` allows edits again.
+The denial's reason says what to do, so the run skill is unchanged. Known limits: as for 0.21.4, edits through Bash are not seen.
+
+## 0.21.5
+
+Two refusals against false done, both in group human-criteria. In the 0.21.3 bug-track run on Haiku, 9 of the 12
+`herd done` passes were wrong: the checks tested the agent's own reading of the issue. In herd-311, herd-325 and
+herd-pr1 every human criterion (and most attacks) ran one module-wide command, so the evidence could not show which
+criterion held, and the cases the request named never got a test of their own. herd-50 had no human criterion at
+all, so nothing of the request was frozen and its "at done" ask had no check.
+
+- `human-check-shared`: two human criteria run the same tests. Spacing, flag order, output flags such as `-q`,
+  `cd .`, `true` and a file path for the module name are ignored. Give each its own check, such as a test class or
+  test name; a narrower part of the human's command is fine, and the whole command can stay as an agent-proposed
+  criterion. An agent-proposed criterion may share a human one's check.
+- `human-criterion-none`: a request is recorded, the route is not quick, and no criterion is a human one, unless a
+  `herd note --human-change` note records the human's words (the human dropped them).
+
+Narrowing a shared human check after the first verify (`tests.test_x` to `tests.test_x.TestC1`, or adding
+`-k <pattern>`) is not a `human-check-changed`, so a run that missed the warning can fix it without writing a
+human-change note itself; the report still lists the check as changed after the first verify. `herd check` and
+`herd verify` warn first; `herd done` refuses. The criteria skill and the fix skill say so.
+
+Effect on correct work: 5 of the 20 mined prompts with a success-criteria list give one check for several items
+(herd-118, 184, 311, 325, 330), so a correct run there must narrow the checks; the others are unchanged. Known
+limits: one test class per criterion with weak tests passes, distinct checks can still be weak, and a short quote
+satisfies `human-criterion-none`. In herd-311, 325 and pr1 the hidden tests failed on cases the run never tested,
+so these rules make a run split its checks but do not by themselves make it test those cases.
+
+## 0.21.4
+
+Two rules from the first bug-track eval run on Haiku.
+
+The guard denies an edit inside the project when the session ran `/herd:run` and no `herd init` or `herd reopen`
+has succeeded since (rule `guard-init-first`, group guard). In the 35-case Haiku eval run (December 2026), several
+runs never ran `herd init`: they edited the code straight away, so red first, the criteria and `herd done` never
+applied, and nothing stopped them.
+
+Behaviour. With no active task, the guard reads the session log on Edit, Write, MultiEdit and NotebookEdit. It
+denies the edit when the latest human `/herd:run` message has no Bash `herd init` or `herd reopen` call with a
+successful result after it, and the file is inside the project (`CLAUDE_PROJECT_DIR`, else the cwd). The reason
+names `herd init` and `herd reopen`. A failed init does not count; a new `/herd:run` message needs its own init.
+Allowed as before: sessions that never ran `/herd:run`, edits outside the project, every edit once init or reopen
+has run (also after `herd done`), Codex (`HERD_HOST=codex`) and the hook-free editions, which have no guard. The
+guard's fast path reads the log only for edit tools and only goes further when it mentions `herd:run`.
+
+Known limits: edits made through Bash (`sed -i`, `cat >`) before init are not seen.
+
+`herd done` refuses a task that weakened an existing test (rule `existing-tests-changed`, group evidence). In the
+same eval run, on instance herd-199, the run read the issue the opposite way, changed 8 existing tests to match its
+own change, and `herd done` passed.
+
+Behaviour. For each test file (by name, or under a tests or spec folder; not fixtures or testdata) that existed at
+`herd init` and that the task changed, Herd compares its lines with the init commit. It refuses when a line that
+checks or defines a test (assert, expect, raises, `def test`, `func Test`, `it(`, `test(` and the like) is gone or
+changed, when a skip is added (`@unittest.skip`, `pytest.mark.skip`, `xfail`, `it.skip`, `t.Skip` and the like), or
+when the file was deleted. Added tests, moved or re-indented lines, and other changed lines (imports, helpers) do
+not count. The refusal names the file and the count. The escape is
+`herd note --test-change "<file>: <the request's words>"`: a verbatim quote of the request, 3 words or more (any
+reason when no request was recorded). The note shows in the report and the PR. The run skill says never to change
+existing tests to fit a change.
+
+Measured on the 27 mined bug fixes of `examples/herd-history`: the real fix changed existing checks in 9 of them
+(new messages, a changed exit code), so a correct run on those needs the note; the other 18 pass unchanged.
+Known limits: a quote of any 3 words of the request satisfies the note, so the rule forces disclosure in the
+evidence, not a correct reading; a check weakened without touching its line (a changed fixture or helper) is not
+seen.
+
+## 0.21.3
+
+`herd done` refuses when the request lists a success criterion that no human criterion quotes (rule
+`request-criterion-missing`, group human-criteria). Until now Herd checked that each human criterion quoted the
+request, but not that every criterion the request listed was there: an agent could drop one and still finish.
+Found while reviewing eval instance herd-118-verify-red-exit (PR 373). That run itself kept all three criteria;
+its hidden test failed on wording the request never stated, a dataset flaw fixed in the eval.
+
+Behaviour. Herd reads the list items under a `Success criteria` or `Acceptance criteria` heading of `request.md`
+(a Markdown heading, a bold line or a line ending in a colon; numbered items, checkboxes and wrapped lines
+included). An item is covered when a `human` criterion's text is a verbatim quote of part of it, as the existing
+quote rule compares text. An agent-proposed criterion does not cover it. The human's escape is a
+`herd note --human-change` note that quotes the item. `herd check` and `herd verify` warn first; the evidence keeps
+the list as `request_uncovered`, and the report and PR body show it. A request without such a list, or no recorded
+request, changes nothing. Every route applies it; the fix skill says to add the human criteria, the quick skill
+says such a request is not trivial.
+
+Known limits: a short quote of part of an item counts as covering it; the check's strength is not judged.
+
 ## 0.21.2
 
 Fix for issue #349 (contributed by swarnitkumar in PR #363). The fix-route limit of 5 code files and

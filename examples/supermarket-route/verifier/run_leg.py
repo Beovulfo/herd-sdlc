@@ -5,7 +5,7 @@ solutions, the other runs and the network. See the "Run isolation" section of ..
   python3 run_leg.py --name haiku-herd-v0.12.1 --runs 6 --model claude-haiku-5-5 (--task TASK | --prompt PROMPT_FILE) \
       [--instance ID] [--herd-tag v0.12.1 [--herd-toml FILE]] [--python DIR] [--root DIR] [--budget 10] [--dry-run]
 
-TASK is a folder under examples/ (supermarket-route, bus-transfer, swe-verified), as a name or a path; it supplies
+TASK is a folder under examples/ (supermarket-route, bus-transfer, swe-verified, herd-history, ui-tasks), as a name or a path; it supplies
 examples/TASK/prompt.md unless --prompt is given. The hidden files of every task are refused in a run's reach.
 A TASK with examples/TASK/instances.json is a repository task: --instance ID starts each run from that
 instance's prefetched snapshot in $HERD_BENCH_CACHE/TASK/ID (default ~/.cache/herd-bench), and its prompt
@@ -41,6 +41,8 @@ HIDDEN = {"supermarket-route": {"verify_general.py", "robustness_probe.py", "pro
           "bus-transfer": {"bus_verify.py", "bus_probe.py", "bus_reference.py", "test_bus_verify.py",
                            "test_bus_probe.py"},
           "swe-verified": {"swe_row.json", "swe_test.patch", "swe_gold.patch"},
+          "herd-history": {"history_verify.py", "unit_outcomes.py"},
+          "ui-tasks": {"ui_verify.py", "ui_checks.cjs"},
           "refactor-bench": {"refactor_verify.py", "refactor_scoring.py", "add-log-parameter-get-debug-flag-test.py",
                              "add-log-parameter-get-flashed-messages-test.py", "debughelpers-to-helpers.py-test.py",
                              "rename-send-from-directory-test.py", "render-template-str-test.py",

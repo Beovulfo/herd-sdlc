@@ -818,7 +818,9 @@ def init_task(root, slug, goal, quick_check=None, request=None, seen_in=None, fi
         models = FIX_MODELS | explicit_models(root) if fix else standard
         if hook_free and not codex:  # the hook-free Claude package: one Sonnet session, no model split
             models = HOOK_FREE_MODELS
-        regression = herd_regression.baseline(root, INIT_BASELINE_S)
+        head = _git(root, "rev-parse", "HEAD").decode().strip() or None  # red first: what changed since here
+        # a suite Herd can select tests from is not run here: `herd done` runs it once (herd_regression.lazy)
+        regression = herd_regression.lazy(root, head) or herd_regression.baseline(root, INIT_BASELINE_S)
         background = herd_regression.over_budget(regression, INIT_BASELINE_S)
         d.mkdir(parents=True)
         (d / "task.toml").write_text(text)
@@ -826,7 +828,6 @@ def init_task(root, slug, goal, quick_check=None, request=None, seen_in=None, fi
         toml_path = Path(root) / "herd.toml"
         risk = herd_triage.build_record("task", 0, goal + "\n" + (request or ""), {},
                                         toml_path.read_text() if toml_path.exists() else "")["risk"]["effective"]
-        head = _git(root, "rev-parse", "HEAD").decode().strip() or None  # red first: what changed since here
         # ponytail: hashes every uncommitted file once at init (about 1 s per 20k small files); a git stat cache if slower
         changed = changed_since(root, head) or []
         if background and head:  # a slow suite: init returns now, and the baseline finishes in the background
@@ -4945,10 +4946,13 @@ def done_problems(root, slug, check_regression=True, regression_timeout=None, re
         record = regression_baseline(root, slug)
         if record and record.get("status") == "unavailable":  # never a dead end: take it again from the start commit
             record = _rebuild_baseline(root, slug, record, regression_timeout)
-        probs, result = herd_regression.compare(root, record, regression_timeout)
+        if record and record.get("status") == "lazy":  # the suite once, the start commit only for what fails now
+            probs, result = herd_regression.check_lazy(root, record, regression_timeout)
+        else:
+            probs, result = herd_regression.compare(root, record, regression_timeout)
         if regression_result is not None:
             regression_result.update(result)
-        if not probs and record and record.get("status") == "recorded":
+        if not probs and record and record.get("status") in ("recorded", "lazy"):
             # The suite itself may generate tracked files: never accept stale criterion evidence.
             git_state(root, fresh=True)
             probs = problems(root, slug)
@@ -4960,7 +4964,7 @@ def status_line(root, slug, record):
     is no longer active, else `verified:` with what `herd done` still does. Status never runs the suite."""
     if (_dir(root, slug) / "evidence.md").exists() and active_slug(root) != slug:
         return "done: herd done passed and the evidence is still fresh and passing"
-    suite = (" (it also reruns the regression suite)" if record and record.get("status") == "recorded" else "")
+    suite = (" (it also runs the regression suite)" if record and record.get("status") in ("recorded", "lazy") else "")
     return f"verified: the criteria evidence is fresh and passing; not done yet: run herd done{suite}"
 
 
@@ -5494,7 +5498,8 @@ def main(argv):  # noqa: C901
             if counter:
                 ev["counter_passes"] = counter.get("passes_without") or ["none"]
             record = regression_baseline(root, slug)
-            summary = ("all baseline passes retained" if regression.get("status") == "recorded"
+            how = (regression.get("baseline") or {}).get("how")
+            summary = ("all baseline passes retained" + (f" ({how})" if how else "") if regression.get("status") == "recorded"
                        else ("not checked (rule disabled)" if not rule_on("regression")
                              else herd_regression.describe(record).replace("not-checked", "not checked", 1)))
             text = report(ev, notes) + "\nRegression check: " + summary + "\n"

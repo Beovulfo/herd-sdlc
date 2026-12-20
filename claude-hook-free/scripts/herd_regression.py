@@ -1,4 +1,5 @@
 """Baseline-aware regression checks. Reports are read from a fresh file, never from stdout."""
+import contextlib
 import json
 import os
 import shlex
@@ -50,11 +51,11 @@ def plan(root):  # noqa: C901
     tests = root / "tests"
     files = list(tests.rglob("test*.py")) if tests.is_dir() else []
     if python and (files or any(root.glob("test_*.py"))):
-        return {"command": python["test"] + ' --junitxml="$HERD_REGRESSION_REPORT"',
-                "timeout_s": timeout, "format": "junit"}
+        return {"command": python["test"] + ' --junitxml="$HERD_REGRESSION_REPORT"', "timeout_s": timeout,
+                "format": "junit"} | ({"select": "pytest"} if python["test"] == "pytest" else {})
     if (tests / "__init__.py").is_file() and files:
         return {"command": shlex.join([sys.executable, str(Path(__file__).resolve()), "--unittest"]),
-                "timeout_s": timeout, "format": "json"}
+                "timeout_s": timeout, "format": "json", "select": "unittest"}
     candidates = ", ".join(p["test"] for p in found if p["test"])
     return {"status": "not-checked", "reason": ("no automatic per-test report adapter for " + candidates
                                                 if candidates else "no supported existing suite discovered")}
@@ -112,14 +113,14 @@ def kill_group(proc, sig=KILL):
         pass
 
 
-def run(root, spec, timeout=None):  # noqa: C901
+def run(root, spec, timeout=None, env=None):  # noqa: C901
     """Run the frozen command, bound the whole process group, and reject incomplete reports."""
     if spec.get("status") == "not-checked":
         return spec
     budget = min(spec["timeout_s"], timeout) if timeout is not None else spec["timeout_s"]
     with tempfile.TemporaryDirectory(prefix="herd-regression-") as tmp:
         report = Path(tmp) / "report"
-        env = dict(os.environ, **{REPORT_ENV: str(report), "PYTHONDONTWRITEBYTECODE": "1"})
+        env = dict(env or os.environ, **{REPORT_ENV: str(report), "PYTHONDONTWRITEBYTECODE": "1"})
         try:
             with (Path(tmp) / "output").open("wb") as out:
                 proc = subprocess.Popen(spec["command"], shell=True, cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=out,
@@ -200,6 +201,32 @@ def alive(pid):
     return True
 
 
+@contextlib.contextmanager
+def worktree(root, commit):
+    """A temporary worktree of `commit`, removed afterwards: the folder that matches `root` in it, or None when git
+    cannot add it."""
+    prefix = subprocess.run(["git", "rev-parse", "--show-prefix"], cwd=root, capture_output=True, text=True)
+    with tempfile.TemporaryDirectory(prefix="herd-baseline-") as tmp:
+        wt = Path(tmp) / "start"
+        add = subprocess.run(["git", "worktree", "add", "--detach", "-q", str(wt), commit], cwd=root,
+                             capture_output=True, text=True)
+        if add.returncode or prefix.returncode:
+            yield None
+            return
+        try:
+            yield wt / prefix.stdout.strip()
+        finally:
+            subprocess.run(["git", "worktree", "remove", "--force", str(wt)], cwd=root, capture_output=True)
+
+
+def start_env(cwd):
+    """The environment for a run on the start commit: the worktree's own code first on PYTHONPATH (its root and src/),
+    ahead of an editable install that points at the modified checkout."""
+    paths = [str(cwd)] + ([str(cwd / "src")] if (cwd / "src").is_dir() else [])
+    old = os.environ.get("PYTHONPATH")
+    return dict(os.environ, PYTHONPATH=os.pathsep.join(paths + ([old] if old else [])))
+
+
 def rebuild(root, record, head, timeout=None, when="at herd done"):
     """The baseline again, when the one taken at init is unavailable (a timeout on a loaded machine, say): the frozen
     command run in a temporary worktree of the task's start commit, so it never comes from modified code. The
@@ -209,23 +236,130 @@ def rebuild(root, record, head, timeout=None, when="at herd done"):
     spec = (record or {}).get("spec")
     if not spec or not head:
         return None
-    prefix = subprocess.run(["git", "rev-parse", "--show-prefix"], cwd=root, capture_output=True, text=True)
-    with tempfile.TemporaryDirectory(prefix="herd-baseline-") as tmp:
-        wt = Path(tmp) / "start"
-        add = subprocess.run(["git", "worktree", "add", "--detach", "-q", str(wt), head], cwd=root,
-                             capture_output=True, text=True)
-        if add.returncode or prefix.returncode:
+    with worktree(root, head) as cwd:
+        if cwd is None:
+            return None
+        result = run(cwd, spec, timeout, env=start_env(cwd))
+    return {"spec": spec, **result, "rebuilt": f"{when}, from start commit {head[:12]}"}
+
+
+# --- The lazy baseline (0.24.7) ---------------------------------------------------------------------------------
+# A suite Herd can select single tests from (the unittest adapter, plain pytest) is not run at `herd init`. At
+# `herd done` it runs once on the current checkout; then, in a temporary worktree of the start commit, Herd lists
+# the tests there (collection only, no run) and runs only those that do not pass now: failed, skipped or gone. A
+# test that passed at start and does not pass now is a regression, as with a baseline taken at init.
+
+SELECT_MAX = 200  # more tests to look up than this: the whole suite on the start commit is no slower
+
+
+def lazy(root, head):
+    """The record `herd init` keeps for a selectable suite (no run): the spec and the start commit, with the tracked
+    changes present at init (`snapshot`). None when the suite is not selectable or there is no commit."""
+    spec = plan(root)
+    if spec.get("status") == "not-checked" or not spec.get("select") or not head:
+        return None
+    return {"spec": spec, "status": "lazy", "commit": snapshot(root, head)}
+
+
+def mangle(nodeid):
+    """A pytest node id as its JUnit report key (pytest's junitxml mangle_test_address)."""
+    path, bracket, params = nodeid.partition("[")
+    names = path.split("::")
+    names[0] = names[0].replace("/", ".")
+    names[0] = names[0][:-3] if names[0].endswith(".py") else names[0]
+    names[-1] += bracket + params
+    return "::".join(filter(None, (".".join(names[:-1]), names[-1])))
+
+
+def collect(cwd, spec, timeout=None, env=None):
+    """{report key: how to select it} for every test the suite has at `cwd`, collected without running; None when it
+    cannot tell."""
+    budget = min(spec["timeout_s"], timeout) if timeout is not None else spec["timeout_s"]
+    with tempfile.TemporaryDirectory(prefix="herd-collect-") as tmp:
+        report = Path(tmp) / "report"
+        env = dict(env or os.environ, **{REPORT_ENV: str(report), "PYTHONDONTWRITEBYTECODE": "1"})
+        if spec.get("select") == "unittest":
+            cmd = spec["command"].replace(" --unittest", " --collect", 1)
+        elif spec.get("select") == "pytest":
+            cmd = "pytest --collect-only -q -p no:cacheprovider > \"$HERD_REGRESSION_REPORT\""
+        else:
             return None
         try:
-            result = run(wt / prefix.stdout.strip(), spec, timeout)
-        finally:
-            subprocess.run(["git", "worktree", "remove", "--force", str(wt)], cwd=root, capture_output=True)
-    return {"spec": spec, **result, "rebuilt": f"{when}, from start commit {head[:12]}"}
+            p = subprocess.run(cmd, shell=True, cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True,
+                               timeout=budget, start_new_session=os.name == "posix")
+            if p.returncode:
+                return None
+            text = report.read_text()
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+    if spec["select"] == "unittest":
+        ids = json.loads(text)
+        return {i: i for i in ids} if isinstance(ids, list) and all(isinstance(i, str) for i in ids) else None
+    nodes = [line.strip() for line in text.splitlines() if "::" in line and not line.startswith(" ")]
+    if any(not (Path(cwd) / n.split("::")[0]).is_file() for n in nodes):
+        return None  # ids relative to another rootdir: they would not select from here
+    return {mangle(n): n for n in nodes} or None
+
+
+def selected(spec, names):
+    """The frozen command restricted to `names` (selectors from `collect`)."""
+    if spec["select"] == "unittest":
+        return dict(spec, command=spec["command"] + " " + shlex.join(names))
+    return dict(spec, command='pytest -p no:cacheprovider --junitxml="$HERD_REGRESSION_REPORT" ' + shlex.join(names))
+
+
+def at_start(root, record, now, timeout=None):
+    """The start commit's result for each test that does not pass now (failed, skipped or gone since start), as a
+    baseline record: those tests only, run in a temporary worktree of the start commit, or the whole suite there
+    when the tests cannot be listed or selected."""
+    spec, commit = record["spec"], record.get("commit")
+    full = f"the whole suite on start commit {str(commit)[:12]} at herd done"
+    with worktree(root, commit) if commit else contextlib.nullcontext() as cwd:
+        if cwd is None:
+            return {"spec": spec, "status": "unavailable", "reason": "git could not add a worktree of the start commit"}
+        env = start_env(cwd)
+        ids = collect(cwd, spec, timeout, env)
+        known = set(ids or ()) & set(now)
+        if ids is not None and len(known) * 2 >= len(now):  # most ids match: listing and report agree
+            want = sorted(k for k in ids if now.get(k) != "passed")
+            if not want:
+                return {"spec": spec, "status": "recorded", "tests": {}, "how": f"all {len(ids)} start tests pass now"}
+            if len(want) <= SELECT_MAX:
+                got = run(cwd, selected(spec, [ids[k] for k in want]), timeout, env=env)
+                if got.get("status") == "recorded" and set(want) <= set(got["tests"]):
+                    return {"spec": spec, "status": "recorded", "tests": {k: got["tests"][k] for k in want},
+                            "how": f"{len(want)} of {len(ids)} start tests rerun on start commit {commit[:12]}"}
+        return {"spec": spec, **run(cwd, spec, timeout, env=env), "how": full}
+
+
+def diff(base, now):
+    """The regressions between two per-test results: a pass in `base` that does not pass now, and a test failing now
+    that `base` did not have or skipped (issue #416). Failures already in `base` do not decide completion."""
+    out = [f"existing test regressed: {name} ({now.get(name, 'missing')})"
+           for name, old in sorted(base.items()) if old == "passed" and now.get(name) != "passed"]
+    return out + [f"test newly failing: {name} ({'skipped at init' if name in base else 'not in the baseline'})"
+                  for name, state in sorted(now.items()) if state == "failed" and base.get(name) in (None, "skipped")]
+
+
+def check_lazy(root, record, timeout=None):
+    """`herd done` for a lazy baseline: the suite once on the current checkout, then the start commit only for the
+    tests that do not pass now (`at_start`)."""
+    current = run(root, record["spec"], timeout)
+    if current["status"] != "recorded":
+        return ["regression check unavailable: " + current["reason"]], current
+    base = at_start(root, record, current["tests"], timeout)
+    if base.get("status") != "recorded":
+        return ["regression baseline unavailable: " + describe(base)], dict(current, baseline=base)
+    # A test missing from a partial base passes now, so diff reads a partial base as it reads a whole one.
+    return diff(base["tests"], current["tests"]), dict(current, baseline={"how": base.get("how"), "tests": base["tests"]})
 
 
 def describe(record):
     if not record:
         return "not checked (task predates regression baselines)"
+    if record.get("status") == "lazy":
+        return (f"taken at herd done: the suite runs once there, and only the tests that do not pass then are rerun "
+                f"on start commit {record.get('commit', '')[:12]}")
     if record.get("status") != "recorded":
         return f'{record.get("status", "unavailable")} ({record.get("reason", "invalid baseline")})'
     counts = record["tests"].values()
@@ -243,13 +377,7 @@ def compare(root, record, timeout=None):
     current = run(root, record["spec"], timeout)
     if current["status"] != "recorded":
         return ["regression check unavailable: " + current["reason"]], current
-    failures = [f"existing test regressed: {name} ({current['tests'].get(name, 'missing')})"
-                for name, old in sorted(record["tests"].items())
-                if old == "passed" and current["tests"].get(name) != "passed"]
-    failures += [f"test newly failing: {name} ({'skipped at init' if name in record['tests'] else 'not in the baseline'})"
-                 for name, now in sorted(current["tests"].items())
-                 if now == "failed" and record["tests"].get(name) in (None, "skipped")]
-    return failures, current
+    return diff(record["tests"], current["tests"]), current
 
 
 class _Result(unittest.TextTestResult):
@@ -290,9 +418,22 @@ class _Result(unittest.TextTestResult):
             self.cases[test.id()] = "failed"
 
 
-def _unittest():
+def _ids(suite):
+    for t in suite:
+        yield from _ids(t) if isinstance(t, unittest.TestSuite) else [t.id()]
+
+
+def _unittest(names=(), listing=False):
+    """The adapter: discover tests/ and write {id: outcome} to the report; `names` runs only those test ids, and
+    `listing` writes the discovered ids without running them."""
     sys.path.insert(0, os.getcwd())
-    suite = unittest.defaultTestLoader.discover("tests", top_level_dir=".")
+    loader = unittest.defaultTestLoader
+    suite = loader.loadTestsFromNames(names) if names else loader.discover("tests", top_level_dir=".")
+    if listing:
+        if loader.errors:
+            return 2
+        Path(os.environ[REPORT_ENV]).write_text(json.dumps(sorted(set(_ids(suite)))))
+        return 0
     result = unittest.TextTestRunner(resultclass=_Result).run(suite)
     if unittest.defaultTestLoader.errors:
         return 2
@@ -303,4 +444,6 @@ def _unittest():
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--background"] and len(sys.argv) == 6:
         sys.exit(_background(sys.argv[2], sys.argv[3], sys.argv[4], json.loads(sys.argv[5])))
-    sys.exit(_unittest() if sys.argv[1:] == ["--unittest"] else 2)
+    if sys.argv[1:2] == ["--unittest"]:
+        sys.exit(_unittest(sys.argv[2:]))
+    sys.exit(_unittest(listing=True) if sys.argv[1:] == ["--collect"] else 2)

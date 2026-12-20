@@ -3,9 +3,14 @@
 Acceptance criteria prove the requested change. The existing suite checks whether unrelated, already working
 behaviour still works. Herd keeps these checks independent.
 
-At `herd init`, Herd records the selected command, timeout and each test's identity and outcome in the guarded
-`start.json`. It runs in the task's checkout, before the build. At `herd done`, after the usual evidence rules,
-Herd runs that same command against the current checkout. Every test that passed at init must still pass.
+At `herd init`, Herd records the selected command and timeout in the guarded `start.json`. For a suite Herd can
+run single tests from (the automatic unittest adapter and plain `pytest`), that is all: `herd init` runs nothing,
+and the baseline is taken lazily. At `herd done`, after the usual evidence rules, Herd runs the suite once on the
+current checkout. Then, in a temporary worktree of the start commit (with the tracked changes present at init),
+it lists the tests there without running them and runs only those that do not pass now: failed, skipped or gone.
+When every test passes now, that is a listing and no second run. For any other suite (a `[regression] command`, a
+`[test] command`, `uv run pytest`), `herd init` runs it and records each test's identity and outcome, and `herd
+done` runs it again on the current checkout. Either way, every test that passed at the start must still pass.
 A failure, skip or missing test ID is a regression and names that test in the refusal. Already failing and
 skipped tests do not themselves block completion. The existing rules about changed test files and criteria
 still apply. `herd supervise` independently checks the suite after the agent exits; it does not trust an agent's
@@ -41,6 +46,13 @@ task from the original pre-change checkout. Never take a new baseline from alrea
 gate.
 
 `herd done` can take as long as the suite: agents should give that call a long shell timeout and wait for it.
+
+The runs on the start commit happen in a temporary worktree, with the worktree's own folder (and its `src/`) first
+on `PYTHONPATH`, so an editable install of the modified checkout is not what they import. That worktree has no
+untracked or ignored files: a test that needs one (a generated file, a local `.env`) fails there. If the agent's
+change breaks such a test too, it counts as already failing, so give it a fixture in the repository. When Herd
+cannot list the start commit's tests, or more than 200 would need a rerun, it runs the whole suite there instead.
+A test that passes alone but fails in the full run (or the reverse) is compared by its result alone.
 
 ## Evidence and limits
 

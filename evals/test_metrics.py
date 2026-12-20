@@ -195,6 +195,24 @@ class TestHerdUsed(unittest.TestCase):
         self.assertIn("approves this task in advance", suite.HISTORY_NOTE)
         self.assertNotRegex(suite.HISTORY_NOTE, r"test_[a-z]")  # names no test module or test
 
+    def test_the_note_is_never_read_as_success_criteria(self):
+        """Issue #440: under a prose `## Expected` section, the note's bullets were read as listed success criteria,
+        so `herd done` asked for a human criterion per harness line. The note is its own Markdown heading now."""
+        import sys
+        scripts = str(Path(__file__).resolve().parent.parent / "plugin" / "scripts")
+        sys.path.insert(0, scripts)
+        try:
+            import herd
+        finally:
+            sys.path.remove(scripts)
+        prompts = sorted((Path(__file__).resolve().parent.parent / "examples/herd-history/prompts").glob("*.md"))
+        self.assertGreater(len(prompts), 30)
+        for p in prompts:
+            text = p.read_text().rstrip()
+            self.assertEqual(herd.request_items(text + suite.HISTORY_NOTE), herd.request_items(text), p.name)
+        pr144 = (prompts[0].parent / "herd-pr144-gate-counts-session-init.md").read_text().rstrip()
+        self.assertEqual(herd.request_items(pr144 + suite.HISTORY_NOTE), [])
+
 
 class TestReportCommand(unittest.TestCase):
     def test_report_reads_the_m6_score_records(self):

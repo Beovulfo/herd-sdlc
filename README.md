@@ -54,7 +54,7 @@ flowchart LR
     V -->|passing| E[Evidence<br/>herd done]
 ```
 
-A check is a shell command: exit 0 means pass. Your criteria are quoted verbatim and never weakened.
+A check is a shell command: exit 0 means pass. Your criteria are quoted verbatim and never weakened. Docs-only changes skip design and attacks ([docs route](docs/how-it-works.md#the-docs-route)).
 Hand-solved cases (`--cases`, changed with `--owned-changed`) check whole output.
 See [workflow](docs/how-it-works.md), [environment](docs/environment.md).
 

@@ -27,13 +27,13 @@ them. See [the environment contract](environment.md).
 flowchart LR
     A[Goal] --> B[Intake and risk floor<br/>branch herd/slug or --branch<br/>opt-in: own worktree]
     B -->|standard| C[Criteria with checks]
-    B -->|trivial: quick route| Q[One criterion, one check]
+    B -->|trivial: quick route<br/>docs only: docs route| Q[Criteria with checks<br/>no design, no attacks]
     C --> K[Plan 6 attacks<br/>each with a check]
     K --> R[Red first<br/>checks fail before the work]
     Q --> R
     R --> D[Build: plan, tests first, code]
     D -->|standard| X[Break it<br/>generated cases, scale<br/>6 attacks, each with a check]
-    D -->|quick route| F
+    D -->|quick or docs route| F
     X --> F[herd verify<br/>criteria and attack commands]
     F -->|failing| D
     F -->|passing| G[herd done<br/>evidence report]
@@ -80,6 +80,7 @@ All optional, in `herd.toml` at the project root. Without it, Herd uses these de
 | `[models]` | `design = "sonnet"`, `build = "haiku"` | Which model designs and which builds on the full plugin ([Models](#models)) |
 | `[worktree] required = true` | off | Every task starts in its own git worktree |
 | `[pr] open = true` | off | Herd may push the task branch and open its pull request |
+| `[docs] code` | none | Globs of documentation files that are behaviour (prompts, skill files): a docs task may not change them ([The docs route](#the-docs-route)) |
 | `[environment]` | no requirements declared; strict validation when declared | Checks required tools on PATH and relative paths; see [environment contract](environment.md) |
 | `[test] command` | off: the python test command of `herd detect` (`uv run pytest` with a `uv.lock`, else `pytest`) | The command that runs an added or changed test file in `herd done`; pytest when a word of it is `pytest` (e.g. `uv run pytest`) |
 
@@ -91,9 +92,15 @@ A bug fix or a refactor of code that already exists takes the fix route (issue #
 
 Three refusals sit in the rule group `fix-route`. `herd done` refuses when the change has more than 5 code files or 150 added lines since `herd init` (counted by git; docs, tests, config, images, binary files and data files under `docs/` do not count), and `herd verify` warns once it is crossed. It also refuses a first verify with no failing check, or with no passing check. The limit comes from the 0.18.1 runs, where refactors touch at most 4 code files and 115 added lines. Past the limit, `herd reopen --standard <slug>` turns the fix task into a standard task in place: the criteria, red, frozen and evidence files stay, and the design model already used stays after a red run. The quick and standard routes are unchanged.
 
+## The docs route
+
+A change to documentation only takes the docs route (issue #227): `herd init <slug> "<goal>" --docs "<check>" --request "<message>"`. The agent chooses it; code confirms it. The task has no design step, no second look, no six attacks and no `inputs`, and it may have several criteria. Red first stays: `herd done` refuses when no check failed at the first verify. The route is kept in `start.json`, so editing `task.toml` cannot leave it.
+
+Every `herd verify` reads the changed paths since `herd init`, deleted files included. A docs task may change Markdown, reStructuredText and AsciiDoc files and images. Anything else refuses `herd done` in the rule group `docs-route`: code, config, tests, a file under a dot-folder (`.github/`), an agent instruction file (`SKILL.md`, `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`), or a path that `herd.toml` `[docs] code` lists. When the changes cannot be told (no commit at `herd init`), it refuses too. `herd reopen --standard <slug>` turns a docs task that needs code into a standard task in place. Code changes keep the quick, fix and standard routes and their red-first rules.
+
 ## Rule groups
 
-Every refusal Herd makes is named once, in a table in `herd.py`, and grouped (evidence, red first, human criteria, attacks, second look, owned cases, guard, commit, fix route). `herd rules` prints the table; `herd rules --names` prints the group names.
+Every refusal Herd makes is named once, in a table in `herd.py`, and grouped (evidence, red first, human criteria, attacks, second look, owned cases, guard, commit, fix route, docs route). `herd rules` prints the table; `herd rules --names` prints the group names.
 
 A benchmark run can turn one group off to measure what it is worth: `HERD_BENCH_RUN=1 HERD_BENCH_RULES_OFF=<group>`. `run_leg.py --rule-off <group>` sets both. Outside a benchmark run the switch is ignored, so a normal session behaves as before.
 

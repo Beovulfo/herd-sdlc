@@ -2,6 +2,19 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## VERSION
+
+- The docs route (#227): `herd init <slug> "<goal>" --docs "<check>"` starts a task that changes documentation only.
+  It has no design step, no second look, no six attacks and no `inputs`, and may have several criteria. Red first
+  stays: `herd done` refuses when no check failed at the first verify. `herd status` prints `Design: none`.
+- Every `herd verify` on a docs task reads the changed paths since `herd init`, deleted files included. Markdown,
+  reStructuredText, AsciiDoc and images are allowed; code, config, tests, dot-folders, agent instruction files
+  (`SKILL.md`, `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`) and the globs of the new `herd.toml` `[docs] code` key make
+  `herd done` refuse, as do changes that cannot be told. New rule group `docs-route` (`docs-not-prose`,
+  `docs-red-failed`). The route is kept in `start.json`, so editing `task.toml` cannot leave it.
+- `herd reopen --standard <slug>` also turns a docs task into a standard task in place.
+- Run skill: step 1 names the docs route; new reference file `skills/run/docs.md`.
+
 ## 0.23.4
 
 - `herd init` records the existing suite's per-test outcomes and the command in guarded `start.json` (#400).

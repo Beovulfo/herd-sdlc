@@ -4,8 +4,8 @@ All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`
 
 ## 0.24.3
 
-Regression and hidden-acceptance coverage: two more ways `herd done` or `herd supervise` passed work with a failing
-test. Each fix has a test that fails on 0.24.2.
+Coverage and evidence identity: more ways `herd done` or `herd supervise` passed work that was not proven, and two
+refusals of correct work. Each fix has a test that fails on 0.24.2.
 
 - The regression check blocks a test that newly fails, not only a lost pass: one the init baseline never saw (a test
   registered only once the work exists, a new parameter) or saw skipped. Tests that already failed at init stay
@@ -14,6 +14,18 @@ test. Each fix has a test that fails on 0.24.2.
   per-test report (JUnit XML or JSON) to `$HERD_ACCEPTANCE_REPORT`, and acceptance passes only when every listed id
   passed in it; a run that never collected `hidden.py` is no longer complete. Without the file the report says which
   tests ran is not checked, and a passing run that ran zero tests never passes (#415).
+- A check or attack that changes a work file while `herd verify` runs (`grep -q good result && printf bad > result`)
+  is refused at `herd done` (rule `checks-changed-work`): the evidence would describe files that are gone. New
+  untracked files the checks write (scratch output) and interpreter caches are allowed, on every later verify too.
+  `herd verify` now reads `git status` once before the checks as well (#413).
+- A gitignored file that a criterion's check names (`grep -qx good result` with `result` ignored) is hashed into the
+  evidence: a change after verify makes it stale. Secret files (`.env`, keys) are never hashed (#412).
+- The design check no longer refuses a session that designed on the design model when the Bash sandbox hides the
+  session log from `herd done` (`denyRead` on the home folder): the pre-init hook, which runs outside the sandbox,
+  records the session's model changes, and `herd done` reads those (#442).
+- An other-reading attack that fails on the frozen-note rule names that fault and `herd note --owned-changed`, not
+  "its command fails" plus an `--example` demand. The adversarial reference says an API whose inputs are program
+  values sets `inputs = []` and logs other-reading as `n/a:` before the first verify (#443).
 
 ## 0.24.2
 

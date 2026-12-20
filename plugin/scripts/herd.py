@@ -462,7 +462,42 @@ def _see_session(command, cwd, log):
     m = re.match(r"\s*cd\s+(\S+)\s*(?:&&|;)", command)
     where = Path(cwd) / m[1].strip("'\"") if m else Path(cwd)
     if where.is_dir() and (record := _session_path(where)):
-        record.write_text(json.dumps({"log": log, "request": log_request(log)}))
+        record.write_text(json.dumps({"log": log, "request": log_request(log), "models": model_changes(log)}))
+
+
+def model_changes(path):
+    """[[timestamp, model], ...] at each change of the main session's model in a session log: what the hook saw,
+    for a herd command whose sandbox cannot read the log (issue #442). log_models over it gives the same models."""
+    out = []
+    try:
+        raw = Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
+    except (OSError, TypeError, ValueError):
+        return out
+    for line in raw:
+        try:
+            d = json.loads(line)
+            model = d["message"]["model"] if d["type"] == "assistant" and not d.get("isSidechain") else None
+            if isinstance(model, str) and model != "<synthetic>" and _when(d.get("timestamp")) is not None and (
+                    not out or out[-1][1] != model):
+                out.append([d["timestamp"], model])
+        except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+            continue
+    return out
+
+
+def seen_models(changes, since=None, until=None):
+    """log_models for the model changes the hook recorded: the model in use at `since`, then each change up to
+    `until`."""
+    before, out = [], []
+    for stamp, model in changes if isinstance(changes, list) else []:
+        at = _when(stamp)
+        if at is None:
+            continue
+        if since and at < since:
+            before = [model]
+        elif not until or at <= until:
+            out.append(model)
+    return before + out
 
 
 def _seen_session(root):
@@ -571,7 +606,11 @@ def own_design(root, slug):
         since = None
     if not wanted or not log or not since:
         return None
-    models = log_models(log, since=since, until=_when(_state(d / "red.json", {}).get("at")))
+    until = _when(_state(d / "red.json", {}).get("at"))
+    models = log_models(log, since=since, until=until)
+    record = _state(_session_path(root) or Path(os.devnull), {}) if not models else {}
+    if not models and record.get("log") == log:  # the sandbox denied this command the log: what the hook saw
+        models = seen_models(record.get("models"), since=since, until=until)
     return models[-1] if models and all(model_matches(wanted["design"], m) for m in models) else None
 
 
@@ -2273,7 +2312,8 @@ def _owned_diff(frozen, files, note):
     now = _frozen_note(note) or {}
     for key, flag in OWNED_NOTE_FIELDS:
         if was.get(key) != now.get(key):
-            return f"the other-reading note is frozen since the first herd verify: changed {flag}"
+            return (f"the other-reading note is frozen since the first herd verify: changed {flag}; if the change "
+                    "is deliberate, say why with `herd note --owned-changed \"<why>\"`, then run `herd verify`")
     return None
 
 
@@ -2439,6 +2479,58 @@ def _attack_sig(notes):
     return hashlib.sha1(json.dumps(keep, sort_keys=True, default=str).encode()).hexdigest()
 
 
+SCRATCH = re.compile(r"(^|/)(__pycache__|\.pytest_cache)/|\.pyc$|(^|/)\.coverage$")  # caches any test run rewrites
+
+
+def _work_files(root, snap, outputs=()):
+    """{path: sha1 of its bytes} for each file git status lists (changed against HEAD, or new), before the checks
+    run, but the new files an earlier verify's checks wrote (`outputs`). None outside git."""
+    if snap is None:
+        return None
+    return {e[4]: hashlib.sha1(_file_bytes(root, e[4])).hexdigest() for e in snap["entries"]
+            if e[4] and not e[4].startswith(".herd/") and not SCRATCH.search(e[4]) and e[4] not in outputs}
+
+
+def _changed_by_checks(root, before, snap):
+    """Issue #413: files the checks and attacks changed while they ran: a listed file whose bytes changed or that is
+    gone, and a tracked file that was clean before and is changed now. New untracked files (scratch output) are
+    not counted. Then the evidence would describe work that is no longer there."""
+    if before is None or snap is None:
+        return []
+    out = {p for p, sha in before.items() if hashlib.sha1(_file_bytes(root, p)).hexdigest() != sha}
+    out |= {e[4] for e in snap["entries"] if e[4] and e[4] not in before and e[0] != "??"
+            and not e[4].startswith(".herd/") and not SCRATCH.search(e[4])}
+    return sorted(out)
+
+
+SECRET_NAME = re.compile(r"(^|/)(\.env(\..*)?|id_rsa.*)$|\.(pem|key)$")  # never hashed into the evidence
+
+
+def named_files(root, slug):
+    """{path: sha1} of the files the criteria's checks name (`grep -q good out/result`), gitignored ones included:
+    git status does not list an ignored deliverable, so a change to it after verify was unseen (issue #412). No
+    secret files, nothing under .herd/ or .git/, at most 50."""
+    try:
+        checks = [c["check"] for c in load_task(root, slug).get("criteria", []) if isinstance(c, dict)
+                  and isinstance(c.get("check"), str)]
+    except STATE_ERRORS:
+        return {}
+    base, out = Path(os.path.realpath(root)), {}
+    for check in checks:
+        try:
+            words = shlex.split(check)
+        except ValueError:
+            words = check.split()
+        for w in words:
+            w = w.lstrip("<>")
+            if not w or w.startswith("-") or w in out or SECRET_NAME.search(w) or len(out) >= 50:
+                continue
+            p = Path(os.path.realpath(base / w))
+            if p.is_file() and p.is_relative_to(base) and not {".herd", ".git"} & set(p.relative_to(base).parts):
+                out[w] = _file_sha(base, p.relative_to(base))
+    return out
+
+
 def _verify_inputs(root, slug, notes):
     """What a verify read besides the work and task.toml (those have their own hashes in the evidence): the attack
     notes, the human-change notes (they re-freeze criteria) and Herd's state files. `pr`: a check may need the PR."""
@@ -2462,7 +2554,8 @@ def unchanged_evidence(root, slug):
         ev = load_evidence(root, slug)
         if (ev and ev.get("content") and ev["content"] == task_content(root, slug)
                 and ev["task_sha"] == _task_sha(root, slug)
-                and ev.get("verified_inputs") == _verify_inputs(root, slug, load_notes(root, slug))):
+                and ev.get("verified_inputs") == _verify_inputs(root, slug, load_notes(root, slug))
+                and ev.get("named_files", {}) == named_files(root, slug)):
             report(ev)  # a hand-edited or half-written file is not reused
             return ev
     except STATE_ERRORS:
@@ -2482,6 +2575,8 @@ def verify(root, slug, refreeze=True):  # noqa: C901
     d = _dir(root, slug)
     owned_on = _owned_marked(root, slug, task)  # owned.json is written by the first verify, read before red.json
     owned_first = not (d / "red.json").exists() and not (d / "evidence.json").exists()
+    outputs = set((_state(_dir(root, slug) / "evidence.json", {}) or {}).get("check_outputs") or [])
+    before = _work_files(root, git_state(root), outputs)  # what the checks see (issue #413); reuses this command's read
     results = []
     checks_began = time.monotonic()
     snapshot = {c["id"]: {"text": c["text"], "source": c["source"], "check": c["check"]} for c in task["criteria"]}
@@ -2504,6 +2599,9 @@ def verify(root, slug, refreeze=True):  # noqa: C901
     checks_s = _elapsed(checks_began)
     notes = load_notes(root, slug)  # verify writes no note: one read for the rest of it
     snap = git_state(root, fresh=True)  # the one git read of this verify, after the checks changed files
+    moved = _changed_by_checks(root, before, snap)
+    made = sorted(outputs | {e[4] for e in (snap or {}).get("entries", []) if e[0] == "??" and before is not None
+                             and e[4] not in before and not e[4].startswith(".herd/")})  # scratch the checks wrote
     head = (snap or {}).get("oid") or "none"
     dirty = uncommitted(snap)
     if (d / "started").exists() and not (d / "start.json").exists():  # a task from before Herd 0.4.0, or deleted:
@@ -2615,7 +2713,8 @@ def verify(root, slug, refreeze=True):  # noqa: C901
           "state_files": _state_files(d),
           "results": results, "summary": summary, "attacks": attacks, "seconds": checks_s,
           "owned": owned_on, "owned_files": owned_files(root, slug), "owned_cases": cases_now, "owned_hand": hand_now,
-          "fix_size": size, "not_docs": not_docs}
+          "fix_size": size, "changed_by_checks": moved, "check_outputs": made,
+          "named_files": named_files(root, slug), "not_docs": not_docs}
     (d / "evidence.json").write_text(json.dumps(ev, indent=2))
     return ev
 
@@ -3111,6 +3210,8 @@ def _stale(root, slug, ev):
     if (ev.get("owned_files") or {}) != owned_files(root, slug):  # the content id skips .herd/: owned/ is compared here
         return True
     if "attack_notes" in ev and ev["attack_notes"] != _attack_sig(load_notes(root, slug)):  # an attack logged later
+        return True
+    if "named_files" in ev and ev["named_files"] != named_files(root, slug):  # an ignored deliverable changed (#412)
         return True
     if ev.get("content"):
         now_id = task_content(root, slug)
@@ -3662,6 +3763,7 @@ RULES = (
     ("no-evidence", "evidence", "no evidence yet: `herd verify` has not run"),
     ("stale-evidence", "evidence", "the evidence is older than the workspace or task.toml"),
     ("criterion-failing", "evidence", "a criterion's check fails"),
+    ("checks-changed-work", "evidence", "a check or attack changed a work file while verify ran (issue #413)"),
     ("zero-tests", "evidence", "a criterion's check passed but ran zero tests or skipped every test (issue #410)"),
     ("none-proven", "evidence", "no criterion has a check that ran and passed (issue #410)"),
     ("regression", "evidence", "a previously passing suite test regressed or its baseline is unavailable"),
@@ -4322,13 +4424,16 @@ def attack_problems(root, slug, ev):
     why = {"failing": "its command fails", "zero": "its command ran zero tests", "nocheck": "logged without a command",
            "vacuous": "its command runs no project code"}
     missing = [a for a in ATTACKS if best.get(a, ("none",))[0] not in ("passing", "na")]
+    latest = {a["attack"]: a for a in ev.get("attacks") or []}
+    fault = {a: latest[a]["owned_fault"] for a in missing if (latest.get(a) or {}).get("owned_fault")}  # issue #443
     if missing and rule_on("attack-incomplete"):
         out.append("adversarial pass incomplete (skills/run/adversarial.md): "
-                   + "; ".join(f"{a} ({why.get(best.get(a, ('none',))[0], 'no passing command')}): {ATTACKS[a]}"
+                   + "; ".join(f"{a} ({fault[a]})" if a in fault else
+                               f"{a} ({why.get(best.get(a, ('none',))[0], 'no passing command')}): {ATTACKS[a]}"
                                for a in missing)
                    + ". Log each with `herd note --tried --attack <name> --check \"<command>\" \"what it shows\"`,"
                    " then run `herd verify`")
-    out += missing_programs(ev) if rule_on("program-missing") else []
+    out += [p for p in missing_programs(ev) if p.split(" ", 1)[0] not in fault] if rule_on("program-missing") else []
     return out
 
 
@@ -4592,6 +4697,11 @@ def problems(root, slug):  # noqa: C901
         return ["evidence is stale (the workspace or task.toml changed after the last verify): run `herd verify`"]
     failing = [f"{r['id']} is failing: {r['text']}" for r in ev["results"] if r["status"] == "failing"]
     out = failing if rule_on("criterion-failing") else []
+    if ev.get("changed_by_checks") and rule_on("checks-changed-work"):
+        moved = ev["changed_by_checks"]
+        out.append(f"the checks changed {', '.join(moved[:5])}{' and more' if len(moved) > 5 else ''} while they ran, "
+                   "so the evidence does not describe the delivered files: make every check leave the work as it "
+                   "found it (write scratch output to new files), then run `herd verify`")
     empty = [r["id"] for r in ev["results"] if r["status"] == "passing" and r.get("zero_tests")]
     if rule_on("zero-tests"):  # issue #410: an empty or all-skipped run proves nothing
         out += [f"{cid} ran zero tests (or skipped every test it found), so it proves nothing: make its check run "

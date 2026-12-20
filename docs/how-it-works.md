@@ -202,6 +202,10 @@ vague request. An exit code alone cannot show which tests ran (a `discover` patt
 only when every listed id passed in it. Without the file the report says which tests ran is not checked. A passing
 run whose output says it ran zero tests never passes.
 
+A check or attack must leave the work as it found it: a file it changes while `herd verify` runs makes `herd done`
+refuse (issue #413). New files it writes (scratch output) and interpreter caches are fine. A gitignored file that a
+check names is hashed into the evidence, so editing it after verify makes the evidence stale (issue #412).
+
 The regression check at `herd done` blocks a test that newly fails as well as a lost pass: one the init baseline
 never saw (collected only now, such as a conditionally registered test or a new parameter) or saw skipped (issue
 #416). Tests that already failed at init stay allowed.

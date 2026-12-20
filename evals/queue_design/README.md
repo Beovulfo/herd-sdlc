@@ -17,6 +17,8 @@ the run wrote a `.tla` file and a criterion that runs TLC.
 [`queue_design_tla`](../queue_design_tla/README.md) is the same task with a TLA+ design check asked for. Compare the
 two arms' pass rates. Both use Haiku for design and build (`fixture/repo/herd.toml`) to keep a run cheap.
 
-Measured on 2026-12-20 on Herd 0.23.4 (claude-haiku-5-5), first version of the task (leases only, no renewal or
-provider failures): 3 of 3 passed, 0.20 USD. The task was too easy to compare the arms, so it was made harder. The
-current version is not measured yet. Spike S8 (`docs/spikes/s8-tla/`) is the background.
+Measured on 2026-12-20 on Herd 0.23.4 (claude-haiku-5-5):
+- First version of the task (leases only, no renewal or provider failures, commit bd9fb85): 3 of 3 passed, 0.20 USD.
+  The task was too easy to compare the arms, so it was made harder.
+- Current version (commit de81d5a): 2 of 3 passed, 0.22 USD. The failing run let a finished job be renewed
+  (`test_a_finished_job_is_not_claimed_or_renewed`). Spike S8 (`docs/spikes/s8-tla/`) is the background.

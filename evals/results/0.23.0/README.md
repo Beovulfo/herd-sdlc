@@ -56,4 +56,6 @@ agent's largest single model call: input plus cache read plus cache creation tok
 
 The earlier one-off reading of about 97k was too low: 11 of 35 runs passed 130k and adv-178-vague reached 189k, close
 to the 200k window. No run was compacted (context grew steadily in each). The five largest peaks are four unresolved
-runs and one resolved (herd-178); the median peak is 114k for resolved runs and 118k for unresolved ones.
+runs and one resolved (herd-178); the median peak is 114k for resolved runs and 118k for unresolved ones. Failures do not cluster at high
+context: 7 of 24 runs below 130k resolved (29%), 3 of 11 at or above it (27%); with one run per case that is no
+difference. Context size alone is not yet a reason for a hand-off.

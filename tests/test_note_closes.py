@@ -31,7 +31,9 @@ def notes_file(root):
 
 
 def finish(root):
-    """The lines of the final report, by their label."""
+    """The lines of the final report, by their label. The quick check `true` never failed, so a --late-red note says
+    why (issue #411); these tests are about the other notes."""
+    assert herd(root, "note", "--late-red", "the check is a stub: these tests are about notes").returncode == 0
     assert herd(root, "verify").returncode == 0
     r = herd(root, "done")
     assert r.returncode == 0, r.stderr

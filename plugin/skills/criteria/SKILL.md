@@ -19,7 +19,7 @@ On Codex, see [CLI invocation](../run/codex.md).
    Before requiring all N items to meet a threshold, check the real spread of values, not the average: a threshold valid items miss never passes.
 5. **Fill gaps, never block.** Write missing checks yourself. If nothing can run, `check = ""`: unchecked, never met.
 6. **Include one edge or failure case:** wrong input, empty state, or what must not change. List each input as a top-level `[[inputs]]` table (see Format): the program takes the human's form, never one the caller prepares first. Give each entry `readings = ["...", "..."]`, at least 2 ways a person could read the human's words for it. The first reading quotes the request, such as "the list of products (id:short name)": `herd check` refuses otherwise, and your `--example` runs on that form.
-7. **Fail first.** `herd verify --red` before code exits 0 when every check fails; exit 1 names a check that already passes or ran zero tests, or says no criterion has one. Human criteria are then frozen.
+7. **Fail first.** `herd verify --red` before code exits 0 when every check fails; exit 1 names a check that already passes or ran zero tests, or says no criterion has one. Human criteria are then frozen. `herd done` refuses a check that ran zero or only skipped tests.
 8. **Say what is not tested.** Top-level `test_budget`: what is and is not tested, at which level. `known_limits`: when the claim may fail.
 9. **Validate.** `herd check` (run by every `herd verify`) warns about checks that run no project code (only `true`, `:`, `exit N`, `echo`, `printf`, `test -f/-e PATH`), vague `coverage`, limits that narrow an any/every claim and a missing `inputs`.
 

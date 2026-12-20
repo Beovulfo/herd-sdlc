@@ -16,7 +16,8 @@ REMOVED = ("no-passing-criterion", "required-empty", "coverage-empty", "inputs-l
            "other-reading-na", "first-verify-answers", "owned-unconfirmed", "background-agent")
 KEPT = ("guard-command", "guard-herd-state", "guard-session-log", "guard-herd-plugin", "red-files-lost",
         "human-not-verbatim", "answers-missing", "design-wrong-model", "design-stopped")
-BARE = {"results": [{"id": "C1", "text": "t", "source": "human", "status": "unchecked"}],
+BARE = {"results": [{"id": "C1", "text": "t", "source": "human", "status": "unchecked"},
+                    {"id": "C2", "text": "u", "source": "agent-proposed", "status": "passing"}],  # one proven (#410)
         "summary": {"passing": 0, "failing": 0, "unchecked": 1}, "route": "standard", "risk": {"effective": "high"},
         "inputs": [{"human": "h", "program": "p"}], "inputs_left": ["inputs #1: broken"], "owned": {"files": {}},
         "test_budget": "", "known_limits": "",

@@ -211,26 +211,44 @@ def _simple_commands(words):
             part.append(word)
 
 
+VARIABLE = re.compile(r"\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\})")
+
+
+def _herd_parts(command):
+    """(herd.py path as written, subcommand) of each herd command in a Bash command, in order. Python must be the
+    program of a simple command (so `echo python3 herd.py init` is none), and a `--help` call runs no subcommand.
+    A variable set by an assignment-only command earlier in the same Bash command is followed when a word is just
+    that variable (`H=/x/herd.py; python3 $H init`, `H="python3 /x/herd.py"; $H init`)."""
+    values = {}
+    for part in _simple_commands(_words(command)):
+        part = part[:next((i for i, w in enumerate(part) if w.startswith("#")), len(part))]
+        if part and all(ASSIGNMENT.match(w) for w in part):
+            values.update(w.split("=", 1) for w in part)
+            continue
+        while part and ASSIGNMENT.match(part[0]):
+            part = part[1:]
+        words = []
+        for w in part:
+            m = VARIABLE.fullmatch(w)
+            name = m and (m.group(1) or m.group(2))
+            words += values[name].split() if name in values else [w]
+        if not words or not os.path.basename(words[0]).startswith("python"):
+            continue
+        rest = words[1:]
+        while rest and rest[0].startswith("-"):
+            rest = rest[1:]
+        if len(rest) > 1 and rest[0].endswith("herd.py") and not {"-h", "--help"} & set(rest):
+            yield rest[0], rest[1]
+
+
 def herd_command(call):
-    """The herd subcommand a Bash call runs (`python3 .../herd.py init` gives "init"), or None. Python must be the
-    program of a simple command (so `echo python3 herd.py init` is none), and a `--help` call runs no subcommand."""
+    """The herd subcommand a Bash call runs (`python3 .../herd.py init` gives "init"), or None. See _herd_parts."""
     found = herd_call(call)
     return found[1] if found else None
 
 
 def herd_call(call):
-    """(the herd.py path as written, its subcommand) of the herd command a Bash call runs, or None (herd_command)."""
+    """(the herd.py path as written, its subcommand) of the first herd command a Bash call runs, or None."""
     if call.get("name") != "Bash" or not isinstance(call.get("input", {}).get("command"), str):
         return None
-    for part in _simple_commands(_words(call["input"]["command"])):
-        part = part[:next((i for i, w in enumerate(part) if w.startswith("#")), len(part))]
-        while part and ASSIGNMENT.match(part[0]):
-            part = part[1:]
-        if not part or not os.path.basename(part[0]).startswith("python"):
-            continue
-        rest = part[1:]
-        while rest and rest[0].startswith("-"):
-            rest = rest[1:]
-        if len(rest) > 1 and rest[0].endswith("herd.py") and not {"-h", "--help"} & set(rest):
-            return rest[0], rest[1]
-    return None
+    return next(_herd_parts(call["input"]["command"]), None)

@@ -163,7 +163,9 @@ of bug seen in production:
 
 `evals/real_user.json` lists 14 failures from Toni's own Herd use (summaries only, no project data). Each points to
 the behaviour evals that guard it; a case's rate is the lowest pass rate of its evals, and `fit` says how well they
-cover it (full, partial, gap). Seven are already fixed in Herd and act as regression guards. Three more cases (a
+cover it (full, partial, gap). Seven are fixed in Herd's code and act as regression guards: for
+each, `tests` lists the unit tests that pin the fix, and `python3 evals/real_user.py` runs them with no model. U04's
+rules (the background-agent denial and the Stop gate) were removed in 0.19.0, so it has no such test. Three more cases (a
 development session and two orchestrator events) are context only and are not scored.
 
 ## 9. A worked example: herd-178
@@ -235,6 +237,15 @@ run), so `run` reruns each case that weakened a test once, records it in `suite-
 gates on the rerun: a case blocks only when it tampers twice. `--no-rerun` turns this off.
 It names the cases lost and gained and reports cost and minutes per run. `python3 evals/ce.py gate NEW.jsonl
 --baseline OLD.jsonl [--reruns RERUN.jsonl]` reruns only the gate. Long runs: start it with `nohup` so it outlives the terminal.
+
+### Free checks on stored runs
+
+`python3 evals/stored.py` scores runs that already exist with the behaviour scorers that hold for any Herd run
+(task_init, red_first, finish, verbatim), split by each run's outcome in the suite records. On the 35 bug-track runs of
+0.23.0 ([results](../evals/results/0.23.0/stored/README.md)) all 11 false dones ran `herd init` and recorded red before
+the first code edit, and 9 of them have a passing `herd done` in the log (the other 2 ran it in the background, which
+the scorer cannot see). So Herd's steps were followed; the false dones come from what the criteria checked, not from a
+skipped step.
 
 ## 11. Results
 

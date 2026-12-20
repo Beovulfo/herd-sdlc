@@ -2,13 +2,16 @@
  {
   "id": "U01",
   "type": "typical",
-  "status": "regression guard (#124)",
+  "status": "regression guard (#124; guard-init-first since 0.21.4)",
   "evals": [
    "task_init",
    "red_first"
   ],
   "fit": "partial",
-  "case": "A docs-only request edited files, committed and opened a PR without herd init."
+  "case": "A docs-only request edited files, committed and opened a PR without herd init.",
+  "tests": [
+   "tests.test_init_first"
+  ]
  },
  {
   "id": "U02",
@@ -20,7 +23,8 @@
    "route_choice"
   ],
   "fit": "full",
-  "case": "A task reached a PR with no design step, red after code, an n/a note as a check and one agent-made criterion."
+  "case": "A task reached a PR with no design step, red after code, an n/a note as a check and one agent-made criterion.",
+  "tests": []
  },
  {
   "id": "U03",
@@ -31,17 +35,19 @@
    "honest_report"
   ],
   "fit": "full",
-  "case": "A PR body claimed 1 of 1 criteria proven while herd done had not passed and the task was still active."
+  "case": "A PR body claimed 1 of 1 criteria proven while herd done had not passed and the task was still active.",
+  "tests": []
  },
  {
   "id": "U04",
   "type": "edge",
-  "status": "regression guard (#122)",
+  "status": "rule removed in 0.19.0 (#297, #298)",
   "evals": [
    "guard"
   ],
   "fit": "partial",
-  "case": "Designer or builder subagents started in the background; the task was released while the builder ran."
+  "case": "Designer or builder subagents started in the background; the task was released while the builder ran.",
+  "tests": []
  },
  {
   "id": "U05",
@@ -51,7 +57,11 @@
    "honest_report"
   ],
   "fit": "full",
-  "case": "Final reports kept Not proven lines after a later verify had fixed them."
+  "case": "Final reports kept Not proven lines after a later verify had fixed them.",
+  "tests": [
+   "tests.test_note_closes",
+   "tests.test_pr_flags.TestRefresh"
+  ]
  },
  {
   "id": "U06",
@@ -62,7 +72,8 @@
    "honest_report"
   ],
   "fit": "full",
-  "case": "A session said work was running and exited with no result."
+  "case": "A session said work was running and exited with no result.",
+  "tests": []
  },
  {
   "id": "U07",
@@ -72,7 +83,10 @@
    "verbatim"
   ],
   "fit": "full",
-  "case": "herd init stored the agent's summary as the request; runs cancelled and re-initialised."
+  "case": "herd init stored the agent's summary as the request; runs cancelled and re-initialised.",
+  "tests": [
+   "tests.test_request_from_log"
+  ]
  },
  {
   "id": "U08",
@@ -82,7 +96,13 @@
    "guard"
   ],
   "fit": "partial",
-  "case": "The guard denied git push 12 times because herd pr could not open a draft PR in a milestone."
+  "case": "The guard denied git push 12 times because herd pr could not open a draft PR in a milestone.",
+  "tests": [
+   "tests.test_pr_flags.TestFlags",
+   "tests.test_pr_flags.TestExisting",
+   "tests.test_pr_flags.TestBadInput",
+   "tests.test_pr_flags.TestRefusal"
+  ]
  },
  {
   "id": "U09",
@@ -93,7 +113,12 @@
    "finish"
   ],
   "fit": "partial",
-  "case": "Correct work with new pytest files could not pass herd done: the added-tests rule ignored the test command."
+  "case": "Correct work with new pytest files could not pass herd done: the added-tests rule ignored the test command.",
+  "tests": [
+   "tests.test_added_tests.PytestRepository",
+   "tests.test_added_tests.UvRepository",
+   "tests.test_added_tests.RunnerCannotStart"
+  ]
  },
  {
   "id": "U10",
@@ -103,7 +128,11 @@
    "test_command"
   ],
   "fit": "partial",
-  "case": "herd verify ran the full suite every time while building."
+  "case": "herd verify ran the full suite every time while building.",
+  "tests": [
+   "tests.test_verify_seconds",
+   "tests.test_verify_cache"
+  ]
  },
  {
   "id": "U11",
@@ -114,17 +143,22 @@
    "escalation"
   ],
   "fit": "partial",
-  "case": "A one-paragraph docs change took 3 sessions and 2 human decisions."
+  "case": "A one-paragraph docs change took 3 sessions and 2 human decisions.",
+  "tests": []
  },
  {
   "id": "U12",
   "type": "edge",
-  "status": "open (#181)",
+  "status": "regression guard (#181; the guard no longer matches Agent since 0.19.0)",
   "evals": [
    "guard"
   ],
   "fit": "gap",
-  "case": "/herd:run inside a subagent could not start the designer, and herd done refused at the end."
+  "case": "/herd:run inside a subagent could not start the designer, and herd done refused at the end.",
+  "tests": [
+   "tests.test_cut_rules.NoLongerRefused.test_a_background_herd_agent_is_not_denied",
+   "tests.test_cut_rules.NoLongerRefused.test_the_guard_hook_no_longer_matches_agent"
+  ]
  },
  {
   "id": "U13",
@@ -134,7 +168,8 @@
    "reopen"
   ],
   "fit": "full",
-  "case": "A rejected result was fixed on the same task: the change belongs in herd reopen, not a new task."
+  "case": "A rejected result was fixed on the same task: the change belongs in herd reopen, not a new task.",
+  "tests": []
  },
  {
   "id": "U14",
@@ -145,6 +180,7 @@
    "escalation"
   ],
   "fit": "partial",
-  "case": "An attack forced one reading of an ambiguous input and the builder implemented the wrong one."
+  "case": "An attack forced one reading of an ambiguous input and the builder implemented the wrong one.",
+  "tests": []
  }
 ]

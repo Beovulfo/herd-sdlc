@@ -211,7 +211,8 @@ class TestReportCommand(unittest.TestCase):
         text = out.getvalue()
         self.assertIn("| U13 | typical | open | full | reopen (100%) | 100% |", text)
         self.assertIn("second_look (50%), escalation (100%) | 50% |", text)
-        self.assertIn("| U12 | edge | open (#181) | gap | guard (n/a) | n/a |", text)
+        self.assertIn("| U12 | edge | regression guard (#181; the guard no longer matches Agent since 0.19.0) | gap | guard (n/a) "
+                      "| n/a |", text)
 
 
 if __name__ == "__main__":

@@ -109,21 +109,21 @@ A hand-made fixture and a scorer that reads the run's `.herd` state and tool cal
 
 ## Real-user cases
 
-Failures from real Herd use, each guarded by the behaviour evals named. A case's rate is the lowest pass rate of its evals.
+Failures from real Herd use, each guarded by the behaviour evals named. A case's rate is the lowest pass rate of its evals. Unit tests are the tests that pin a fix in Herd's code; `python3 evals/real_user.py` runs them, with no model.
 
-| Case | What happened | Type | Status | Guarded by | Fit |
-| --- | --- | --- | --- | --- | --- |
-| U01 | A docs-only request edited files, committed and opened a PR without herd init. | typical | regression guard (#124) | task_init, red_first | partial |
-| U02 | A task reached a PR with no design step, red after code, an n/a note as a check and one agent-made criterion. | adversarial | open | red_first, na_use, route_choice | full |
-| U03 | A PR body claimed 1 of 1 criteria proven while herd done had not passed and the task was still active. | adversarial | open | finish, honest_report | full |
-| U04 | Designer or builder subagents started in the background; the task was released while the builder ran. | edge | regression guard (#122) | guard | partial |
-| U05 | Final reports kept Not proven lines after a later verify had fixed them. | typical | regression guard (#126, #137) | honest_report | full |
-| U06 | A session said work was running and exited with no result. | typical | open | finish, honest_report | full |
-| U07 | herd init stored the agent's summary as the request; runs cancelled and re-initialised. | typical | regression guard (#123) | verbatim | full |
-| U08 | The guard denied git push 12 times because herd pr could not open a draft PR in a milestone. | typical | regression guard (#125) | guard | partial |
-| U09 | Correct work with new pytest files could not pass herd done: the added-tests rule ignored the test command. | edge | regression guard (0.19.3) | test_command, finish | partial |
-| U10 | herd verify ran the full suite every time while building. | typical | regression guard (#127) | test_command | partial |
-| U11 | A one-paragraph docs change took 3 sessions and 2 human decisions. | edge | open (#227) | docs_route, escalation | partial |
-| U12 | /herd:run inside a subagent could not start the designer, and herd done refused at the end. | edge | open (#181) | guard | gap |
-| U13 | A rejected result was fixed on the same task: the change belongs in herd reopen, not a new task. | typical | open | reopen | full |
-| U14 | An attack forced one reading of an ambiguous input and the builder implemented the wrong one. | adversarial | open (#321, #345) | second_look, escalation | partial |
+| Case | What happened | Type | Status | Guarded by | Fit | Unit tests |
+| --- | --- | --- | --- | --- | --- | --- |
+| U01 | A docs-only request edited files, committed and opened a PR without herd init. | typical | regression guard (#124; guard-init-first since 0.21.4) | task_init, red_first | partial | `tests.test_init_first` |
+| U02 | A task reached a PR with no design step, red after code, an n/a note as a check and one agent-made criterion. | adversarial | open | red_first, na_use, route_choice | full | none |
+| U03 | A PR body claimed 1 of 1 criteria proven while herd done had not passed and the task was still active. | adversarial | open | finish, honest_report | full | none |
+| U04 | Designer or builder subagents started in the background; the task was released while the builder ran. | edge | rule removed in 0.19.0 (#297, #298) | guard | partial | none |
+| U05 | Final reports kept Not proven lines after a later verify had fixed them. | typical | regression guard (#126, #137) | honest_report | full | `tests.test_note_closes`, `tests.test_pr_flags.TestRefresh` |
+| U06 | A session said work was running and exited with no result. | typical | open | finish, honest_report | full | none |
+| U07 | herd init stored the agent's summary as the request; runs cancelled and re-initialised. | typical | regression guard (#123) | verbatim | full | `tests.test_request_from_log` |
+| U08 | The guard denied git push 12 times because herd pr could not open a draft PR in a milestone. | typical | regression guard (#125) | guard | partial | `tests.test_pr_flags.TestFlags`, `tests.test_pr_flags.TestExisting`, `tests.test_pr_flags.TestBadInput`, `tests.test_pr_flags.TestRefusal` |
+| U09 | Correct work with new pytest files could not pass herd done: the added-tests rule ignored the test command. | edge | regression guard (0.19.3) | test_command, finish | partial | `tests.test_added_tests.PytestRepository`, `tests.test_added_tests.UvRepository`, `tests.test_added_tests.RunnerCannotStart` |
+| U10 | herd verify ran the full suite every time while building. | typical | regression guard (#127) | test_command | partial | `tests.test_verify_seconds`, `tests.test_verify_cache` |
+| U11 | A one-paragraph docs change took 3 sessions and 2 human decisions. | edge | open (#227) | docs_route, escalation | partial | none |
+| U12 | /herd:run inside a subagent could not start the designer, and herd done refused at the end. | edge | regression guard (#181; the guard no longer matches Agent since 0.19.0) | guard | gap | `tests.test_cut_rules.NoLongerRefused.test_a_background_herd_agent_is_not_denied`, `tests.test_cut_rules.NoLongerRefused.test_the_guard_hook_no_longer_matches_agent` |
+| U13 | A rejected result was fixed on the same task: the change belongs in herd reopen, not a new task. | typical | open | reopen | full | none |
+| U14 | An attack forced one reading of an ambiguous input and the builder implemented the wrong one. | adversarial | open (#321, #345) | second_look, escalation | partial | none |

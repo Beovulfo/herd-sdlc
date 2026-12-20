@@ -124,10 +124,12 @@ def render():
             for name, ev in sorted(evals.items())]
     out += ["", "## Real-user cases", "",
             "Failures from real Herd use, each guarded by the behaviour evals named. A case's rate is the lowest pass "
-            "rate of its evals.", "", "| Case | What happened | Type | Status | Guarded by | Fit |",
-            "| --- | --- | --- | --- | --- | --- |"]
+            "rate of its evals. Unit tests are the tests that pin a fix in Herd's code; `python3 evals/real_user.py` "
+            "runs them, with no model.", "",
+            "| Case | What happened | Type | Status | Guarded by | Fit | Unit tests |",
+            "| --- | --- | --- | --- | --- | --- | --- |"]
     out += [f"| {r['id']} | {cell(r['case'])} | {r['type']} | {cell(r['status'])} | {', '.join(r['evals']) or 'none'} "
-            f"| {r['fit']} |" for r in real]
+            f"| {r['fit']} | {', '.join(f'`{t}`' for t in r.get('tests', [])) or 'none'} |" for r in real]
     return "\n".join(out) + "\n"
 
 

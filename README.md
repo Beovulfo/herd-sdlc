@@ -56,7 +56,7 @@ flowchart LR
 
 A check is a shell command: exit 0 means pass. Your criteria are quoted verbatim and never weakened.
 Hand-solved cases (`--cases`, changed with `--owned-changed`) check whole output.
-Every step: [docs/how-it-works.md](docs/how-it-works.md).
+See [workflow](docs/how-it-works.md), [environment](docs/environment.md).
 
 ## Architecture
 
@@ -222,7 +222,7 @@ New here? Try a [good first issue](https://github.com/Beovulfo/herd-sdlc/labels/
 
 ## Status
 
-Version 0.23.3 ([changelog](CHANGELOG.md)). CI tests Python 3.11–3.13.
+Version 0.23.4 ([changelog](CHANGELOG.md)). CI tests Python 3.11–3.13.
 Not yet done: a three-run eval baseline, many live runs across project types, and issue-to-pull-request automation on GitHub.
 Checks run as shell commands with your permissions: read a task file as you read code.
 

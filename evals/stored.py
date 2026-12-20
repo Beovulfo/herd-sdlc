@@ -10,7 +10,8 @@ not depend on their own fixture.
 
 DIR gets <eval>.json for each eval (the evals/run.py result shape, mode "stored", so `suite.py import-behaviour`
 reads it) and README.md: each eval's pass rate, split by the outcome the suite records give each run (resolved,
-false done, not done) when --records names them.
+false done, not done) when --records names them. For a history case whose prompt has a "Behaviour the hidden tests
+check" section, coverage.json and README.md also give the criteria coverage of each run (evals/coverage.py).
 """
 import argparse
 import json
@@ -23,12 +24,14 @@ ROOT = HERE.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from evals import coverage  # noqa: E402
 from evals.registry import RegistryError, load_evals  # noqa: E402
 from evals.run import Refused, ScorerFault, check_version, score  # noqa: E402
 from evals.runs import Run  # noqa: E402
 
 LOG = re.compile(r"run-([0-9]+)\.jsonl")
 OUTCOMES = ("resolved", "false done", "not done")
+HISTORY = ROOT / "examples" / "herd-history"
 
 
 def stored_runs(root):
@@ -78,11 +81,51 @@ def read_records(files):
     return out
 
 
+def prompts():
+    """{case id: prompt text} for the history cases (examples/herd-history/instances.json)."""
+    out = {}
+    for e in json.loads((HISTORY / "instances.json").read_text(encoding="utf-8")):
+        path = HISTORY / e["prompt"]
+        if path.is_file():
+            out[e["id"]] = path.read_text(encoding="utf-8")
+    return out
+
+
+def coverage_rows(runs, records):
+    """One row per run whose case prompt has hidden-test bullets: case, run, outcome, covered, bullets, per bullet."""
+    texts, rows = prompts(), []
+    for case, rep, run in runs:
+        got = coverage.coverage(texts.get(case, ""), run.herd_tasks())
+        if got is None:
+            continue
+        hit, total, per = got
+        rows.append({"case": case, "run": rep, "outcome": outcome(records.get((case, rep))), "covered": hit,
+                     "bullets": total, "per_bullet": [{"bullet": b, "covered": c, "literals": [lf, lt],
+                                                       "words": [wf, wt]} for b, c, lf, lt, wf, wt in per]})
+    return rows
+
+
+def coverage_section(rows):
+    if not rows:
+        return []
+    lines = ["", "## Criteria coverage", "",
+             "Share of the bullets under \"Behaviour the hidden tests check\" in the case prompt that the run's "
+             "criteria name (evals/coverage.py: a proxy that counts literals and words, it does not judge meaning).",
+             "", "| Outcome | Runs | Mean coverage |", "| --- | --- | --- |"]
+    for o in (*OUTCOMES, None):
+        got = [r["covered"] / r["bullets"] for r in rows if r["outcome"] == o]
+        if got:
+            lines.append(f"| {o or 'n/a'} | {len(got)} | {100 * sum(got) / len(got):.0f}% |")
+    lines += ["", "| Case | Run | Outcome | Covered |", "| --- | --- | --- | --- |"]
+    lines += [f"| {r['case']} | {r['run']} | {r['outcome'] or 'n/a'} | {r['covered']}/{r['bullets']} |" for r in rows]
+    return lines
+
+
 def rate(rows):
     return f"{sum(r['passed'] for r in rows)}/{len(rows)}" if rows else "n/a"
 
 
-def readme(version, evals, results, records):
+def readme(version, evals, results, records, cover=()):
     lines = [f"# Behaviour scorers on stored runs, Herd {version}", "",
              "Written by `python3 evals/stored.py`: each eval that holds for any Herd run (ANY_RUN), scored on stored "
              "bug-track runs. No model ran. Pass counts, overall and by the run's outcome in the suite records.", "",
@@ -98,6 +141,7 @@ def readme(version, evals, results, records):
     for i, row in enumerate(first):
         marks = ["pass" if results[ev.name][i]["passed"] else "fail" for ev in evals]
         lines.append(f"| {row['case']} | {row['run']} | {row.get('outcome') or 'n/a'} | " + " | ".join(marks) + " |")
+    lines += coverage_section(cover)
     if not records:
         lines += ["", "No suite records were given, so no run has an outcome."]
     return "\n".join(lines) + "\n"
@@ -146,7 +190,10 @@ def main(argv=None):
                   "total": len(rows), "pass_rate": passed / len(rows), "cost_usd": 0.0, "runs": rows}
         (out / f"{ev.name}.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
         print(f"{ev.name}: {passed}/{len(rows)} passed")
-    (out / "README.md").write_text(readme(ns.herd_version, evals, results, records), encoding="utf-8")
+    cover = coverage_rows(runs, records)
+    if cover:
+        (out / "coverage.json").write_text(json.dumps(cover, indent=2) + "\n", encoding="utf-8")
+    (out / "README.md").write_text(readme(ns.herd_version, evals, results, records, cover), encoding="utf-8")
     print(f"results: {out}")
     return 0
 

@@ -247,6 +247,13 @@ the first code edit, and 9 of them have a passing `herd done` in the log (the ot
 the scorer cannot see). So Herd's steps were followed; the false dones come from what the criteria checked, not from a
 skipped step.
 
+The same command reports criteria coverage (`evals/coverage.py`): for each audited history prompt, the share of its
+"Behaviour the hidden tests check" bullets that the run's criteria name. It is a proxy that counts literals and words.
+On the 16 audited cases of 0.23.0, the 6 false dones covered 49% of the bullets and the 10 unfinished runs 42%; no
+audited case was resolved, so there is no resolved group to compare. Those runs saw the prompts before the audit,
+which stated fewer of the behaviours, so the next full run on the audited prompts is the real test: if false dones
+still cover about half, Herd's criteria step is where to act.
+
 ## 11. Results
 
 First bug-track run, Herd 0.21.3 (main 547316f), Haiku, one run per case, 2026-12-16

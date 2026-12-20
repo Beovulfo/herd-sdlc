@@ -20,3 +20,16 @@ Herd's own rules find the task done ([how it works](how-it-works.md#supervising-
 `codex exec` and `--max-tokens T` to supervise to cap tokens: Codex reports tokens, not dollars, in its
 `turn.completed` events. The plugin's Stop hook (trusted with the others in `/hooks`) never blocks: it appends one
 line to the active task's `stops.jsonl` when a turn ends before `herd done`.
+
+## Codex Cloud
+
+Configure the customer's repository environment in Codex Cloud before running Herd. The
+customer owns its runtime, dependencies, setup scripts, secrets and services. A repository's
+Dev Container is a source of requirements, not something Herd launches or provisions.
+Use the cloud environment's setup mechanism to satisfy the project's prerequisites and make the
+Herd plugin available through the host's supported plugin installation mechanism.
+
+Run `herd preflight` using the plugin's CLI in the customer checkout. Follow the
+[agent environment guide](../plugin/skills/run/environment.md) for deriving prerequisites from the repository.
+For exact usage and optional strict validation, see the [environment contract](environment.md). A successful
+preflight is not a substitute for the project's executable checks.

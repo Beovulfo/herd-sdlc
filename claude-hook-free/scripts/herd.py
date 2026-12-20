@@ -2571,8 +2571,13 @@ def named_files(root, slug):
             w = w.lstrip("<>")
             if not w or w.startswith("-") or w in out or SECRET_NAME.search(w) or len(out) >= 50:
                 continue
-            p = Path(os.path.realpath(base / w))
-            if p.is_file() and p.is_relative_to(base) and not {".herd", ".git"} & set(p.relative_to(base).parts):
+            try:  # a word such as `python3 -c "<long code>"` is no path: too long a name raises OSError
+                p = Path(os.path.realpath(base / w))
+                if not p.is_file():
+                    continue
+            except (OSError, ValueError):
+                continue
+            if p.is_relative_to(base) and not {".herd", ".git"} & set(p.relative_to(base).parts):
                 out[w] = _file_sha(base, p.relative_to(base))
     return out
 

@@ -161,6 +161,14 @@ class IgnoredDeliverable(Repo):
         task.write_text(task.read_text().replace("grep -qx good result", "grep -q TOKEN .env && grep -qx good result"))
         self.assertEqual(sorted(herd.named_files(self.root, "t")), ["result"])
 
+    def test_a_long_inline_program_is_not_a_path(self):
+        # 0.24.4 CE smoke (herd-184): a `python3 -c "<long code>"` word raised "File name too long" in verify
+        task = self.root / ".herd/tasks/t/task.toml"
+        code = "import sys; " + "x = 1; " * 60 + "sys.exit(0)"
+        task.write_text(task.read_text().replace("grep -qx good result",
+                                                 f"python3 -c '{code}' && grep -qx good result"))
+        self.assertEqual(sorted(herd.named_files(self.root, "t")), ["result"])
+
 
 if __name__ == "__main__":
     unittest.main()

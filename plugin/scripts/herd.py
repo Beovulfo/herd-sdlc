@@ -4506,6 +4506,8 @@ def done_problems(root, slug, check_regression=True, regression_timeout=None, re
                  "code (commit, then `herd done`)"]
     if not probs and check_regression and rule_on("regression"):
         record = regression_baseline(root, slug)
+        if record and record.get("status") == "unavailable":  # never a dead end: take it again from the start commit
+            record = _rebuild_baseline(root, slug, record, regression_timeout)
         probs, result = herd_regression.compare(root, record, regression_timeout)
         if regression_result is not None:
             regression_result.update(result)
@@ -4514,6 +4516,20 @@ def done_problems(root, slug, check_regression=True, regression_timeout=None, re
             git_state(root, fresh=True)
             probs = problems(root, slug)
     return probs
+
+
+def _rebuild_baseline(root, slug, record, timeout):
+    """The init baseline was unavailable: run it on the start commit now (herd_regression.rebuild) and keep it in
+    start.json when it is recorded, so later `herd done` calls compare with it. Else the old record, with why."""
+    path = _dir(root, slug) / "start.json"
+    start = _state(path, {})
+    new = herd_regression.rebuild(root, record, start.get("head"), timeout)
+    if new is None:
+        return record
+    if new.get("status") == "recorded":
+        path.write_text(json.dumps(dict(start, regression=new)) + "\n")
+        return new
+    return dict(record, reason=f"{record.get('reason')}; again on the start commit at herd done: {new.get('reason')}")
 
 
 def regression_baseline(root, slug):

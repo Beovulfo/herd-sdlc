@@ -6,7 +6,7 @@
 
 ## What is modelled
 
-[`HerdLifecycle.tla`](HerdLifecycle.tla) models one checkout at bd5003a: `herd init`, `verify`, `done`, `cancel`, `reopen`, and any project edit, run by two sessions (or a session and its subagents) over two tasks. `init` and `done` are two steps each, because the code checks first and writes later, with preflight and the whole regression suite in between. The state is the files that matter: `.herd/active`, each task's `task.toml`, `cancelled` and `evidence.md`, and whether the stored evidence matches the tree.
+[`HerdLifecycle.tla`](../../../tests/tla/HerdLifecycle.tla) (now in `tests/tla/`, checked in CI) models one checkout at bd5003a: `herd init`, `verify`, `done`, `cancel`, `reopen`, and any project edit, run by two sessions (or a session and its subagents) over two tasks. `init` and `done` are two steps each, because the code checks first and writes later, with preflight and the whole regression suite in between. The state is the files that matter: `.herd/active`, each task's `task.toml`, `cancelled` and `evidence.md`, and whether the stored evidence matches the tree.
 
 Four invariants:
 
@@ -17,11 +17,11 @@ Four invariants:
 | NoDoneOnCancelled | A cancelled task is never completed |
 | NoStaleDone | `evidence.md` is written only while the evidence matches the tree |
 
-Four `FIX_` constants each turn on one safeguard. [`run.sh`](run.sh) checks the code as it is (each invariant alone, so every violation shows), the fixed design, and the fixed design with each safeguard removed. The last step is the article's "break it on purpose": if removing a safeguard does not make TLC fail, the model is not checking what we think.
+Four `FIX_` constants each turn on one safeguard. The runner, now [`tests/tla/check.sh`](../../../tests/tla/check.sh), checks the code as it is (each invariant alone, so every violation shows), the fixed design, and the fixed design with each safeguard removed. The last step is the article's "break it on purpose": if removing a safeguard does not make TLC fail, the model is not checking what we think.
 
 ## Results
 
-`TLA2TOOLS=/path/to/tla2tools.jar ./run.sh` (TLC 2026.12.16, Java on Linux):
+`TLA2TOOLS=/path/to/tla2tools.jar tests/tla/check.sh` (TLC 2026.12.16 for the spike; CI pins v1.7.4 with the same results). The spike named the first four rows `current-*`; the check names them `code-*`.
 
 | Configuration | TLC result | States |
 | --- | --- | --- |
@@ -46,12 +46,12 @@ Four `FIX_` constants each turn on one safeguard. [`run.sh`](run.sh) checks the 
 ## Limits
 
 - The model was written by hand from reading `herd.py`; a wrong reading gives a wrong model. Finding 5 was such a mistake, caught only by the real run, so traces must be reproduced before they become bugs.
-- Two sessions and two tasks only, and no worktrees, reopen across worktrees, hooks or GitHub state. The fixed design also holds at three sessions and three tasks (162,957 distinct states, 4 s); `run.sh` uses two of each to keep traces short.
+- Two sessions and two tasks only, and no worktrees, reopen across worktrees, hooks or GitHub state. The fixed design also holds at three sessions and three tasks (162,957 distinct states, 4 s); the check uses two of each to keep traces short.
 - It checks the design, not the code. The fixes in #431 still need ordinary tests.
 
 ## Cost
 
-About an hour of agent time: reading the lifecycle code, writing the spec and the runner, and the two reproductions. TLC needs Java and the 4.5 MB `tla2tools.jar` from the [TLA+ releases](https://github.com/tlaplus/tlaplus/releases); neither ships with Herd, and CI does not run this spike.
+About an hour of agent time: reading the lifecycle code, writing the spec and the runner, and the two reproductions. TLC needs Java and `tla2tools.jar` from the [TLA+ releases](https://github.com/tlaplus/tlaplus/releases); neither ships with Herd. CI's `tla` job installs both and runs `tests/tla/check.sh` on every code change.
 
 ## Recommendation for issue #430
 

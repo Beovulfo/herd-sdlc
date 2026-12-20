@@ -96,6 +96,21 @@ def _read_report(path, fmt):
     return results
 
 
+KILL = getattr(signal, "SIGKILL", signal.SIGTERM)  # Windows has no SIGKILL
+
+
+def kill_group(proc, sig=KILL):
+    """Signal a process started with start_new_session=True and the rest of its group (children it left too). On
+    Windows, with no process groups, only the process itself is stopped."""
+    try:
+        if hasattr(os, "killpg"):
+            os.killpg(proc.pid, sig)
+        else:
+            proc.kill() if sig != signal.SIGTERM else proc.terminate()
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
 def run(root, spec, timeout=None):  # noqa: C901
     """Run the frozen command, bound the whole process group, and reject incomplete reports."""
     if spec.get("status") == "not-checked":
@@ -111,13 +126,7 @@ def run(root, spec, timeout=None):  # noqa: C901
                 try:
                     code = proc.wait(timeout=budget)
                 except subprocess.TimeoutExpired:
-                    if os.name == "posix":
-                        try:
-                            os.killpg(proc.pid, signal.SIGKILL)
-                        except ProcessLookupError:
-                            pass
-                    else:
-                        proc.kill()
+                    kill_group(proc)
                     proc.wait()
                     return {"status": "unavailable", "reason": f"suite timed out after {budget:g}s"}
             if code not in (0, 1):

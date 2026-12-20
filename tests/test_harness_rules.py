@@ -720,7 +720,8 @@ class TestPreInitEdits(Base):
         self.assertEqual(len(pre), 1)
         self.assertIn('herd.py\" preinit', pre[0]["command"])
         src = Path(herd.__file__).read_text()
-        self.assertIn('sys.argv[1:2] in (["lint"], ["preinit"], ["guard"], ["design-hook"], ["stop-record"])', src)  # exits 0 before 3.11 code runs
+        self.assertIn('HOOK_VERBS = ("lint", "preinit", "guard", "design-hook", "stop-record")', src)
+        self.assertIn("if sys.argv[1:2] and sys.argv[1] in HOOK_VERBS:", src)  # exits 0 before 3.11 code runs
 
 
 class TestCancelRecord(Base):

@@ -2,6 +2,36 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.23.5
+
+Hardening from an end-to-end review: every fix has a test that fails on 0.23.4.
+
+- Evidence: `herd done` no longer passes on a tree the checks did not see. Outside git, the fingerprint now hashes
+  the files (it was constant). An edit inside a submodule or a nested repository is seen. An attack note logged after
+  `herd verify` makes the evidence stale. A check that prints bytes that are not UTF-8 is recorded, not an error. A
+  timed-out check is stopped with its whole process group.
+- State files: an unreadable `evidence.json` or `notes.jsonl` line, `criteria` that are not tables and a bad
+  `timeout_s` give one message naming the file or field, never a traceback.
+- Guard: a folder named like a state file (`cancelled`) and a `herd.toml` that is not UTF-8 no longer switch the guard
+  off. Shell writes it now sees: `unlink`, `shred`, `find -delete` and `-exec`, `perl -i`, `patch`, `cp`, `mv`, `ln`
+  and `install -t DIR`, shell globs and brace lists (`rm .h*/active`, `.herd/{active,x}`), `stdbuf` and `builtin`
+  wrappers, `cd --` and `git -C DIR` from outside the project. A command too long or nested too deep to read is denied
+  during a task instead of timing out the hook. `git push -n` (a dry run) is allowed. After /herd:run, reading a
+  file whose name starts with a, w or x is no longer taken for a write, and escaped quotes no longer hide one.
+- Hooks: every hook reads its input through one helper and exits 0 on bad input (the lint hook raised on a
+  non-object input, a non-string path or a string `timeout_s`). The pre-init hook finds the slug after
+  `--quick "<check>"` and follows `cd` along the chain.
+- `herd supervise`: the acceptance tests are never written through a linked folder (they could land in the
+  checkout); its command and anything the agent left running are stopped with their process group; SIGINT or
+  SIGTERM while the task is checked ends the run as cancelled (exit 3) with the record written; a task finished
+  before the run is not picked up by a re-verify; `--json` prints only the report (the agent's output goes to
+  stderr); a console that cannot show the agent's output no longer stalls the agent; named pipes in the tree are
+  skipped.
+- `herd pr`: every `gh` and `git push` call has a timeout, and an empty `gh pr create` output is a message. The
+  red-CI message names `gh pr ready` for after the fix.
+- Smaller code: one reader for herd.toml's lenient sections, one hook-input reader, one process-group kill shared
+  by verify, the regression suite and supervise, and one list of hook verbs.
+
 ## 0.23.4
 
 - `herd init` records the existing suite's per-test outcomes and the command in guarded `start.json` (#400).

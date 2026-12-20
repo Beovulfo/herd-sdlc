@@ -222,7 +222,7 @@ New here? Try a [good first issue](https://github.com/Beovulfo/herd-sdlc/labels/
 
 ## Status
 
-Version 0.23.4 ([changelog](CHANGELOG.md)). CI tests Python 3.11–3.13.
+Version 0.23.5 ([changelog](CHANGELOG.md)). CI tests Python 3.11–3.13.
 Not yet done: a three-run eval baseline, many live runs across project types, and issue-to-pull-request automation on GitHub.
 Checks run as shell commands with your permissions: read a task file as you read code.
 

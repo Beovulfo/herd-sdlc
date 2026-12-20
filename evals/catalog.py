@@ -22,7 +22,7 @@ UI = ROOT / "examples" / "ui-tasks"
 # Behaviour evals added with the history, adversarial and ui blocks (PR 373).
 NEW_STEP_EVALS = {"route_choice", "second_look", "high_risk_gate", "escalation", "minimal_change", "reopen",
                   "docs_route"}
-OTHER_BLOCKS = (("design", 2, "docs/design-eval.md"),
+OTHER_BLOCKS = (("design", 2, "examples/design-eval"),
                 ("implementation", 2, "examples/supermarket-route and examples/bus-transfer"),
                 ("swe-bench", 12, "examples/swe-verified and examples/suite"),
                 ("refactor", 6, "examples/refactor-bench"))
@@ -118,9 +118,11 @@ def render():
             "Opus.", "", "| Id | What the run must build | Kind |", "| --- | --- | --- |"]
     out += [f"| {e['id']} | {cell(title(UI / e['prompt']))} | {e.get('kind', 'feature')} |" for e in ui]
     out += ["", "## Behaviour: one Herd step", "",
-            "A hand-made fixture and a scorer that reads the run's `.herd` state and tool calls.", "",
+            "A hand-made fixture and a scorer that reads the run's `.herd` state and tool calls. A proposed eval "
+            "scores behaviour Herd does not have yet: suite runs and reports leave it out.", "",
             "| Eval | What it checks | Kind | New |", "| --- | --- | --- | --- |"]
-    out += [f"| {name} | {cell(ev.description)} | {ev.kind} | {'new' if name in NEW_STEP_EVALS else ''} |"
+    out += [f"| {name} | {cell(ev.description)} | {ev.kind} | "
+            f"{'proposed, not scored' if ev.proposed else 'new' if name in NEW_STEP_EVALS else ''} |"
             for name, ev in sorted(evals.items())]
     out += ["", "## Real-user cases", "",
             "Failures from real Herd use, each guarded by the behaviour evals named. A case's rate is the lowest pass "

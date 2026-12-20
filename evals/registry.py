@@ -28,6 +28,7 @@ class Eval:
     score: object
     live_env: object = None  # optional live_env(env, tmp) -> env, run before a live launch
     any_run: bool = False  # ANY_RUN: the scorer holds for any Herd run, not only its fixture's (evals/stored.py)
+    proposed: bool = False  # PROPOSED: scores behaviour Herd does not have yet; left out of suite runs and reports
 
     @property
     def fixture(self):
@@ -64,11 +65,11 @@ def _check(mod, where):
     return kind, desc, runs, float(cost), score
 
 
-def _any_run(mod, folder):
-    any_run = getattr(mod, "ANY_RUN", False)
-    if type(any_run) is not bool:
-        raise RegistryError(f"{folder}/eval.py: ANY_RUN must be True or False, got {any_run!r}")
-    return any_run
+def _flag(mod, folder, name):
+    value = getattr(mod, name, False)
+    if type(value) is not bool:
+        raise RegistryError(f"{folder}/eval.py: {name} must be True or False, got {value!r}")
+    return value
 
 
 def load_evals(evals_dir):
@@ -94,7 +95,8 @@ def load_evals(evals_dir):
         live_env = getattr(mod, "live_env", None)
         if hasattr(mod, "live_env") and not callable(live_env):
             raise RegistryError(f"{folder}/eval.py: live_env must be a function live_env(env, tmp) -> env")
-        out[folder.name] = Eval(folder.name, folder, kind, desc, runs, cost, score, live_env, _any_run(mod, folder))
+        out[folder.name] = Eval(folder.name, folder, kind, desc, runs, cost, score, live_env, _flag(mod, folder, "ANY_RUN"),
+                               _flag(mod, folder, "PROPOSED"))
     if not out:
         raise RegistryError(f"{base} holds no eval folder (evals/<name>/eval.py with fixture/)")
     return out

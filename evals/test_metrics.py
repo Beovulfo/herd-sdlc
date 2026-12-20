@@ -211,8 +211,50 @@ class TestReportCommand(unittest.TestCase):
         text = out.getvalue()
         self.assertIn("| U13 | typical | open | full | reopen (100%) | 100% |", text)
         self.assertIn("second_look (50%), escalation (100%) | 50% |", text)
-        self.assertIn("| U12 | edge | regression guard (#181; the guard no longer matches Agent since 0.19.0) | gap | guard (n/a) "
-                      "| n/a |", text)
+        self.assertNotIn("| U04 |", text)  # retired 2026-12-20: Herd 0.19.0 removed the rules U04 and U12 were about
+        self.assertNotIn("| U12 |", text)
+
+
+class TestProposedEvals(unittest.TestCase):
+    """A PROPOSED eval (docs_route, issue #227) scores behaviour Herd does not have yet: never in a suite report."""
+
+    def test_docs_route_is_proposed_and_the_others_are_not(self):
+        from evals.registry import load_evals
+        proposed = sorted(n for n, ev in load_evals(suite.HERE).items() if ev.proposed)
+        self.assertEqual(proposed, ["docs_route"])
+
+    def test_a_behaviour_run_leaves_proposed_evals_out_unless_named(self):
+        launched = []
+        real = suite.subprocess.run
+        suite.subprocess.run = lambda argv, **kw: launched.append(argv[argv.index("--eval") + 1]) or \
+            type("R", (), {"returncode": 0})()
+        try:
+            ns = type("NS", (), {"instances": None, "model": "m", "herd_tag": None, "dry_run": True})()
+            with redirect_stdout(io.StringIO()):
+                suite.run_behaviour(ns)
+            self.assertNotIn("docs_route", launched)
+            self.assertIn("reopen", launched)
+            launched.clear()
+            ns.instances = ["docs_route"]
+            with redirect_stdout(io.StringIO()):
+                suite.run_behaviour(ns)
+            self.assertEqual(launched, ["docs_route"])
+        finally:
+            suite.subprocess.run = real
+
+    def test_import_behaviour_skips_a_proposed_result(self):
+        from contextlib import redirect_stderr
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("docs_route", "reopen"):
+                Path(tmp, f"{name}.json").write_text(json.dumps(
+                    {"eval": name, "runs": [{"run": 1, "passed": True}]}))
+            out = Path(tmp, "r.jsonl")
+            err = io.StringIO()
+            with redirect_stdout(io.StringIO()), redirect_stderr(err):
+                suite.main(["import-behaviour", str(Path(tmp, "docs_route.json")), str(Path(tmp, "reopen.json")),
+                            "--out", str(out)])
+            self.assertEqual([json.loads(r)["instance"] for r in out.read_text().splitlines()], ["reopen"])
+            self.assertIn("docs_route is a proposed eval", err.getvalue())
 
 
 if __name__ == "__main__":

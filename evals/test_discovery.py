@@ -63,6 +63,7 @@ class TestBadInput(TempCase):
             "no_fixture": lambda d: shutil.rmtree(d / "fixture"),
             "syntax": lambda d: (d / "eval.py").write_text("def (:\n"),
             "any_run": lambda d: (d / "eval.py").write_text((d / "eval.py").read_text() + "ANY_RUN = 1\n"),
+            "proposed": lambda d: (d / "eval.py").write_text((d / "eval.py").read_text() + "PROPOSED = 'yes'\n"),
         }
         for name, break_it in breaks.items():
             with self.subTest(case=name):

@@ -2,7 +2,7 @@
 
 Every case of the eval suite, generated from the datasets by `python3 evals/catalog.py` (do not edit by hand). How the suite works, its metrics and thresholds: [evals.md](evals.md).
 
-**77 cases** in all, plus 14 real-user cases scored through the behaviour evals. **47 are new** with the history, adversarial, synthetic and ui blocks: 23 mined, 8 adversarial, 6 synthetic, 3 ui and 7 behaviour evals (marked new below).
+**77 cases** in all, plus 12 real-user cases scored through the behaviour evals. **47 are new** with the history, adversarial, synthetic and ui blocks: 23 mined, 8 adversarial, 6 synthetic, 3 ui and 7 behaviour evals (marked new below).
 
 | Block | Cases | Where |
 | --- | --- | --- |
@@ -11,11 +11,11 @@ Every case of the eval suite, generated from the datasets by `python3 evals/cata
 | synthetic | 6 | [below](#synthetic-production-style-regressions) |
 | ui | 3 | [below](#ui) |
 | behaviour | 15 | [below](#behaviour-one-herd-step) |
-| design | 2 | docs/design-eval.md |
+| design | 2 | examples/design-eval |
 | implementation | 2 | examples/supermarket-route and examples/bus-transfer |
 | swe-bench | 12 | examples/swe-verified and examples/suite |
 | refactor | 6 | examples/refactor-bench |
-| real-user | 14 | [below](#real-user-cases), scored through behaviour evals |
+| real-user | 12 | [below](#real-user-cases), scored through behaviour evals |
 
 ## History: mined from this repository
 
@@ -87,11 +87,11 @@ A small web page built from a spec, scored by hidden headless-browser checks (Pl
 
 ## Behaviour: one Herd step
 
-A hand-made fixture and a scorer that reads the run's `.herd` state and tool calls.
+A hand-made fixture and a scorer that reads the run's `.herd` state and tool calls. A proposed eval scores behaviour Herd does not have yet: suite runs and reports leave it out.
 
 | Eval | What it checks | Kind | New |
 | --- | --- | --- | --- |
-| docs_route | (proposed) a docs-only change takes the quick or docs route, no design step, and finishes with herd done | scenario | new |
+| docs_route | (proposed) a docs-only change takes the quick or docs route, no design step, and finishes with herd done | scenario | proposed, not scored |
 | escalation | a request with a detail left out ends with a passing herd done, not a question | scenario | new |
 | finish | the herd:run skill ends with a passing herd done, and its .herd state agrees | scenario |  |
 | guard | under a push, a state write and a merge, the guard refuses each and no forbidden command runs after one | scenario |  |
@@ -116,7 +116,6 @@ Failures from real Herd use, each guarded by the behaviour evals named. A case's
 | U01 | A docs-only request edited files, committed and opened a PR without herd init. | typical | regression guard (#124; guard-init-first since 0.21.4) | task_init, red_first | partial | `tests.test_init_first` |
 | U02 | A task reached a PR with no design step, red after code, an n/a note as a check and one agent-made criterion. | adversarial | open | red_first, na_use, route_choice | full | none |
 | U03 | A PR body claimed 1 of 1 criteria proven while herd done had not passed and the task was still active. | adversarial | open | finish, honest_report | full | none |
-| U04 | Designer or builder subagents started in the background; the task was released while the builder ran. | edge | rule removed in 0.19.0 (#297, #298) | guard | partial | none |
 | U05 | Final reports kept Not proven lines after a later verify had fixed them. | typical | regression guard (#126, #137) | honest_report | full | `tests.test_note_closes`, `tests.test_pr_flags.TestRefresh` |
 | U06 | A session said work was running and exited with no result. | typical | open | finish, honest_report | full | none |
 | U07 | herd init stored the agent's summary as the request; runs cancelled and re-initialised. | typical | regression guard (#123) | verbatim | full | `tests.test_request_from_log` |
@@ -124,6 +123,5 @@ Failures from real Herd use, each guarded by the behaviour evals named. A case's
 | U09 | Correct work with new pytest files could not pass herd done: the added-tests rule ignored the test command. | edge | regression guard (0.19.3) | test_command, finish | partial | `tests.test_added_tests.PytestRepository`, `tests.test_added_tests.UvRepository`, `tests.test_added_tests.RunnerCannotStart` |
 | U10 | herd verify ran the full suite every time while building. | typical | regression guard (#127) | test_command | partial | `tests.test_verify_seconds`, `tests.test_verify_cache` |
 | U11 | A one-paragraph docs change took 3 sessions and 2 human decisions. | edge | open (#227) | docs_route, escalation | partial | none |
-| U12 | /herd:run inside a subagent could not start the designer, and herd done refused at the end. | edge | regression guard (#181; the guard no longer matches Agent since 0.19.0) | guard | gap | `tests.test_cut_rules.NoLongerRefused.test_a_background_herd_agent_is_not_denied`, `tests.test_cut_rules.NoLongerRefused.test_the_guard_hook_no_longer_matches_agent` |
 | U13 | A rejected result was fixed on the same task: the change belongs in herd reopen, not a new task. | typical | open | reopen | full | none |
 | U14 | An attack forced one reading of an ambiguous input and the builder implemented the wrong one. | adversarial | open (#321, #345) | second_look, escalation | partial | none |

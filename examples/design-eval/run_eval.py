@@ -476,11 +476,12 @@ def parse(argv):
     ap.add_argument("--parallel", type=int, default=1, help=f"sessions at once, at most {MAX_PARALLEL}")
     ap.add_argument("--model", default="claude-haiku-5-5", help="the builder")
     ap.add_argument("--challenger-model", help="default: the builder's model")
-    ap.add_argument("--herd-tag", default="v0.13.1")
+    ap.add_argument("--herd-tag", default="HEAD")
     ap.add_argument("--budget", type=float, default=3, help="USD cap of each session and each resume")
     ap.add_argument("--timeout", type=float, default=900, help="seconds for each session and each resume")
     ap.add_argument("--poll", type=float, default=0.2, help="seconds between looks at the work folder")
     ap.add_argument("--root", help="a new folder outside HOME (default: under TMPDIR)")
+    ap.add_argument("--python", help="a Python install (folder with bin/python3) copied into each run, as in run_leg.py")
     ap.add_argument("--dry-run", action="store_true")
     ns = ap.parse_args(argv)
     if ns.runs < 1 or ns.parallel < 1 or ns.budget <= 0 or ns.timeout <= 0 or ns.poll < 0:
@@ -489,6 +490,7 @@ def parse(argv):
         print(f"--parallel {ns.parallel} capped at {MAX_PARALLEL}", file=sys.stderr, flush=True)
         ns.parallel = MAX_PARALLEL
     ns.challenger_model = ns.challenger_model or ns.model
+    ns.herd_toml = ns.rule_off = None  # run_leg reads them: a design run has no herd.toml and every rule on
     return ns
 
 
@@ -501,6 +503,11 @@ def refusal(ns, env, root, scan_dirs):
         return f"root {root} already exists"
     if not run_leg.tag_exists(ns.herd_tag):
         return f"{ns.herd_tag} is not a tag or commit of this repository"
+    if ns.python and not os.path.isfile(os.path.join(ns.python, "bin", "python3")):
+        return f"--python {ns.python} has no bin/python3"
+    problem = None if ns.python else run_leg.python_problem(env)
+    if problem:
+        return f"Herd needs a python3 of 3.11 or newer that a run can reach: {problem}; pass --python DIR"
     scan = scan_dirs if scan_dirs is not None else ["/tmp", "/private/tmp", env.get("TMPDIR") or "/tmp"]
     bad = run_leg.preflight(scan, run_leg.denied_paths(root, 0, 0))
     if bad:

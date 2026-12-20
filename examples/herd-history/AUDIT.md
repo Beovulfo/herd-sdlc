@@ -53,6 +53,10 @@ The first full run after it is the new baseline.
 | herd-181-run-inside-subagent | 0/3 | drop | Tests read a spike file holding a real subagent hook input, which the run cannot record. |
 | herd-213-interactive-spawn-denied | 0/12 | drop | Tests encode a spike of a real interactive session (entrypoint values, `background_tasks`). |
 
+Review of 2026-12-20 against Herd 0.23.4: herd-122 and herd-199 (background Agent denial) and herd-124, herd-136 and
+herd-145 (the blocking Stop gate) fix rules that Herd removed later (0.19.0 and the non-blocking Stop hook). They stay:
+each run starts at its own base commit, where the rule exists, so each is still a sound bug fix to score.
+
 ## Adversarial (8)
 
 | Case | Verdict | Reason |

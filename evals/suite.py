@@ -269,7 +269,7 @@ def cmd_run(ns, env):
 
 def run_behaviour(ns):
     from evals.registry import load_evals
-    names = ns.instances or list(load_evals(HERE))
+    names = ns.instances or [name for name, ev in load_evals(HERE).items() if not ev.proposed]
     failed = 0
     for name in names:
         argv = [sys.executable, str(HERE / "run.py"), "--eval", name, "--model", ns.model]
@@ -291,9 +291,14 @@ def behaviour_records(path):
 
 
 def cmd_import_behaviour(ns):
+    from evals.registry import load_evals
+    proposed = {name for name, ev in load_evals(HERE).items() if ev.proposed}
     with open(ns.out, "a", encoding="utf-8") as fh:
         for path in ns.files:
             for rec in behaviour_records(path):
+                if rec["instance"] in proposed:
+                    print(f"skipped {path}: {rec['instance']} is a proposed eval, not scored", file=sys.stderr)
+                    break
                 fh.write(json.dumps(rec, sort_keys=True) + "\n")
     print(f"records: {ns.out}")
     return 0

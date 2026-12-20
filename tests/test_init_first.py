@@ -156,6 +156,29 @@ class InitFirstBash(unittest.TestCase):
                     INIT, 'python3 "/p/scripts/herd.py" status'):
             self.assertIsNone(self.run_bash(cmd), cmd)
 
+    def test_writes_under_a_variable_folder_outside_the_project_pass(self):
+        """0.23.1 CE, herd-116 rerun: Haiku tried an idea in a scratch repo under $TMPDIR and was denied, because
+        `cd "$TMPDIR"` was read as a folder named `$TMPDIR` inside the project."""
+        cmd = 'cd "$TMPDIR" && rm -rf hx && mkdir hx && cd hx && printf "x" > m.py && git init -q'
+        with mock.patch.dict(os.environ, {"TMPDIR": str(self.root.parent / "scratch")}):
+            self.assertIsNone(self.run_bash(cmd))
+        with mock.patch.dict(os.environ, {"TMPDIR": str(self.root)}):
+            self.assertDenied(self.run_bash(cmd))  # the variable names the project: a project write
+        env = {k: v for k, v in os.environ.items() if k != "TMPDIR"}
+        with mock.patch.dict(os.environ, env, clear=True):
+            self.assertIsNone(self.run_bash(cmd))  # unset: an unknown folder, not the project
+            self.assertIsNone(self.run_bash('printf x > "$NOPE/m.py"'))
+            self.assertDenied(self.run_bash(f'cd "$NOPE" && printf x > {self.root}/src/app.py'))
+
+    def test_herd_done_inside_a_quoted_argument_is_not_a_run(self):
+        """The same run: a grep for the text "herd done" was read as a passing `herd done`."""
+        grep = 'grep -rn "herd done" plugin/ | head'
+        out = self.run_bash("sed -i 's/a/b/' src/app.py", bash(INIT, "a1"), result("a1"), bash(grep, "a2"), result("a2"))
+        self.assertIsNone(out)
+        out = self.run_bash("sed -i 's/a/b/' src/app.py", bash(grep, "a2"), result("a2"))
+        self.assertNotIn("passed `herd done`", out["hookSpecificOutput"]["permissionDecisionReason"])
+        self.assertDenied(out)
+
     def test_shell_writes_pass_after_init_and_are_denied_after_done(self):
         self.assertIsNone(self.run_bash("sed -i 's/a/b/' src/app.py", bash(INIT, "a1"), result("a1")))
         out = self.run_bash("sed -i 's/a/b/' src/app.py", bash(INIT, "a1"), result("a1"),

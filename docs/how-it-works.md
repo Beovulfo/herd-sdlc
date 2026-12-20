@@ -229,7 +229,7 @@ The regression check at `herd done` blocks a test that newly fails as well as a 
 never saw (collected only now, such as a conditionally registered test or a new parameter) or saw skipped (issue
 #416). Tests that already failed at init stay allowed.
 
-`herd init` waits at most 60 s for the baseline. A slower suite finishes it in the background, in a temporary worktree of the start commit plus the tracked changes present at init (`git stash create`), and writes `baseline.json`; `herd done` waits for it, up to the suite's `timeout_s`. If that process is gone without a result, `herd done` takes the baseline again itself.
+`herd init` takes no baseline for a suite Herd can select single tests from (the unittest adapter, plain `pytest`): `herd done` runs the suite once, then reruns on the start commit, in a temporary worktree, only the tests that do not pass now (failed, skipped or gone), and refuses a start-commit pass that no longer passes ([regression.md](regression.md)). For any other suite, `herd init` waits at most 60 s for the baseline; a slower one is taken at `herd done`, in a temporary worktree of the start commit plus the tracked changes present at init (`git stash create`). Nothing runs in the background (0.24.6 started a detached process, which could not write its result under Claude Code's macOS sandbox).
 
 After the first verify the guard denies an edit tool that changes the check of a human criterion in `task.toml`, and says which check to keep: `herd done` would refuse it (`human-check-changed`), and only the human can settle that. A `herd note --human-change` for that id lets the edit through, and narrowing a shared human check stays allowed. A shell write to `task.toml` is not read by the guard; `herd done` still refuses it and names the frozen check.
 
@@ -239,7 +239,7 @@ gate was removed in issue #297). When a turn ends while a task is active, it app
 from the stored evidence. With no active task it writes nothing. The evals count early stops from it before any
 blocking is decided. The hook-free editions have no Stop hook; `herd supervise` is their fallback.
 
-`supervise.json`, `acceptance.json`, `stops.jsonl`, `done-refused`, `baseline.json` and `pr-ci-draft` are Herd's state: the guard denies an agent's
+`supervise.json`, `acceptance.json`, `stops.jsonl`, `done-refused` and `pr-ci-draft` are Herd's state: the guard denies an agent's
 edits to them.
 
 How supervise, the agent, its hooks, the CLI and the state connect: [architecture](architecture.md).

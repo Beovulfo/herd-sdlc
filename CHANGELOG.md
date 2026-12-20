@@ -2,6 +2,23 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.24.7
+
+- Faster runs: `herd init` no longer runs the regression suite when Herd can select single tests from it (the
+  automatic unittest adapter and plain `pytest`). `herd done` runs the suite once; then, in a temporary worktree of
+  the start commit, it lists that commit's tests without running them and reruns only the ones that do not pass now
+  (failed, skipped or gone). A start-commit pass that no longer passes, and a failing test the start commit did not
+  have or skipped, are refused as before; a test failing at the start too stays allowed. When every test passes, a run
+  pays for one suite run plus a listing instead of two suite runs, and `herd done` no longer waits for a background
+  baseline (issue 451). Start-commit runs put the worktree first on `PYTHONPATH`, so an editable install of the
+  modified checkout cannot stand in for the start code. A `[regression]` or `[test]` command, and `uv run pytest`,
+  keep the baseline at init, up to 60 s.
+- Fix: the background baseline of 0.24.6 is gone. Under Claude Code's macOS sandbox its detached process could not
+  rename its result into place and died, so `baseline.json` stayed "running" and every `herd done` waited its full
+  300 s and refused (9 to 21 minutes lost per run in the 0.24.6 smoke). A suite over the 60 s init budget is now
+  taken at `herd done`, synchronously, from the start commit plus the tracked changes present at init. A task started
+  on 0.24.6 with a background record is taken again the same way.
+
 ## 0.24.6
 
 Three gate gaps closed in code, found in the CE smokes and the end-to-end review.

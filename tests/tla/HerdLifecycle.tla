@@ -45,7 +45,7 @@ Init ==
   /\ staleDone = FALSE
 
 \* `herd init t`: check, then (after preflight and the regression baseline,
-\* which runs the whole suite) mkdir and write .herd/active.
+\* which can run the whole suite) mkdir and write .herd/active.
 InitCheck(p, t) ==
   /\ pc[p] = "idle" /\ ~exists[t] /\ ~OtherActive
   /\ IF FIX_INIT_LOCK

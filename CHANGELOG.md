@@ -2,7 +2,7 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
-## 0.23.2
+## 0.23.3
 
 - `herd init` records the existing suite's per-test outcomes and the command in guarded `start.json` (#400).
   `herd done` and the external supervisor rerun that exact suite and refuse when a previously passing test
@@ -11,6 +11,16 @@ All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`
 - Automatic pytest and package-style unittest discovery; other runners can provide JUnit XML with
   `herd.toml` `[regression]`. No supported suite, disabled policy and legacy tasks are explicitly not checked.
   The default timeout is 300 seconds per invocation; see [regression settings](docs/regression.md).
+
+## 0.23.2
+
+Two false blocks in the 0.23.1 shell-write guard, found by the full CE run on 0.23.1 (herd-116 rerun).
+
+- `$VAR` in a Bash command is expanded from the environment. `cd "$TMPDIR" && printf x > m.py` was read as a
+  write to a folder named `$TMPDIR` inside the project and denied before `herd init`. A variable left unset is an
+  unknown folder, not the project: relative writes after `cd` into it are not counted.
+- `herd init`, `reopen` and `done` count as run only when `herd.py` (or `herd`) is a word of a command followed by
+  the verb. A grep for the text "herd done" was read as a passing `herd done`.
 
 ## 0.23.1
 

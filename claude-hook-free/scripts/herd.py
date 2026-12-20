@@ -3881,7 +3881,17 @@ def guard(root, hook):  # noqa: C901
     return _deny(root, slug, tool, *hit) if hit else None
 
 
-INIT_COMMAND = re.compile(r"herd(?:\.py)?[\"']?\s+(init|reopen|done)\b")
+def _herd_verbs(command):
+    """The init, reopen and done commands a Bash line runs, in order: `herd.py` or `herd` as a word followed by the
+    verb, in any simple command. Text inside a quoted argument (grep "herd done") is not a run."""
+    if "herd" not in command:
+        return []
+    try:
+        segments = _segments(command)
+    except (ValueError, RecursionError):
+        return []
+    return [words[i + 1] for words in segments for i, w in enumerate(words[:-1])
+            if Path(w).name in ("herd.py", "herd") and words[i + 1] in ("init", "reopen", "done")]
 
 
 def init_first(hook):  # noqa: C901
@@ -3930,7 +3940,7 @@ def init_first(hook):  # noqa: C901
                                 and isinstance(c.get("text"), str) and RUN_MESSAGE.match(c["text"])):
                             asked, state, pending = True, None, {}
                         elif (d["type"] == "assistant" and c.get("type") == "tool_use" and c.get("name") == "Bash"
-                              and (verbs := INIT_COMMAND.findall(str((c.get("input") or {}).get("command", ""))))):
+                              and (verbs := _herd_verbs(str((c.get("input") or {}).get("command", ""))))):
                             pending[str(c.get("id")).encode()] = "done" if verbs[-1] == "done" else "started"
                         elif (d["type"] == "user" and c.get("type") == "tool_result" and not c.get("is_error")
                               and str(c.get("tool_use_id")).encode() in pending):
@@ -3967,12 +3977,16 @@ def _bash_writes(command, cwd):
     """Real paths a Bash command writes (for init_first): the targets _written finds in each simple command, with `cd`
     and `pushd` followed and sed's own script left out; `git apply` and `patch` (not --check or --dry-run) write the
     folder they run in; inline interpreter code (`python3 - <<EOF`, `-c`, `-e`) that writes files writes the paths
-    it names in open(...) or Path(...), else the folder it runs in. A herd command writes only through redirections."""
+    it names in open(...) or Path(...), else the folder it runs in. A herd command writes only through redirections.
+    `$VAR` is expanded from the environment; a path or `cd` that still holds one is unknown, and relative writes
+    after an unknown `cd` are not counted (0.23.2: `cd "$TMPDIR" && printf x > m.py` was denied)."""
     out, here = [], cwd
     for words in _segments(command):
         name = Path(words[0]).name
-        if name in ("cd", "pushd") and len(words) > 1:
-            here = os.path.normpath(os.path.join(here, os.path.expanduser(words[1])))
+        if name in ("cd", "pushd") and len(words) > 1:  # `cd "$TMPDIR"`: expanded from the environment, else unknown
+            target = os.path.expandvars(os.path.expanduser(words[1]))
+            here = None if "$" in target else os.path.normpath(os.path.join(here or "/", target)) if (
+                here or os.path.isabs(target)) else None
             continue
         paths = _written(words)
         if name == "sed" and not any(w in ("-e", "-f") or w.startswith(("--expression", "--file")) for w in words):
@@ -3986,7 +4000,9 @@ def _bash_writes(command, cwd):
                 paths.append(".")
             elif SCRIPT_WRITE.search(command):
                 paths += SCRIPT_PATH.findall(command) or ["."]
-        out += [os.path.realpath(os.path.join(here, os.path.expanduser(p))) for p in paths]
+        paths = [os.path.expandvars(os.path.expanduser(p)) for p in paths]  # a variable left unset is not a path
+        out += [os.path.realpath(os.path.join(here or "", p)) for p in paths
+                if "$" not in p and (here or os.path.isabs(p))]
     return out
 
 

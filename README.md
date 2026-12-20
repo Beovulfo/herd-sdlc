@@ -125,7 +125,7 @@ Herd holds itself to its own rule: a version is better only when runnable checks
 [One eval suite](https://github.com/Beovulfo/herd-sdlc/wiki/Evals) of [75 cases](https://github.com/Beovulfo/herd-sdlc/wiki/Eval-cases) scores each change: real bugs mined from Herd's own history, adversarial rewrites of them, SWE-bench Verified, UI builds and one-step behaviour evals.
 Each block reports the same metrics: resolve rate, **false done** (`herd done` passed, the hidden tests fail), regressions, test tampering, cost and minutes per run.
 
-Bug track, Haiku, one run per case ([0.21.3](evals/results/0.21.3/README.md), [0.21.4](evals/results/0.21.4/README.md), [0.23.0](evals/results/0.23.0/README.md)):
+Bug track, Haiku, one run per case ([0.21.3](evals/results/0.21.3/README.md), [0.21.4](evals/results/0.21.4/README.md), [0.23.0](evals/results/0.23.0/README.md), [0.23.1](evals/results/0.23.1/README.md)):
 
 | Herd | Block, cases | Resolved | Target tests passing | False done | Skipped `herd init` | $ per run |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -134,12 +134,15 @@ Bug track, Haiku, one run per case ([0.21.3](evals/results/0.21.3/README.md), [0
 | 0.21.4 | adversarial, 8 | 5 (62%) | 58% | 20% | 0 | 0.293 |
 | 0.23.0 | history, 27 | 5 (19%) | 44% | 80% | 1 | 0.370 |
 | 0.23.0 | adversarial, 8 | 5 (62%) | 75% | 43% | 0 | 0.476 |
+| 0.23.1 | history, 27 | 6 (22%) | 44% | 82% | 1 | 0.383 |
+| 0.23.1 | adversarial, 8 | 5 (62%) | 58% | 40% | 0 | 0.294 |
 
 Each failure found became a rule, measured by the next run:
 
 | Found by the bug track | What Herd does now |
 | --- | --- |
 | 7 of 27 runs never ran `herd init` | The guard denies edits until it runs (0.21.4): 1 of 27 next run |
+| Sonnet skipped `herd init`, editing through Bash | The guard denies shell writes too (0.23.1, `$VAR` fix 0.23.2) |
 | False done on narrow criteria | `herd done` refuses shared human checks (0.21.5), and a request sentence with no human criterion (0.21.7) |
 | A run kept editing after `herd done`, breaking the tree | The guard denies edits after done (0.21.6); `herd supervise` judges done from outside, with hidden acceptance tests (0.22.0, 0.23.0) |
 
@@ -219,7 +222,7 @@ New here? Try a [good first issue](https://github.com/Beovulfo/herd-sdlc/labels/
 
 ## Status
 
-Version 0.23.2 ([changelog](CHANGELOG.md)). CI tests Python 3.11–3.13.
+Version 0.23.3 ([changelog](CHANGELOG.md)). CI tests Python 3.11–3.13.
 Not yet done: a three-run eval baseline, many live runs across project types, and issue-to-pull-request automation on GitHub.
 Checks run as shell commands with your permissions: read a task file as you read code.
 

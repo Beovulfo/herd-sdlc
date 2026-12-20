@@ -11,7 +11,7 @@ On Codex, see [CLI invocation](../run/codex.md).
 
 ## Steps
 
-1. **Detect.** Run `herd detect` and show the proposed test and lint commands. They are conventions, not facts: ask the human to confirm or correct each. Empty list? Ask what runs the tests. A command that runs zero tests still exits 0; `herd verify` flags common runners only, so read the command yourself.
+1. **Detect.** Run `herd preflight` (read-only) and show the proposed test and lint commands. They are conventions, not facts: ask the human to confirm or correct each. Empty list? Ask what runs the tests. A command that runs zero tests still exits 0; `herd verify` flags common runners only, so read the command yourself.
 2. **Ask the gaps, 5 questions at most.** Skip what the repository or request already answers:
    - What does "working" look like to a user or caller?
    - What can you run to see it?

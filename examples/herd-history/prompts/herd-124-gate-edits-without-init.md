@@ -22,3 +22,18 @@ A session log with a `/herd:run` user message and one `Edit` tool call, no `.her
 
 ## When done
 The block reason says to run `herd init <slug> "<goal>"` (or `herd cancel` with a reason if the human dropped the task). It uses the same `MAX_BLOCKS` circuit breaker, so a session that truly cannot start a task still stops after 3 blocks, and the release is recorded. Sessions that never invoked `/herd:run` are untouched.
+
+## Behaviour the hidden tests check (added for the eval)
+
+- `MAX_BLOCKS` is 3. Each block's reason contains `(N/3 stop attempts blocked)` and `init <slug>`. The stop after the
+  third block is allowed.
+- The counts live in a JSON file in the checkout's git folder, `.git/<NOINIT_FILE>`, where `NOINIT_FILE` is a module
+  constant in `herd.py`. It is an object keyed by the session log's real path (symlinks resolved); each value has
+  `blocks` (the count) and gets `released` when the session is let go. Each session has its own budget. Nothing is
+  written for a session that is not blocked.
+- A session counts as started with `/herd:run` only through a user line whose message is the structural command
+  (`<command-name>/herd:run</command-name>` with non-empty `<command-args>`). A `/herd:run` quoted inside other text,
+  or with empty args, does not count. An edit is an assistant tool call to `Edit`, `Write`, `MultiEdit` or
+  `NotebookEdit` (a `Read` is not). A session whose log shows a Bash call running `herd.py init` is not blocked.
+- Content items that are not objects (a string, a number, null) are skipped, never a crash. A missing log, or a hook
+  input whose `transcript_path` is absent, not a string, or holds a NUL or a lone surrogate, is allowed silently.

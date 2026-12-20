@@ -26,3 +26,21 @@ A repo with a bare local remote, a fake `gh` on `PATH` that logs its arguments, 
 
 ## When done
 `herd pr [slug] [--yes] [--draft] [--milestone NAME]` opens or updates the PR; on an existing PR `--milestone` is applied with `gh pr edit`. The guard's `git push` hint names `herd pr --draft`. README settings table and the run skill list the flags.
+
+## Behaviour the hidden tests check (added for the eval)
+
+- New PR: `--draft` and `--milestone NAME` go on `gh pr create`. Open PR: `--milestone NAME` goes on `gh pr edit`
+  (without `--draft`), and `--draft` turns it back with `gh pr ready BRANCH --undo` (BRANCH is the task branch, such
+  as `herd/t`). Without `--draft`, nothing marks the PR draft or ready.
+- Flags and the slug come in any order, with or without the slug. A repeated `--yes`, `--draft` or the same
+  `--milestone NAME` is passed once. A milestone equal to the slug is fine. Milestone names may hold spaces and
+  non-ASCII letters.
+- Refused with exactly one line of error and a non-zero exit, before any push or `gh` call: an unknown flag (such as
+  `--no-such-flag`, `-d`, `--Draft`), the form `--milestone=M`, `--milestone` without a value, with an empty or
+  blank value, or followed by another flag, two different milestones (the line names `--milestone`), and a second
+  positional argument.
+- When `gh` refuses the draft or the milestone, `herd pr` exits non-zero with gh's message, never retries without the
+  flag, and still records the PR URL in `.herd/tasks/<slug>/pr` when the PR exists.
+- The guard's `git push` denial reads exactly: ``Herd guard: `git push` is not allowed during a task. Use `herd pr`
+  to publish (`herd pr --draft` for a draft PR, `--milestone NAME` for its milestone), or ask the human one question
+  and stop.``

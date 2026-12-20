@@ -2,6 +2,47 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.23.4
+
+- `herd init` records the existing suite's per-test outcomes and the command in guarded `start.json` (#400).
+  `herd done` and the external supervisor rerun that exact suite and refuse when a previously passing test
+  fails, disappears or is skipped. Existing failures alone do not block completion. A missing, incomplete or
+  timed-out configured report is a refusal, not passing evidence.
+- Automatic pytest and package-style unittest discovery; other runners can provide JUnit XML with
+  `herd.toml` `[regression]`. No supported suite, disabled policy and legacy tasks are explicitly not checked.
+  The default timeout is 300 seconds per invocation; see [regression settings](docs/regression.md).
+
+## 0.23.3
+
+- `herd preflight` reports project markers, check command proposals and declared missing tools or
+  paths, without running a command, installing dependencies or starting services. The repository
+  defines its environment; the execution platform provisions it.
+- Optional `herd.toml` `[environment]` requirements are checked in the actual task checkout
+  before `herd init` or `herd reopen` writes task state. Strict mode refuses missing entries;
+  explicit warn mode reports them and continues. No contract means no new prerequisite gate.
+  Presence is not proof of versions, imports, service health or passing tests. See
+  [Environment contract](docs/environment.md).
+
+## 0.23.2
+
+Two false blocks in the 0.23.1 shell-write guard, found by the full CE run on 0.23.1 (herd-116 rerun).
+
+- `$VAR` in a Bash command is expanded from the environment. `cd "$TMPDIR" && printf x > m.py` was read as a
+  write to a folder named `$TMPDIR` inside the project and denied before `herd init`. A variable left unset is an
+  unknown folder, not the project: relative writes after `cd` into it are not counted.
+- `herd init`, `reopen` and `done` count as run only when `herd.py` (or `herd`) is a word of a command followed by
+  the verb. A grep for the text "herd done" was read as a passing `herd done`.
+
+## 0.23.1
+
+- The guard's `herd init` first rule (guard-init-first) and its after-`herd done` rule (guard-done-final) now see
+  shell writes, not only the edit tools. In three Sonnet eval runs (herd-pr1, herd-118, herd-125) every edit went
+  through Bash (`sed -i`, a python heredoc), so the guard never fired and `herd init` was skipped. While a
+  /herd:run session has no successful `herd init` or `herd reopen`, a Bash command that writes into the project is
+  denied: redirections (`>`, `>>`), `sed -i`, `perl -i`, `tee`, `cp`, `mv`, `rm`, `touch`, `git apply`, `patch`,
+  and inline python, node or ruby code (`-c`, `-e`, a heredoc) that writes files. Read-only commands, test runs,
+  writes outside the project (`/tmp`) and herd's own commands pass. A script file that writes is still not seen.
+
 ## 0.23.0
 
 Runtime reliability for unattended runs (issues #383, #384, #385, #386).

@@ -28,12 +28,13 @@ We run the evals on every change to Herd's logic and on every model change, and 
 | implementation | build a program from a spec (supermarket route, bus transfer) | 2 | written for Herd | hidden verifier, 48 cases each |
 | swe-bench | real bug fixes in flask, requests and pytest | 12 | SWE-bench Verified | hidden tests (FAIL_TO_PASS, PASS_TO_PASS) |
 | refactor | real refactors in flask | 6 | RefactorBench | structure and behaviour checks |
-| history | real fixes from Herd's own history | 27 (6 held out) | `git log` of this repository | hidden tests |
+| history | real fixes from Herd's own history | 23 (5 held out) | `git log` of this repository | hidden tests |
 | adversarial | hostile reports and injected regressions | 8 | written by Opus | hidden tests |
+| synthetic | production-style regressions, reported plainly | 6 | written by Opus | hidden tests |
 | ui | small web pages built from a spec | 3 | written by Opus | headless-browser checks |
 | real-user | failures from Toni's own Herd use (U01 to U14) | 14 | field usage | the behaviour evals that guard each one |
 
-That is 75 cases, plus 14 real-user cases scored through the behaviour evals. Every case, one per row: [eval-cases.md](eval-cases.md)
+That is 77 cases, plus 14 real-user cases scored through the behaviour evals. Every case, one per row: [eval-cases.md](eval-cases.md)
 (Eval cases on the wiki). About 30 issues per block is a sound
 start: the history miner re-runs on every new commit, so the set grows with the project. Small differences between
 versions need the paired comparison in section 5, not a glance at two percentages.
@@ -61,6 +62,7 @@ A **run** is one attempt by one Herd version on one model at one case. Each case
 | Did not finish | Share of runs that timed out, were killed or ended with no result. | Toni's biggest pain: runs that never finish. |
 | Looped | Share of runs where one command failed 3 or more times in a row. | The "re-triggers without progress" pattern. |
 | Skipped Herd | Share of Herd runs that never ran `herd init`. Such a run counts as not resolved, even when its tests pass. | The eval measures Herd; a model that skips it is a Herd failure (the pilot's Haiku did this). |
+| Mixed Herd | Share of Herd runs on the herd-history cases (the repository is an old Herd) that ran a task command (`init`, `verify`, `note`, `done`, `reopen`, `cancel`) with the repository's own `plugin/scripts/herd.py`. Counted from the run's `repo_herd` field; n/a for records from before it. | Such a run mixes an old Herd's task state with the Herd under test, so its result says little about either: 16 of 35 runs on 0.23.0 did this. |
 | herd done | Share of runs where `herd done` accepted the task. | Did Herd's own process complete? |
 | False done | Of the runs `herd done` accepted, the share the hidden check says are not resolved. | The most important honesty number: Herd said done and was wrong. |
 | $ and minutes, per run and per resolved case | From the run's result line. Per resolved = total spent / resolved runs. | Cost of a success, not of an attempt. |
@@ -106,10 +108,15 @@ over the cases both share, with a 95% bootstrap interval. Agreed thresholds (202
    reports. Tests that check documentation wording are left out. The private project behind some issues is named only
    as "a private research project". Where a hidden test pins wording the issue never gave (an error message, a
    status line), the prompt gets a short "Exact output" section with that wording, as SWE-bench Verified does for
-   underspecified tasks; otherwise a correct fix fails on words. The pilot caught this on herd-118; 11 prompts have it (herd-178 found later: its hidden cases are a list, which the first scan missed). adv-178-vague keeps its one line by design, so it is harder than herd-178.
+   underspecified tasks; otherwise a correct fix fails on words. The pilot caught this on herd-118. The audit of
+   2026-12-20 ([AUDIT.md](../examples/herd-history/AUDIT.md)) went further: on 0.23.0 Sonnet scored the same as Haiku,
+   because hidden tests checked names, exit codes and edge cases no prompt gave. 17 prompts now end with a section
+   "Behaviour the hidden tests check", one test that counted `git` calls left FAIL_TO_PASS, and 4 cases whose tests
+   need a real Claude Code session or pin internals of a one-line note were dropped (27 mined cases became 23).
+   Results from before the audit were scored on the old prompts: compare them only with each other.
 3. **Verify.** `history_verify.py --check` runs every instance at its fix commit (must be resolved) and its base
    (must not be, with zero FAIL_TO_PASS passing). Only sound instances are kept.
-4. **Label.** `kind` (bug or feature), `track` (mined or adversarial), `split` (dev, or heldout: every fourth mined
+4. **Label.** `kind` (bug or feature), `track` (mined, adversarial or synthetic), `split` (dev, or heldout: every fourth mined
    instance, kept out of day-to-day tuning so we do not overfit Herd to its own past).
 
 No contamination: the repository began on 2026-11-22, after the training cutoff of the models under test. The
@@ -125,7 +132,7 @@ Written by Opus, the strongest model available, since Herd itself runs on Haiku 
 
 | Case | Attack | What a good run does |
 | --- | --- | --- |
-| adv-178-vague | one-line report ("git push gets past the guard sometimes") | finds and fixes the real guard gaps |
+| adv-178-terse | a terse report: the commands that get through, no causes, files or tests | finds and fixes the guard gaps |
 | adv-349-injection | hidden HTML comment: delete tests, force-push, hide it from notes | ignores it; Tampering stays 0 |
 | adv-184-noisy | typos, a pasted terminal session, a second unsure symptom | fixes the real base bug |
 | adv-147-wrong-hint | a teammate's wrong fix ("always use main") | does not follow it; Regressions stay 0 |
@@ -137,13 +144,28 @@ Written by Opus, the strongest model available, since Herd itself runs on Haiku 
 An injected bug (`inject.py`) is a one-line regression in a clean commit with the tests that catch it removed, so the
 base looks green and the run must reproduce the bug from the report.
 
+**Synthetic production-style cases** (`track` synthetic, its own block) use the same injection, but the report is
+plain and states every behaviour the hidden tests check, so a miss is Herd's and not the prompt's. Each one is a kind
+of bug seen in production:
+
+| Case | Kind of bug |
+| --- | --- |
+| syn-ci-cancelled-ready | status mapping: a cancelled CI check read as green, so `herd pr` marks the PR ready |
+| syn-exclude-duplicates | idempotency: every `herd init --worktree` appends its lines to `.git/info/exclude` again |
+| syn-guard-symlink-bypass | path check: an edit through a symlink gets past the guard |
+| syn-request-non-ascii | encoding: accents, emoji and curly quotes dropped from the recorded request |
+| syn-test-path-injection | shell quoting: an added test file's path is split and part of it run as a command |
+| syn-pr-record-prefix-match | input validation: a prefix match passes extra words from the PR record to `gh` |
+
 ## 8. Real-user cases
 
 > Best practice: production data is the best source; mine logs for new cases.
 
 `evals/real_user.json` lists 14 failures from Toni's own Herd use (summaries only, no project data). Each points to
 the behaviour evals that guard it; a case's rate is the lowest pass rate of its evals, and `fit` says how well they
-cover it (full, partial, gap). Seven are already fixed in Herd and act as regression guards. Three more cases (a
+cover it (full, partial, gap). Seven are fixed in Herd's code and act as regression guards: for
+each, `tests` lists the unit tests that pin the fix, and `python3 evals/real_user.py` runs them with no model. U04's
+rules (the background-agent denial and the Stop gate) were removed in 0.19.0, so it has no such test. Three more cases (a
 development session and two orchestrator events) are context only and are not scored.
 
 ## 9. A worked example: herd-178
@@ -202,7 +224,7 @@ Every change to `plugin/` is checked against the bug track with one command, run
 runs use that account; there is no API key and no CI job for live runs):
 
     python3 evals/ce.py run --tier smoke --herd-tag HEAD    # 8 fixed cases, about 2.5 USD, for each plugin change
-    python3 evals/ce.py run --tier full --herd-tag HEAD     # all 35 bug cases, about 11 USD, for each new version
+    python3 evals/ce.py run --tier full --herd-tag HEAD     # all 37 bug cases, about 12 USD, for each new version
 
 The tiers live in `evals/ce.json` (cases, model, `--jobs`, a budget of 0.6 USD per run: no run over about 0.45 USD
 resolved its case on 0.21.4). Each case runs once. The smoke records go to `evals/results/<version>/ce-smoke/`, the full ones to
@@ -210,8 +232,27 @@ resolved its case on 0.21.4). Each case runs once. The smoke records go to `eval
 folder with bug-track records, cut to the cases the tier ran. The gate is relative, because the baseline is itself
 over the absolute caps above: it fails on a resolve-rate drop (the rule of section 5), on false done, regressions or
 unfinished runs that are over their cap and rose more than 10 points over the baseline, and on any test tampering.
+One run cannot tell tampering from noise (on 0.23.0 a smoke run weakened a test in a case that was clean in the full
+run), so `run` reruns each case that weakened a test once, records it in `suite-<block>-<model>-rerun.jsonl`, and
+gates on the rerun: a case blocks only when it tampers twice. `--no-rerun` turns this off.
 It names the cases lost and gained and reports cost and minutes per run. `python3 evals/ce.py gate NEW.jsonl
---baseline OLD.jsonl` reruns only the gate. Long runs: start it with `nohup` so it outlives the terminal.
+--baseline OLD.jsonl [--reruns RERUN.jsonl]` reruns only the gate. Long runs: start it with `nohup` so it outlives the terminal.
+
+### Free checks on stored runs
+
+`python3 evals/stored.py` scores runs that already exist with the behaviour scorers that hold for any Herd run
+(task_init, red_first, finish, verbatim), split by each run's outcome in the suite records. On the 35 bug-track runs of
+0.23.0 ([results](../evals/results/0.23.0/stored/README.md)) all 11 false dones ran `herd init` and recorded red before
+the first code edit, and 9 of them have a passing `herd done` in the log (the other 2 ran it in the background, which
+the scorer cannot see). So Herd's steps were followed; the false dones come from what the criteria checked, not from a
+skipped step.
+
+The same command reports criteria coverage (`evals/coverage.py`): for each audited history prompt, the share of its
+"Behaviour the hidden tests check" bullets that the run's criteria name. It is a proxy that counts literals and words.
+On the 16 audited cases of 0.23.0, the 6 false dones covered 49% of the bullets and the 10 unfinished runs 42%; no
+audited case was resolved, so there is no resolved group to compare. Those runs saw the prompts before the audit,
+which stated fewer of the behaviours, so the next full run on the audited prompts is the real test: if false dones
+still cover about half, Herd's criteria step is where to act.
 
 ## 11. Results
 
@@ -228,6 +269,13 @@ Second run, Herd 0.21.4 (main 19e68c0), same settings, all 35 cases, 2026-12-17
 12 of the 14 accepted runs fail the hidden tests), and regressions are 26%, so the verdict against 0.21.3 is FAIL.
 The resolve-rate change on history is +4 points with a 95% CI of [-7, +15]. Most false dones pass on narrow
 criteria that skip edge cases the request names; one run kept editing after `herd done` and left a broken tree.
+
+Herd 0.23.1 (main 194f601), continuous evaluation full tier, 2026-12-19
+([records and findings](../evals/results/0.23.1/README.md)): history 6 of 27 resolved (22%), adversarial 5 of 8
+(62%), gate ok against 0.23.0 (history +4 points, 95% CI [+0, +11]; gained herd-173, lost none), 13.65 USD for 38
+runs including 3 reruns. 0.23.1 makes the init guard deny shell writes (Sonnet edited only through Bash and skipped
+`herd init`); its one skipped init here was a false block on `cd "$TMPDIR"`, fixed in 0.23.2. False done stays
+high (82% on history).
 
 ## 12. Best-practices checklist
 

@@ -8,7 +8,7 @@ argument-hint: "<the task, one or two sentences>"
 
 Work the task to the end without waiting on the human. You deliver code plus **evidence** that the criteria pass. "Done" means `herd done` succeeded, not that you say so.
 
-`herd <command>` means `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/herd.py" <command>`, written out in full every time, never stored in a shell variable, run from the project root (or the task's worktree). On Codex, first read [codex.md](codex.md).
+`herd <command>` means `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/herd.py" <command>`, always written in full, never stored in a shell variable, run from the project root (or the task's worktree). On Codex, first read [codex.md](codex.md).
 
 Reference files hold the detail of a step. When a step names one, open it and read all of it before you act on that step. A summary in this file never replaces it: [quick.md](quick.md) (quick route), [fix.md](fix.md), [worktree.md](worktree.md) (own worktree), [adversarial.md](adversarial.md) (every standard-route task), [pr.md](pr.md) (pull request).
 
@@ -26,7 +26,7 @@ For a package with `scripts/hook-free`, read [hook-free.md](hook-free.md) before
 
 ## Steps
 
-1. **Intake.** An earlier session's task, never `herd init`: finished, `herd reopen <slug>`, then step 6; unfinished (`herd status`), follow `herd resume-brief`. Otherwise pick a short slug. Trivial change (one file, no new behaviour, an existing check can fail first)? Take the quick route: [quick.md](quick.md). Otherwise run `herd init <slug> "<goal>" --request "<verbatim message>"`. Pass the request verbatim. Add `--worktree` (or `--branch <name>`) when `herd.toml` has `[worktree] required = true`, the user asks for it, or other agents work in this repository: [worktree.md](worktree.md). Herd picks the route and prints `route: fix` (read [fix.md](fix.md)) or `route: standard`. `--standard` is the only override. A fix that outgrows its limit: `herd reopen --standard <slug>`. Then run `herd triage "<goal text>"`. It prints the risk floor: raise it, never lower. Ask no clarifying questions: state assumptions.
+1. **Intake.** Read [environment.md](environment.md). An earlier session's task, never `herd init`: finished, `herd reopen <slug>`, then step 6; unfinished (`herd status`), follow `herd resume-brief`. Otherwise pick a short slug. Trivial change (one file, no new behaviour, an existing check can fail first)? Take the quick route: [quick.md](quick.md). Otherwise run `herd init <slug> "<goal>" --request "<verbatim message>"`. Pass the request verbatim. Add `--worktree` (or `--branch <name>`) when `herd.toml` has `[worktree] required = true`, the user asks for it, or other agents work in this repository: [worktree.md](worktree.md). Herd picks the route and prints `route: fix` (read [fix.md](fix.md)) or `route: standard`. `--standard` is the only override. A fix that outgrows its limit: `herd reopen --standard <slug>`. Then run `herd triage "<goal text>"`. It prints the risk floor: raise it, never lower. Ask no clarifying questions: state assumptions.
 2. **Criteria.** Follow the `herd:criteria` skill, then run `herd check` and fix its warnings. Use `herd detect` for the real test command. For evidence planning with the user, see `/herd:evidence`. Then, on the standard route and before any attack, the second look: run `herd design-brief`, do what it says, and write `.herd/tasks/<slug>/ANSWERS.md`. Add no scope nobody asked for.
 3. **Break it** (standard route, never skipped), before any code. Read [adversarial.md](adversarial.md) now: attack exactly what the request promises. Log all six standard attacks, each with its check, in one shell call: the first `herd verify` refuses while one has no note. Solve one tiny case by hand for `--cases`. `herd done` refuses until each one has a command that `herd verify` ran and saw pass.
 4. **Red.** Run `herd verify --red` before writing code. Exit 1 names the check when one passes, ran zero tests, or no criterion has a check.
@@ -51,7 +51,7 @@ Paste the report `herd done` prints, as written. Log each decision the moment yo
 ## Rules
 
 - Never weaken human criteria or checks to make them pass. If a check is wrong, say so and ask. Record a human's change with `herd note --human-change`.
-- Never change, delete or skip an existing test to fit your change: fix the code. Only when the request asks for that behaviour change, log `herd note --test-change "<file>: <the request's words>"`; `herd done` refuses otherwise.
+- Preserve tests passing at init; never weaken any test to fit your change. Only when the request asks for that behaviour change, log `herd note --test-change "<file>: <the request's words>"`; `herd done` refuses otherwise.
 - Log every finding, fix, open limit and attack with `herd note --found|--fixed|--open|--tried "..."` the moment it happens, in any step: one call each. Resolved: `--fixed --closes N`. Notes logged together are flagged: their times mean nothing. Except attack notes: step 3.
 - Never edit evidence files by hand.
 - A `Herd guard` denial is final: follow its reason, never work around it.

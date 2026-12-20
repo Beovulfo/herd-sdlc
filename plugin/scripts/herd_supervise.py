@@ -215,7 +215,14 @@ def run(h, root, argv, task=None, grace=10.0, stdio=None, attempts=1, max_minute
             if not cancelled and h.cancelled(base, slug):
                 verdict = "cancelled"
             elif not cancelled:
-                probs = h.done_problems(Path(base), slug)
+                left = None if deadline is None else max(0.01, deadline - time.monotonic())
+                regression = {}
+                probs = h.done_problems(Path(base), slug, check_regression=stop is None,
+                                        regression_timeout=left, regression_result=regression)
+                if regression:
+                    rec["regression"] = regression
+                if stop is None and deadline is not None and time.monotonic() >= deadline:
+                    stop = "time-limit"
                 if not probs and stop is None and acceptance:
                     left = None if deadline is None else max(1.0, deadline - time.monotonic())
                     acc = accept(base, acceptance, acceptance_cmd, timeout=min(left or ACCEPT_TIMEOUT, ACCEPT_TIMEOUT))
@@ -408,7 +415,7 @@ def resume_brief(h, root, slug, done_ok=False, failing=()):  # noqa: C901 - one 
             return None, (f"the commit task {slug} started from ({str(head)[:12]}) is gone, so red first cannot be "
                           "checked: cancel it and start a new task")
     try:
-        probs = h.done_problems(Path(root), slug)
+        probs = h.done_problems(Path(root), slug, check_regression=False)
         stale = ev is not None and h._stale(root, slug, ev)
     except h.STATE_ERRORS as e:
         return None, f"the evidence of task {slug} cannot be read ({e!r}): cancel it and start a new task"
@@ -459,7 +466,8 @@ def retry_prompt(h, base, slug, report, prompt):
     if slug:
         text, why = resume_brief(h, base, slug, done_ok=True, failing=failing)
         if text:
-            return text
+            extra = [p for p in report["problems"] if p.startswith(("existing test regressed:", "regression "))]
+            return text + ("\nRegression problems:\n" + "\n".join(extra) if extra else "")
         return f"{prompt}\n\nThe previous attempt left task {slug}, which cannot be resumed: {why}"
     return (f"{prompt}\n\nA previous attempt ended without a Herd task: "
             + "; ".join(report["problems"]))

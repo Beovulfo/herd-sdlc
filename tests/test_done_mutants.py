@@ -30,7 +30,10 @@ class Done(unittest.TestCase):
 
 class TestProblems(Done):
     def test_unchecked_criteria_are_not_a_refusal_and_a_failing_one_is(self):  # reported as 0 of N proven
-        self.assertEqual(self.problems(evidence(results=[], summary={"passing": 0}))[0], [])
+        unchecked = {**PASS, "status": "unchecked"}
+        self.assertEqual(self.problems(evidence(results=[PASS, unchecked]))[0], [])
+        self.assertEqual(self.problems(evidence(results=[unchecked], summary={"passing": 0}))[0],  # issue #410
+                         ["no criterion is proven: none has a check that ran and passed; give the criteria runnable checks"])
         fail = {**PASS, "status": "failing"}
         self.assertEqual(self.problems(evidence(results=[fail], summary={"passing": 0}))[0], ["C1 is failing: t"])
 

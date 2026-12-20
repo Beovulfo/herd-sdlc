@@ -1149,13 +1149,13 @@ class TestZeroTests(Base):
         self.assertNotIn("Ran 5", r["output_tail"])
         self.assertFalse(r["zero_tests"])
 
-    def test_done_is_unchanged_and_report_is_quiet_without_it(self):
+    def test_done_refuses_and_report_is_quiet_without_it(self):
         self.task("python3 -c \"print('Ran 0 tests'); print('OK')\"")
         self.attacks()
         herd.verify(self.root, "t1")
-        self.assertEqual(herd.problems(self.root, "t1"), [])  # advisory: herd done does not block on it
+        self.assertIn("C1 ran zero tests", herd.problems(self.root, "t1")[0])  # issue #410: done refuses it
         p = run_herd(self.root, "done")
-        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
         (self.root / ".herd/tasks/t1/task.toml").write_text(TASK.replace("test -f greet.txt", "test -n x"))
         self.assertNotIn("zero tests", herd.report(herd.verify(self.root, "t1")))
 
@@ -1196,7 +1196,9 @@ class TestAttacks(Base):
         self.assertEqual(self.run_cli("done").returncode, 0)
 
     def test_quick_route_needs_no_attacks(self):
-        herd.init_task(self.root, "q1", "Fix typo", quick_check=OK)
+        herd.init_task(self.root, "q1", "Fix typo", quick_check="test -f typo.txt")
+        herd.verify(self.root, "q1")  # red
+        (self.root / "typo.txt").write_text("fixed")
         herd.verify(self.root, "q1")
         self.assertEqual(herd.problems(self.root, "q1"), [])
 
@@ -2136,7 +2138,7 @@ class TestBudgets(Base):
     # (3) short skills, rare parts in reference files read only when needed
     def test_skill_word_budgets(self):
         # quality first: 0.3.1 raised run from 800 when the break-it attacks moved back into it
-        budget = {"run": 1100, "criteria": 670, "evidence": 555}  # 0.4.0: rules the CLI enforces left the skill;
+        budget = {"run": 1100, "criteria": 680, "evidence": 555}  # 0.4.0: rules the CLI enforces left the skill;
         # 0.5.0: +10 for resuming from the stop record; 0.6.0: +15 for the guard rule; 0.9.0: criteria +30 for `inputs`;
         # 0.10.0: criteria +20 for the top-level [[inputs]] example (a Haiku run put `inputs` inside [[criteria]])
         # 0.12.9: criteria +45 for `readings` (a sentence and an example line)
@@ -2146,6 +2148,7 @@ class TestBudgets(Base):
         # 0.14.0: run +180 for who designs and who builds, and the second look (issue #102)
         # 0.14.12: run +25 for `herd reopen` (issue #145)
         # 0.14.14: criteria +25 for `herd verify --red` and the vacuity rule (issues #118, #173)
+        # 0.24.2: criteria +10: herd done refuses a check that ran zero or only skipped tests (issue #410)
         # 0.16.2: run +20 for waiting on a subagent that runs in the background (issue #213)
         # 0.18.0: run +6 for the opt-in pull request sentence at its v0.15.0 wording (0.16.0 reverted)
         # 0.18.1: run +4 for the `--branch` option of `herd init`

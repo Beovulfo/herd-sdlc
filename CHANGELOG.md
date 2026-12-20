@@ -15,6 +15,23 @@ Skill text from the review against Addy Osmani's "Testing for coding agents" (is
   given and expected values, and a failing check prints the expected and actual values (#425).
 - adversarial.md: each property is paired with one that rules out the trivial answer; generated cases use
   `random.Random(seed)`, print the seed and shrink a failure to its smallest case (#429).
+## 0.24.2
+
+The completion gate: `herd done` (and `herd supervise`, which decides with it) no longer passes work that is not
+proven. Each fix has a test that fails on 0.24.1.
+
+- A check that passes but ran zero tests, or skipped every test it found (unittest `skipped=N` of N, a pytest
+  summary with only skips, jest `N skipped, N total`), no longer proves its criterion: `herd done` refuses it (rule
+  `zero-tests`), and refuses a task with no criterion proven (rule `none-proven`). Before, zero tests was a warning
+  and an empty run could finish with "Proven 0 of 1" (#410).
+- Quick route: `herd done` refuses a passing check that did not fail at the first verify, or whose command changed
+  after it (rule `quick-red-unproven`). A request already met before any change is finished with a `--late-red`
+  note that says why. `red.json` now records which criteria failed (#411).
+- `red.json` and `frozen.json` are hashed into the evidence: one that changes or goes missing after
+  `herd verify` makes `herd done` refuse, and a lost `red.json` is never rewritten from the finished code (#414).
+- `herd status` applies every rule of `herd done` except the regression suite run, and says `verified:` until
+  `herd done` has passed, `done:` after it (#418).
+- `herd note --check "n/a: ..."` is refused with the right form for an attack that cannot apply (#335).
 
 ## 0.24.1
 

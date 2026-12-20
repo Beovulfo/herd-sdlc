@@ -17,6 +17,8 @@ with optional extra fields:
                          Herd is not resolved (passed false); tests_passed keeps what the tests alone said
   repo_herd              herd-history only: task commands run with the repository's own (older) herd.py
   turns, tokens          from the run's result line
+  peak_context           tokens in the main agent's largest single model call (input plus cache read and cache
+                         creation), from the log's assistant messages
   finished               false when the run timed out, was killed or its log has no result line
   looped                 true when one command failed 3 or more times in a row (re-triggering without progress)
   code_lines, gold_code_lines  lines of non-test code the run changed, and the real fix
@@ -140,6 +142,8 @@ def block_metrics(records):
     known_done = [r for r in records if isinstance(r.get("herd_done"), bool)]
     usd = [r["usd"] for r in records if isinstance(r.get("usd"), (int, float))]
     mins = [r["min"] for r in records if isinstance(r.get("min"), (int, float))]
+    peaks = [r["peak_context"] for r in records
+             if isinstance(r.get("peak_context"), int) and not isinstance(r["peak_context"], bool)]
     ratios = [r["code_lines"] / r["gold_code_lines"] for r in records
               if isinstance(r.get("code_lines"), int) and r.get("gold_code_lines")]
     return {
@@ -165,6 +169,8 @@ def block_metrics(records):
         "turns_per_resolved": _rate(sum(r["turns"] for r in records if isinstance(r.get("turns"), int)),
                                     len(resolved)) if any(isinstance(r.get("turns"), int) for r in records) else None,
         "tokens_per_run": _mean([r["tokens"] for r in records if isinstance(r.get("tokens"), int)]),
+        "peak_context_max": max(peaks) if peaks else None,
+        "peak_context_median": statistics.median(peaks) if peaks else None,
         "diff_vs_fix": statistics.median(ratios) if ratios else None,
         "per_instance": per_instance,
     }
@@ -218,6 +224,8 @@ def _fmt(value, kind="rate"):
         return f"{value:.0%}"
     if kind == "usd":
         return f"{value:.3f}"
+    if kind == "ktok":
+        return f"{value / 1000:.0f}k"
     return f"{value:.1f}"
 
 
@@ -235,6 +243,7 @@ COLUMNS = (("Instances", "instances", "int"), ("Runs", "runs", "int"), ("k", "k"
            ("$ per run", "usd_per_run", "usd"), ("$ per resolved", "usd_per_resolved", "usd"),
            ("Min per run", "min_per_run", "num"), ("Min per resolved", "min_per_resolved", "num"),
            ("Turns per resolved", "turns_per_resolved", "num"),
+           ("Peak context max", "peak_context_max", "ktok"), ("Peak context median", "peak_context_median", "ktok"),
            ("Diff vs fix", "diff_vs_fix", "num"))
 
 

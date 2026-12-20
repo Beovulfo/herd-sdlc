@@ -61,8 +61,8 @@ code = ["plugin/skills/**", "plugin/agents/**", "claude-hook-free/**"]
 
 # Existing-suite regression gate: Herd records each result at init and reruns the frozen suite at done.
 # For a different test runner, configure a command that writes a complete JUnit XML report to
-# the HERD_REGRESSION_REPORT path. The default is auto detection and a 300-second timeout.
+# the HERD_REGRESSION_REPORT path. The default is auto detection and a 600-second timeout.
 # [regression]
 # command = 'pytest --junitxml="$HERD_REGRESSION_REPORT"'
-# timeout_s = 300
+# timeout_s = 600
 # enabled = true

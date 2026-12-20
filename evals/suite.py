@@ -41,7 +41,7 @@ DEFAULT_MODEL = "claude-haiku-5-5"
 # most of its time on the full suite (about 4 minutes, started 2 or 3 times) and on checks that can never pass here.
 HISTORY_NOTE = """
 
-Notes on this environment (from the eval harness, not part of the issue):
+## Notes on this environment (from the eval harness, not part of the issue)
 - The full unit suite takes about 4 minutes when run one module after another. While you work, run only the test
   modules your change touches. Run the full suite once, at the end, in parallel (about 1 minute):
   ls tests/test_*.py | sed 's#/#.#;s#[.]py$##' | xargs -P 8 -n 1 python3 -m unittest -q

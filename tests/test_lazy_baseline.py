@@ -163,9 +163,7 @@ class TestLazyPytest(Repo):
         self.assertIn("2 of 3 start tests rerun", result["baseline"]["how"])
 
 
-class TestParallelAdapter(Repo):
-    """The adapter runs the whole suite one module per process (0.24.10) and reports the same ids as a serial run."""
-
+class ParallelRepo(Repo):
     def setUp(self):
         super().setUp()
         (self.root / "tests" / "test_n.py").write_text(
@@ -176,6 +174,13 @@ class TestParallelAdapter(Repo):
     def adapter(self, jobs):
         with mock.patch.dict(os.environ, {"HERD_REGRESSION_JOBS": str(jobs)}):
             return r.run(self.root, r.plan(self.root))
+
+    def write(self, name, body):
+        (self.root / "tests" / name).write_text("import os, time, unittest\nfrom pathlib import Path\n\n\n" + body)
+
+
+class TestParallelAdapter(ParallelRepo):
+    """The adapter runs the whole suite one module per process (0.24.10) and reports the same ids as a serial run."""
 
     def test_parallel_and_serial_agree(self):
         serial, parallel = self.adapter(1), self.adapter(4)
@@ -188,9 +193,6 @@ class TestParallelAdapter(Repo):
         (self.root / "tests" / "test_broken.py").write_text("import no_such_module_here\n")
         got = self.adapter(4)
         self.assertEqual(got["status"], "unavailable")
-
-    def write(self, name, body):
-        (self.root / "tests" / name).write_text("import os, time, unittest\nfrom pathlib import Path\n\n\n" + body)
 
     def test_a_failure_that_does_not_hold_alone_is_not_kept(self):
         """A module with a failure runs again alone; a flake (here: fails on its first run only) does not refuse."""
@@ -213,6 +215,25 @@ class TestParallelAdapter(Repo):
                    "    tests.addTests(doctest.DocTestSuite(dt))\n    return tests\n")
         got = self.adapter(4)
         self.assertEqual((got["status"], got["tests"]), ("recorded", self.adapter(1)["tests"]))
+
+
+class TestSerialFallbacks(ParallelRepo):
+    def test_a_package_load_tests_runs_the_suite_serially(self):
+        (self.root / "tests" / "__init__.py").write_text(
+            "def load_tests(loader, tests, pattern):\n    import os\n    here = os.path.dirname(__file__)\n"
+            "    suite = loader.discover(here, pattern=pattern or 'test*.py', top_level_dir=os.path.dirname(here))\n"
+            "    return loader.suiteClass(t for t in suite if 'test_n' not in str(t))\n")
+        serial, parallel = self.adapter(1), self.adapter(4)
+        self.assertEqual(parallel, serial)
+        self.assertNotIn("tests.test_n.N.test_n", parallel["tests"])  # the package dropped it
+
+    def test_parallel_false_keeps_one_process(self):
+        (self.root / "herd.toml").write_text("[regression]\nparallel = false\n")
+        self.assertTrue(r.plan(self.root)["command"].startswith("HERD_REGRESSION_JOBS=1 "))
+        self.assertEqual(r.run(self.root, r.plan(self.root))["tests"], self.adapter(1)["tests"])
+        (self.root / "herd.toml").write_text('[regression]\nparallel = "no"\n')
+        with self.assertRaises(ValueError):
+            r.plan(self.root)
 
 
 class TestMangle(unittest.TestCase):

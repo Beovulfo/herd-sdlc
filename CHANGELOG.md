@@ -10,7 +10,7 @@ Faster `herd done`, and the eval stops asking agents for extra full-suite runs.
   8; `HERD_REGRESSION_JOBS` sets it), and merges their reports. A module with a failure then runs again alone, its
   tests in their usual order, and that result is kept: a failure that holds in a serial run decides, one that came
   only from another process running beside it does not. A suite with a test outside the discovered test files (a
-  doctest, a `FunctionTestCase`) runs serially, as before. A module that cannot be imported is no report, as before. On Herd's own 1410-test suite in the cloud container, `herd done` went from 455 s to
+  doctest, a `FunctionTestCase`) or a test package with `load_tests` runs serially, as before. A module that cannot be imported is no report, as before. Separate processes share no state between modules, so a failure that only comes from another module's leaked global passes; `[regression] parallel = false` keeps one process. On Herd's own 1410-test suite in the cloud container, `herd done` went from 455 s to
   152 s, with the same verdict. In the 0.24.8 smoke it took 5 to 7 minutes per call.
 - Evals: the harness note of history and adversarial prompts no longer asks for one full parallel suite run at the
   end. It now says never to run the full suite or a timing script, since `herd done` runs it once. In the 0.24.8

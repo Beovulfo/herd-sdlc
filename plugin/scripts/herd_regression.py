@@ -26,8 +26,10 @@ def plan(root):  # noqa: C901
     config = root / "herd.toml"
     project = tomllib.loads(config.read_text()) if config.exists() else {}
     cfg = project.get("regression", {})
-    if not isinstance(cfg, dict) or set(cfg) - {"command", "timeout_s", "enabled"}:
-        raise ValueError("herd.toml: [regression] accepts command, timeout_s and enabled")
+    if not isinstance(cfg, dict) or set(cfg) - {"command", "timeout_s", "enabled", "parallel"}:
+        raise ValueError("herd.toml: [regression] accepts command, timeout_s, enabled and parallel")
+    if type(cfg.get("parallel", True)) is not bool:
+        raise ValueError("herd.toml: [regression] parallel must be boolean")
     enabled, timeout = cfg.get("enabled", True), cfg.get("timeout_s", DEFAULT_TIMEOUT)
     if type(enabled) is not bool or type(timeout) is not int or not 1 <= timeout <= 3600:
         raise ValueError("herd.toml: [regression] enabled must be boolean and timeout_s an integer 1..3600")
@@ -56,7 +58,8 @@ def plan(root):  # noqa: C901
         return {"command": python["test"] + ' --junitxml="$HERD_REGRESSION_REPORT"', "timeout_s": timeout,
                 "format": "junit"} | ({"select": "pytest"} if python["test"] == "pytest" else {})
     if (tests / "__init__.py").is_file() and files:
-        return {"command": shlex.join([sys.executable, str(Path(__file__).resolve()), "--unittest"]),
+        serial = "" if cfg.get("parallel", True) else "HERD_REGRESSION_JOBS=1 "  # one process, as before 0.24.10
+        return {"command": serial + shlex.join([sys.executable, str(Path(__file__).resolve()), "--unittest"]),
                 "timeout_s": timeout, "format": "json", "select": "unittest"}
     candidates = ", ".join(p["test"] for p in found if p["test"])
     return {"status": "not-checked", "reason": ("no automatic per-test report adapter for " + candidates
@@ -469,12 +472,20 @@ def _file_modules():
     return {".".join(f.with_suffix("").parts) for f in Path("tests").rglob("test*.py")}
 
 
+def _package_hooks():
+    """Whether a package of the tests folder defines load_tests, which discovery honours and loading one module by
+    name does not: such a suite runs serially."""
+    return any("load_tests" in f.read_text(errors="replace") for f in Path("tests").rglob("__init__.py"))
+
+
 def _unittest(names=(), listing=False):
     """The adapter: discover the tests folder and write {id: outcome} to the report; `names` runs only those test ids
     (in this process), and `listing` writes the discovered ids without running them. The whole suite runs one
     module per process, `_jobs()` at a time (`herd done` took 5 to 7 minutes serially on Herd's own suite in the 0.24.8
-    smoke), when every test's class lives in a test file discovery read; otherwise (a doctest, a FunctionTestCase, a
-    class from a helper module) it runs serially, as before."""
+    smoke), when every test's class lives in a test file discovery read and no package of the tests folder defines
+    load_tests; otherwise (a doctest, a FunctionTestCase, a package load_tests) it runs serially, as before.
+    ponytail: separate processes do not share state between modules, so a test that only fails after another
+    module's test changed a global (a leak) passes here; `[regression] parallel = false` keeps one process."""
     sys.path.insert(0, os.getcwd())
     loader = unittest.defaultTestLoader
     suite = loader.loadTestsFromNames(names) if names else loader.discover("tests", top_level_dir=".")
@@ -484,7 +495,7 @@ def _unittest(names=(), listing=False):
         Path(os.environ[REPORT_ENV]).write_text(json.dumps(sorted(set(_ids(suite)))))
         return 0
     modules = sorted({t.__class__.__module__ for t in _tests(suite)})
-    if not names and _jobs() > 1 and len(modules) > 1 and set(modules) <= _file_modules():
+    if not names and _jobs() > 1 and len(modules) > 1 and set(modules) <= _file_modules() and not _package_hooks():
         cases = _parallel(modules)
         if cases is None:
             return 2

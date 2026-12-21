@@ -195,6 +195,8 @@ class TestRequired(Attacks):
         self.assertIn("one-bad-part has no --refuses", probs)
         self.assertIn("other-reading has no --example", probs)
         self.assertNotIn("bad-input has no --refuses", probs)
+        # the way out when no broken entry can exist (two 0.24.11 smoke runs gave up without it)
+        self.assertIn('herd note --tried --attack one-bad-part "n/a: <reason>"', probs)
 
     def test_with_both_flags_done(self):
         self.built()

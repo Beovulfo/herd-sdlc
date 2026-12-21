@@ -469,10 +469,11 @@ def check_first(root, record, timeout=None):
     deadline, tests = time.monotonic() + min(QUICK_BUDGET, timeout or QUICK_BUDGET), {}
     for name in picked:  # one process each, as the whole suite runs a module alone before its failure counts
         left = deadline - time.monotonic()
-        one = run(root, selected(record["spec"], [name]), left) if left > 0 else {}
-        if one.get("status") != "recorded":
-            return [], None
-        tests.update(one["tests"])
+        if left <= 0:
+            break  # what ran so far still counts (herd-173 in the 0.24.11 smoke: a slow file ate the budget)
+        one = run(root, selected(record["spec"], [name]), left)
+        if one.get("status") == "recorded":
+            tests.update(one["tests"])
     now = {"status": "recorded", "tests": tests}
     if all(v == "passed" for v in tests.values()):
         return [], None

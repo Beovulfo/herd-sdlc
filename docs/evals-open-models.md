@@ -32,7 +32,8 @@ From the repository root:
 
     python3 evals/open_model.py
 
-That is all. It checks that LM Studio lists the model, points Claude Code at it, and runs the eval. Expect several
+That is all (add `--context 65536` here when you loaded 64k: the script tells Claude Code the window, 131072 by
+default, or it assumes the model's native 1M and never compacts). It checks that LM Studio lists the model, points Claude Code at it, and runs the eval. Expect several
 minutes. Add `--dry-run` first to see the exact `claude` command without starting anything.
 
 The last lines give the verdict and where the result is:
@@ -54,6 +55,7 @@ the model worked in. Rescoring it is free:
     export ANTHROPIC_AUTH_TOKEN=lmstudio
     export ANTHROPIC_API_KEY=""
     export CLAUDE_CODE_ATTRIBUTION_HEADER=0            # lets LM Studio reuse its cache between turns
+    export CLAUDE_CODE_MAX_CONTEXT_TOKENS=65536        # the context you loaded: Claude Code compacts before it
     export CLAUDE_CODE_SUBAGENT_MODEL=qwen/qwen4-35b-a3b
     export ANTHROPIC_DEFAULT_HAIKU_MODEL=qwen/qwen4-35b-a3b   # and the same for SONNET, OPUS and FABLE
     python3 evals/run.py --eval task_init --herd-tag HEAD \

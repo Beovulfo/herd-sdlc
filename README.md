@@ -19,10 +19,6 @@
   <img alt="stars" src="https://img.shields.io/github/stars/Beovulfo/herd-sdlc">
 </p>
 
-<p align="center">
-  <img src="assets/demo.gif" alt="A real /herd:run session in Claude Code">
-  <br><sub>A real session, sped up.</sub></p>
-
 Herd is a plugin for [Claude Code](https://claude.com/claude-code) and [Codex](docs/codex.md). The agent may say done only when **runnable checks prove your criteria pass**, and you get the code back with the **evidence**: command output, commit SHA, timestamps.
 
 ## Quickstart

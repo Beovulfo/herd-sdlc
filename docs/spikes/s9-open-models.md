@@ -41,12 +41,17 @@ Date: 2026-12-21. Claude Code 2.1.353, Herd 0.24.12. Experimental branch, not me
 
 - 2026-12-21: `herd-178` on Qwen4 3-bit (UD-Q3_K_XL, MTP decoding, 29 tools, no connectors): not resolved. It
   filled the 131k context in 18 minutes (58 turns) and ended on an API error before any code change; Haiku resolves
-  this case in 8.7 minutes. Findings: (1) Claude Code assumed a 1M window for the unknown model and never compacted:
+  this case in 8.7 minutes. Findings: (1) Claude Code assumed a larger window than the server's for the unknown model and never compacted:
   `open_model.py` now sets `CLAUDE_CODE_MAX_CONTEXT_TOKENS` (`--context`, default 131072). (2) Eval validity: the
   Herd plugin under test already contains the fix of a past Herd bug, and Qwen4 found it there; any model can, so
   history-case scores may run high. (3) The guard refused one `herd init` whose quoted request text looked like a
   file write (about 1.5 minutes lost). (4) 81% of the time was generation, mostly thinking (about 47k tokens).
   Prompt caching reused 98% of prompt tokens (4.31M of 4.40M).
+- 2026-12-21: the first request of a run is about 31.8k tokens (system prompt, 29 tools, Herd skill): 24% of a
+  131k window. On a model id it does not know, Claude Code compacts only at the window it is told, so the next turn
+  can overflow it. `open_model.py` now moves compaction to 3/4 of the window (`CLAUDE_CODE_AUTO_COMPACT_WINDOW` when
+  that is 100k or more, else `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=75`). Qwen4's native context is 1M; only 11 of its 41
+  layers keep a per-token cache (2 KV heads of 256), so about 5.5 GB at 256k in f16.
 
 ## How it runs
 

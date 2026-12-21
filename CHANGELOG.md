@@ -2,6 +2,16 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.24.14
+
+Rule group `request-spec` (being measured against 0.24.13, see the PR). In the 0.24.12 eval, 3 of 5 false dones left a
+behaviour the issue stated with no criterion, and `herd done` passed.
+
+- `herd done` refuses when a sentence listed under a `Behaviour`, `Exact output` or `Requirements` heading of the
+  request is quoted by no criterion (rule `request-spec-missing`; any source counts, and a `human-change` note drops
+  it), or when two such items are quoted only by criteria that run the same checks (rule `request-spec-shared`).
+  `herd verify` and `herd check` warn first.
+
 ## 0.24.13
 
 `herd done` stops refusing correct fixes, from the traces of the 0.24.12 full eval, where it refused 16 of the 28

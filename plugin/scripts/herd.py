@@ -1289,14 +1289,19 @@ SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[^a-z\s])")  # a sentence ends at . 
 LIST_ITEM = re.compile(r"(?:[-*+]|\d+[.)])[ \t]+(.*)")
 
 
-def request_items(request):
+# A Markdown heading over a list of required behaviour (`## Behaviour ...`, `## Exact output`, `## Requirements`) that
+# is not a success-criteria heading: every sentence of its items needs a criterion (rule request-spec-missing).
+SPEC_HEADING = re.compile(r"#{1,6}[ \t]+[*_]*(?:behaviou?rs?|exact[ \t]+output|requirements?)\b.*", re.I)
+
+
+def request_items(request, heading=None):
     """The items listed under a `Success criteria` or `Acceptance criteria` heading of the request (a Markdown
     heading, a bold line or a line ending in a colon), each with its wrapped and indented lines joined. An intro line
     may come first; the list ends at the next heading or at an unindented line after it that is not an item. []
-    when the request lists none."""
+    when the request lists none. heading: another test of the heading line (spec_items)."""
     items, inside = [], False
     for line in (request or "").splitlines():
-        if CRITERIA_HEADING.fullmatch(line.strip()):
+        if heading(line.strip()) if heading else CRITERIA_HEADING.fullmatch(line.strip()):
             inside = True
             continue
         if not inside or not line.strip():
@@ -1330,6 +1335,49 @@ def request_uncovered(task, request, notes=()):
     changes = [str(n.get("text", "")) for n in notes if n.get("kind") == "human-change"]
     return [x for item in request_items(request) for x in item_sentences(item)
             if not any(_quotes(x, t) for t in human + changes)]
+
+
+def spec_items(request):
+    """The items listed under a SPEC_HEADING of the request: the behaviour it states besides its success criteria."""
+    return request_items(request, lambda line: bool(SPEC_HEADING.fullmatch(line))
+                         and not CRITERIA_HEADING.fullmatch(line))
+
+
+def _spec_quoting(task, item):
+    return [c for c in task.get("criteria", []) if any(_quotes(x, str(c.get("text", ""))) for x in item_sentences(item))]
+
+
+def request_spec_uncovered(task, request, notes=()):
+    """Rule request-spec-missing (0.24.13): the sentences of the request's spec items (spec_items) that no criterion's
+    text holds, of any source, nor a `human-change` note. None if no request. In the 0.24.12 eval, 3 of 5 false dones
+    left a stated behaviour (a tail kept byte for byte, the base file after init) with no criterion."""
+    if request is None:
+        return None
+    texts = [str(c.get("text", "")) for c in task.get("criteria", [])]
+    texts += [str(n.get("text", "")) for n in notes if n.get("kind") == "human-change"]
+    return [x for item in spec_items(request) for x in item_sentences(item) if not any(_quotes(x, t) for t in texts)]
+
+
+def request_spec_shared(task, request):
+    """Rule request-spec-shared: groups of spec items (their first sentence) whose quoting criteria run the very same
+    checks (_check_key), so no check tells one stated behaviour from the other. [] if no request."""
+    by = {}
+    for item in spec_items(request) if request else []:
+        keys = frozenset(_check_key(c.get("check") or "") for c in _spec_quoting(task, item))
+        if keys:
+            by.setdefault(keys, []).append(item_sentences(item)[0] if item_sentences(item) else item)
+    return [items for items in by.values() if len(items) > 1]
+
+
+def _spec_line(sentence):
+    return (f"the request states a behaviour that no criterion quotes: \"{_clip(sentence, 120)}\". Add a criterion "
+            "(agent-proposed is fine) whose text holds this sentence, with a check that tests it; if the human dropped "
+            "it, record their words with `herd note --human-change \"<their words, quoting it>\"`")
+
+
+def _spec_shared_line(items):
+    return ("the request's stated behaviours " + "; ".join(f"\"{_clip(x, 60)}\"" for x in items) + " are quoted by "
+            "criteria that run the same checks: give each its own check (a test class or test name) that tests it")
 
 
 def _uncovered_line(item):
@@ -1418,6 +1466,8 @@ def check_warnings(task, request=None, notes=()):
             out.append(f"{cid}: human criterion is not a verbatim quote of the request, so `herd done` refuses; quote "
                        "the human's words and put your own scenario in a separate agent-proposed criterion")
         out += [_uncovered_line(item) + ", or `herd done` refuses" for item in request_uncovered(task, request, notes)]
+        out += [_spec_line(x) + ", or `herd done` refuses" for x in request_spec_uncovered(task, request, notes)]
+        out += [_spec_shared_line(x) + ", or `herd done` refuses" for x in request_spec_shared(task, request)]
         if (task.get("route") not in LIGHT_ROUTES and not any(c.get("source") == "human" for c in task.get("criteria", []))
                 and not any(n.get("kind") == "human-change" for n in notes)):
             out.append(NO_HUMAN + ", or `herd done` refuses")
@@ -2756,6 +2806,8 @@ def verify(root, slug, refreeze=True):  # noqa: C901
     added = [cid for cid in now_by_id if frozen and cid not in frozen]
     human_not_verbatim = human_unquoted(task, request_text, notes)
     uncovered = request_uncovered(task, request_text, notes)
+    spec_uncovered = request_spec_uncovered(task, request_text, notes)
+    spec_shared = request_spec_shared(task, request_text)
     warnings = (check_warnings(task, request_text, notes) + coverage_warnings(task) + length_warnings(task)
                 + input_warnings(task) + reading_quote_warnings(task, request_text)
                 + (late_attacks(root, slug, red) if standard else [])
@@ -2777,7 +2829,7 @@ def verify(root, slug, refreeze=True):  # noqa: C901
           "known_limits": task.get("known_limits"), "notes": notes,
           "inputs": task.get("inputs"), "red": {"failed": red.get("failed", 0), "total": red.get("total", 0), "code_before": red.get("code_before"),
                   "failing_ids": red.get("failing_ids"), "code_hidden": hidden, "stashed": red.get("stashed") or []} if red else None, "red_unreadable": red_unreadable, "timing": timing,
-          "human_not_verbatim": human_not_verbatim, "request_uncovered": uncovered, "risk": risk_of(root, start, changed if changed is not None else changed_since(root, "HEAD", snap)),
+          "human_not_verbatim": human_not_verbatim, "request_uncovered": uncovered, "spec_uncovered": spec_uncovered, "spec_shared": spec_shared, "risk": risk_of(root, start, changed if changed is not None else changed_since(root, "HEAD", snap)),
           "legacy": bool(start.get("legacy") or not start), "human_changed": human_changed, "human_corrected": corrected, "checks_changed": checks_changed, "human_checks_changed": human_checks,
           "added_after_red": added,
           "warnings": warnings, "escalate": [cid for cid, n in fails.items() if n >= ESCALATE_AFTER],
@@ -3473,6 +3525,7 @@ def pr_body(root, slug):  # noqa: C901
     gaps += [f"- {r['id']} passed but ran zero tests, so it proves nothing yet" for r in results if r.get("zero_tests")]
     gaps += [f"- {cid} is a human criterion not quoted verbatim from the request" for cid in ev.get("human_not_verbatim") or []]
     gaps += [f"- The request's success criterion has no human criterion: {item}" for item in ev.get("request_uncovered") or []]
+    gaps += [f"- The request states a behaviour no criterion quotes: {x}" for x in ev.get("spec_uncovered") or []]
     gaps += [f"- {r['id']}, what its check proves and does not: {r['coverage'].strip()}"
              for r in results if r["source"] == "human" and str(r.get("coverage") or "").strip()]
     if ev.get("known_limits"):
@@ -3989,6 +4042,7 @@ RULE_GROUPS = {
     "commit": "herd done needs the work committed when pull requests are on",
     "fix-route": "the fix route: a small change, and a first verify with a failing and a passing check",
     "docs-route": "the docs route: only documentation changes",
+    "request-spec": "every behaviour the request states under a Behaviour, Exact output or Requirements heading has a criterion with its own check",
 }
 RULES = (
     ("no-evidence", "evidence", "no evidence yet: `herd verify` has not run"),
@@ -4044,6 +4098,8 @@ RULES = (
     ("fix-red-passed", "fix-route", "a fix task's first verify had no passing check"),
     ("docs-not-prose", "docs-route", "a docs task changed a file that is not documentation, or its changes cannot be told"),
     ("docs-red-failed", "docs-route", "a docs task's first verify had no failing check"),
+    ("request-spec-missing", "request-spec", "a behaviour the request states has no criterion quoting it"),
+    ("request-spec-shared", "request-spec", "two stated behaviours are quoted by criteria that run the same checks"),
 )
 
 
@@ -5177,6 +5233,8 @@ def _problems(root, slug, added_tests, defer=None):  # noqa: C901
             f"(a file they named), record their words with `herd note --human-change \"{cid}: <their words>\"`"
             for cid in ev.get("human_not_verbatim") or []] if rule_on("human-not-verbatim") else []  # None: no request
     out += [_uncovered_line(item) for item in ev.get("request_uncovered") or []] if rule_on("request-criterion-missing") else []
+    out += [_spec_line(x) for x in ev.get("spec_uncovered") or []] if rule_on("request-spec-missing") else []
+    out += [_spec_shared_line(x) for x in ev.get("spec_shared") or []] if rule_on("request-spec-shared") else []
     if (ev.get("human_not_verbatim") is not None and ev.get("route") not in LIGHT_ROUTES  # a request is recorded
             and not any(r.get("source") == "human" for r in ev["results"])
             and not any(n["kind"] == "human-change" for n in notes) and rule_on("human-criterion-none")):  # the human spoke

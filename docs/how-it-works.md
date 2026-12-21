@@ -112,7 +112,7 @@ Every `herd verify` reads the changed paths since `herd init`, deleted files inc
 
 ## Rule groups
 
-Every refusal Herd makes is named once, in a table in `herd.py`, and grouped (evidence, red first, human criteria, attacks, second look, owned cases, guard, commit, fix route, docs route). `herd rules` prints the table; `herd rules --names` prints the group names.
+Every refusal Herd makes is named once, in a table in `herd.py`, and grouped (evidence, red first, human criteria, attacks, second look, owned cases, guard, commit, fix route, docs route, request spec). `herd rules` prints the table; `herd rules --names` prints the group names.
 
 A benchmark run can turn one group off to measure what it is worth: `HERD_BENCH_RUN=1 HERD_BENCH_RULES_OFF=<group>`. `run_leg.py --rule-off <group>` sets both. Outside a benchmark run the switch is ignored, so a normal session behaves as before.
 

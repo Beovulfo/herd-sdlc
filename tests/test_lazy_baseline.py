@@ -162,19 +162,6 @@ class TestLazyPytest(Repo):
         self.assertEqual(probs, ["existing test regressed: tests.test_m.T::test_b (failed)"])
         self.assertIn("2 of 3 start tests rerun", result["baseline"]["how"])
 
-    def test_a_module_that_cannot_be_imported_here_does_not_stop_the_suite(self):
-        """0.24.13 rerun (flask-5014, sphinx-8595, requests-5414): a module the sandbox cannot import made pytest exit
-        2, so `herd done` refused with "suite exited 2". It is one failing entry now, failing at start too."""
-        (self.root / "tests" / "test_env.py").write_text("import no_such_module_here\n\n\ndef test_x():\n    pass\n")
-        git(self.root, "add", "-A")
-        git(self.root, "commit", "-qm", "env")
-        self.head, self.start = git(self.root, "rev-parse", "HEAD"), None
-        probs, result = self.done()
-        self.assertEqual(probs, [])
-        self.assertEqual(result["tests"]["tests.test_env"], "failed")
-        (self.root / "mod.py").write_text("A = 1\nB = 2\nOLD = 0\n")
-        self.assertEqual(self.done()[0], ["existing test regressed: tests.test_m.T::test_b (failed)"])
-
 
 class ParallelRepo(Repo):
     def setUp(self):

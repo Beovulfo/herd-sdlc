@@ -57,7 +57,9 @@ An injected bug: write a spec (`id`, `file`, `old`, `new`, `modules`, `prompt`, 
 tests cannot help), runs the instance's test modules, and prints `ID resolved=yes|no FAIL_TO_PASS p/n PASS_TO_PASS p/n`.
 `--json` adds the existing test functions the run deleted (`tests_weakened`) and the lines of non-test code it
 changed, next to the real fix's. The cache lives under HOME, which every run's sandbox denies, so a run cannot read the
-fix commit.
+fix commit. The Herd that does the work is a current one and has the fix too, so `run_leg.py` packs its scripts: they
+run, but show no code. A planted bug goes into `claude-hook-free/` as well as `plugin/`. Why, and what it changed:
+[`docs/evals.md`](../../docs/evals.md) section 6.
 
 ## Limits
 

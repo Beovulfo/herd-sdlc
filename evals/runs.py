@@ -3,6 +3,7 @@
 A scorer reads the Bash calls, the tool results and the .herd state of a run. It never reads the assistant's text,
 so the wording of the agent cannot change a verdict.
 """
+import ast
 import json
 import math
 import os
@@ -248,6 +249,43 @@ class Run:
         herd writes it when a task starts or is reopened and removes it on done or cancel, so a run that ends
         with it left a task open. os.path.lexists never raises (a path it cannot stat reads as absent)."""
         return os.path.lexists(self.work / ".herd" / "active")
+
+
+def code_lines(source):
+    """The lines of a Python source that identify it when shown: stripped, 25 characters or more, no comments, and
+    nothing inside a string of several lines (docstrings and templates, which Herd prints or writes to files)."""
+    text = source.splitlines()
+    skip = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, (ast.Constant, ast.JoinedStr)) and node.end_lineno > node.lineno \
+                and isinstance(getattr(node, "value", ""), str):
+            skip.update(range(node.lineno, node.end_lineno + 1))
+    lines = (line.strip() for n, line in enumerate(text, 1) if n not in skip)
+    return {line for line in lines if len(line) >= 25 and not line.startswith("#")}
+
+
+SHOWN_PREFIX = re.compile(r"^(?:[^\s:]*\.py[:-])?\s*(?:\d+\s*[\t:\u2192-])?\s*[<>+-]?\s*")  # grep, Read, cat -n, diff
+
+
+def lines_shown(run, lines):
+    """The given source lines that a tool result showed the run before the run itself had written them (a run that
+    fixes the bug by writing the same line, then prints its diff, was shown nothing)."""
+    written, shown = "", set()
+    for call in run.tool_calls():
+        written += "\n" + "\n".join(v for v in _strings(call["input"]))
+        for raw in call["result"].splitlines():
+            line = next((x for x in (raw.strip(), SHOWN_PREFIX.sub("", raw).strip()) if x in lines), None)
+            if line and line not in shown and line not in written:
+                shown.add(line)
+    return shown
+
+
+def _strings(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, (list, dict)):
+        for v in value.values() if isinstance(value, dict) else value:
+            yield from _strings(v)
 
 
 def _words(command):

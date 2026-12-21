@@ -42,7 +42,10 @@ class TestDataset(unittest.TestCase):
                 if e["track"] == "synthetic":  # a planted regression, reported plainly
                     self.assertTrue(e.get("bug_patch"))
                 if e.get("bug_patch"):
-                    self.assertTrue((HERE / e["bug_patch"]).is_file())
+                    patch = (HERE / e["bug_patch"]).read_text(encoding="utf-8")
+                    plugin, copy = (re.findall(rf"^diff --git a/{d}/(\S+)", patch, re.M)
+                                    for d in ("plugin", "claude-hook-free"))
+                    self.assertEqual(plugin, copy)  # a clean copy in the repository would show the fix
 
     def test_sizes(self):
         mined = [e for e in ENTRIES if e["track"] == "mined"]

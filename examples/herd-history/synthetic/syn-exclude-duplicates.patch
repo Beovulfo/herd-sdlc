@@ -1,3 +1,16 @@
+diff --git a/claude-hook-free/scripts/herd.py b/claude-hook-free/scripts/herd.py
+index c6d8735..4120d4e 100644
+--- a/claude-hook-free/scripts/herd.py
++++ b/claude-hook-free/scripts/herd.py
+@@ -910,7 +910,7 @@ def _ignore_locally(root, patterns):
+     exclude = Path(_gitpath(root, "--git-common-dir")) / "info" / "exclude"
+     exclude.parent.mkdir(parents=True, exist_ok=True)
+     have = exclude.read_text().splitlines() if exclude.exists() else []
+-    missing = [p for p in patterns if p not in have]
++    missing = list(patterns)
+     if missing:
+         with exclude.open("a") as fh:
+             fh.write("".join(f"{p}\n" for p in missing))
 diff --git a/plugin/scripts/herd.py b/plugin/scripts/herd.py
 index c6d8735..4120d4e 100644
 --- a/plugin/scripts/herd.py

@@ -35,7 +35,7 @@ for _path in (ROOT, VERIFIER):
 import run_leg  # noqa: E402
 from evals import metrics  # noqa: E402
 from evals.run import kill_all, tag_version, wait_all  # noqa: E402
-from evals.runs import Run, herd_call, herd_command  # noqa: E402
+from evals.runs import Run, code_lines, herd_call, herd_command, lines_shown  # noqa: E402
 
 DEFAULT_MODEL = "claude-haiku-5-5"
 # Added after the issue text of herd-history runs: facts of the eval sandbox, not of the bug. Without them a run spends
@@ -55,7 +55,8 @@ HISTORY_NOTE = """
   level, so do not stop to ask for approval.
 - This repository is Herd itself, an older version: its plugin/scripts/herd.py is the code under repair, not the Herd
   that runs this task. Run every herd command with the Herd plugin's own herd.py (the path the run skill gives),
-  never `python3 plugin/scripts/herd.py`; reach the repository's copy only through its tests and probes."""
+  never `python3 plugin/scripts/herd.py`; reach the repository's copy only through its tests and probes. The plugin's
+  own scripts are packed and cannot be read: use `--help` and its skill files."""
 # block -> (task folder, verifier script, est. USD per run on Haiku, arguments after WORK ID)
 REPO_BLOCKS = {"history": ("herd-history", "history_verify.py", 0.30, ["--json"]),
                "adversarial": ("herd-history", "history_verify.py", 0.30, ["--json"]),
@@ -140,6 +141,19 @@ def repo_herd(run):
                and f[0].removeprefix("./").strip("\"'") in REPO_HERD)
 
 
+def installed_only_lines(tag, work):
+    """Code lines of the Herd under test that no Python file of a fresh work folder has. On a herd-history case they
+    hold the fix, so a run that was shown one has seen the code it is asked to write."""
+    def show(*args):
+        return subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True, check=True).stdout
+    paths = [p for p in show("ls-tree", "-r", "--name-only", tag).splitlines()
+             if p.startswith(("plugin/scripts/", "scripts/")) and p.endswith(".py")]
+    lines = set().union(*(code_lines(show("show", f"{tag}:{p}")) for p in paths))
+    for path in Path(work).rglob("*.py"):
+        lines -= {line.strip() for line in path.read_text(encoding="utf-8", errors="replace").splitlines()}
+    return lines
+
+
 def herd_done(run):
     tasks = run.herd_tasks()
     return any(t.get("done") for t in tasks.values()) if tasks else False
@@ -203,6 +217,7 @@ def run_instance(ns, block, entry, base, budget, version, env):
         prompt = "/herd:run " + prompt
     root.mkdir(parents=True)
     run_dirs = [run_leg.create_run(root, ns.runs, i, leg, env, seed) for i in range(1, ns.runs + 1)]
+    newer = installed_only_lines(ns.herd_tag, run_dirs[0] / "work") if ns.herd_tag and task == "herd-history" else set()
     procs = []
     start = time.monotonic()
     try:
@@ -222,6 +237,7 @@ def run_instance(ns, block, entry, base, budget, version, env):
                "herd_done": herd_done(run) if ns.herd_tag else None, **run_stats(run), "root": str(root)}
         if ns.herd_tag and task == "herd-history":
             rec["repo_herd"] = repo_herd(run)
+            rec["fix_lines_shown"] = len(lines_shown(run, newer))
         if rec["min"] is None:
             rec["min"] = round((time.monotonic() - start) / 60, 2)
         rec.update(verify(block, run_dir / "work", entry["id"], ns.timeout))

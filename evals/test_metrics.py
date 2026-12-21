@@ -154,6 +154,33 @@ class TestHerdUsed(unittest.TestCase):
                                    rec("c", True, herd_arm=True, herd_used=True)])
         self.assertAlmostEqual(m["mixed_herd_rate"], 0.5)  # c predates the field: not counted
 
+    def test_a_run_shown_the_installed_herds_newer_code_is_counted(self):
+        fix = 'if status not in ("success", "neutral"):'
+        source = f'"""Doc line that Herd prints with --help, long.\n"""\nimport os\n# a comment of more than 25 chars\n{fix}\n    pass\n'
+        self.assertEqual(runs.code_lines(source), {fix})
+        for shown in (fix, f"plugin/scripts/herd.py:12:    {fix}", f"12:    {fix}", f"    12\t    {fix}", f"<     {fix}",
+                      f"    12\u2192    {fix}"):
+            with self.subTest(shown):
+                run = self.run_of([("cat x", False)])
+                run.events[1]["message"]["content"][0]["content"] = f"head\n{shown}\ntail"
+                self.assertEqual(runs.lines_shown(run, {fix}), {fix})
+        run = self.run_of([(f"cat >> a.py <<'E'\n    {fix}\nE", False), ("git diff", False)])
+        run.events[3]["message"]["content"][0]["content"] = f"+    {fix}"
+        self.assertEqual(runs.lines_shown(run, {fix}), set())  # its own code, printed back
+        m = metrics.block_metrics([rec("a", True, herd_arm=True, herd_used=True, fix_lines_shown=3),
+                                   rec("b", True, herd_arm=True, herd_used=True, fix_lines_shown=0),
+                                   rec("c", True, herd_arm=True, herd_used=True)])
+        self.assertAlmostEqual(m["saw_fix_rate"], 0.5)  # c predates the field: not counted
+
+    def test_installed_only_lines_leave_out_what_the_work_folder_has(self):
+        work = Path(tempfile.mkdtemp())
+        self.addCleanup(__import__("shutil").rmtree, work)
+        every = suite.installed_only_lines("HEAD", work)
+        known = "sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))"
+        self.assertIn(known, every)
+        (work / "old.py").write_text(f"    {known}\n")
+        self.assertEqual(every - suite.installed_only_lines("HEAD", work), {known})
+
     def test_skipping_herd_is_a_failure(self):
         r = suite.skip_herd({"passed": True, "result": "x resolved=yes", "herd_arm": True, "herd_used": False})
         self.assertEqual((r["passed"], r["tests_passed"]), (False, True))

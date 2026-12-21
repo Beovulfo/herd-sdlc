@@ -19,6 +19,8 @@ with --herd-tag) then sets [models] design and build to MODEL in that herd.toml,
 that is not Claude (docs/evals-open-models.md).
   python3 run_leg.py --selftest
 
+With --task herd-history (past bugs of Herd) the installed plugin's scripts are packed, because they hold the fix (pack_plugin).
+
 A repository task whose cache holds a venv (TASK/_venv/ID or TASK/_venv, see the README) gives each run its own copy
 of that venv, first on PATH, with the package resolved from the run's work/ (install_venv). Its base interpreter is
 copied too when it sits under HOME.
@@ -26,6 +28,7 @@ copied too when it sits under HOME.
 Prove a finished run stayed inside its sandbox with leak_audit.py.
 """
 import argparse
+import base64
 import json
 import os
 import re
@@ -34,6 +37,7 @@ import shutil
 import subprocess
 import sys
 import tomllib
+import zlib
 from pathlib import Path, PurePosixPath
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -582,6 +586,24 @@ def set_models(work, model, genv):
         subprocess.run(["git", *args], cwd=work, env=genv, check=True, capture_output=True)
 
 
+PACKED = """\
+# Packed by the eval harness. This is the installed Herd that runs your task, not the code under repair, which is in
+# your work folder. Run it; do not unpack or read it.
+import base64, zlib
+exec(compile(zlib.decompress(base64.b64decode({data!r})), __file__, "exec", dont_inherit=True))
+"""
+
+
+def pack_plugin(plugin):
+    """Replace each Python script of the installed plugin with one that holds its source compressed, so cat, grep, sed
+    and diff show no code. A herd-history case is a past bug of Herd, and the installed Herd already has its fix.
+    The sandboxed python3 must read the file to run it, so a run that sets out to unpack it still can; suite.py counts
+    the lines such a run was shown (fix_lines_shown)."""
+    for script in sorted(Path(plugin).rglob("*.py")):
+        data = base64.b64encode(zlib.compress(script.read_bytes(), 9)).decode()
+        script.write_text(PACKED.format(data=data), encoding="utf-8")
+
+
 def create_run(root, n_runs, i, ns, env, seed=None):
     run_dir = Path(root) / f"run-{i}"
     for sub in ("work", "xdg"):
@@ -609,6 +631,8 @@ def create_run(root, n_runs, i, ns, env, seed=None):
         tar = subprocess.run(["git", "-C", _repo_root(), "archive", "--format=tar", *spec],
                              capture_output=True, check=True).stdout
         subprocess.run(["tar", "-xf", "-", "-C", str(run_dir / "plugin")], input=tar, check=True)
+        if ns.task == "herd-history":
+            pack_plugin(run_dir / "plugin")
     if ns.python:
         shutil.copytree(os.path.realpath(ns.python), run_dir / "py", symlinks=True)
     (run_dir / "settings.json").write_text(json.dumps(build_settings(root, n_runs, i, outside_home_repo(env)), indent=2) + "\n")

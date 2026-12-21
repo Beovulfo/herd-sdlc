@@ -163,6 +163,58 @@ class TestLazyPytest(Repo):
         self.assertIn("2 of 3 start tests rerun", result["baseline"]["how"])
 
 
+class TestParallelAdapter(Repo):
+    """The adapter runs the whole suite one module per process (0.24.10) and reports the same ids as a serial run."""
+
+    def setUp(self):
+        super().setUp()
+        (self.root / "tests" / "test_n.py").write_text(
+            "import unittest\n\n\nclass N(unittest.TestCase):\n    def test_n(self):\n        pass\n\n"
+            "    def test_sub(self):\n        for i in range(2):\n            with self.subTest(i=i):\n"
+            "                self.assertEqual(i, 0)\n")
+
+    def adapter(self, jobs):
+        with mock.patch.dict(os.environ, {"HERD_REGRESSION_JOBS": str(jobs)}):
+            return r.run(self.root, r.plan(self.root))
+
+    def test_parallel_and_serial_agree(self):
+        serial, parallel = self.adapter(1), self.adapter(4)
+        self.assertEqual(serial["status"], "recorded")
+        self.assertEqual(parallel, serial)
+        self.assertEqual(parallel["tests"]["tests.test_n.N.test_sub"], "failed")  # a failing subtest fails its test
+        self.assertEqual(len(parallel["tests"]), 5)
+
+    def test_an_import_error_in_one_module_is_no_report(self):
+        (self.root / "tests" / "test_broken.py").write_text("import no_such_module_here\n")
+        got = self.adapter(4)
+        self.assertEqual(got["status"], "unavailable")
+
+    def write(self, name, body):
+        (self.root / "tests" / name).write_text("import os, time, unittest\nfrom pathlib import Path\n\n\n" + body)
+
+    def test_a_failure_that_does_not_hold_alone_is_not_kept(self):
+        """A module with a failure runs again alone; a flake (here: fails on its first run only) does not refuse."""
+        self.write("test_q.py", "class Q(unittest.TestCase):\n    def test_first_run_flakes(self):\n"
+                   "        first = not Path('ran').exists()\n        Path('ran').touch()\n        self.assertFalse(first)\n")
+        got = self.adapter(4)
+        self.assertEqual(got["tests"]["tests.test_q.Q.test_first_run_flakes"], "passed")
+        self.assertEqual(got["tests"]["tests.test_m.T.test_old"], "failed")  # a real failure holds alone
+
+    def test_an_order_dependent_failure_in_one_module_still_fails(self):
+        """The review's repro: a test that fails after the one before it in its module fails as in a serial run."""
+        self.write("test_r.py", "COUNT = []\n\n\nclass R(unittest.TestCase):\n    def test_1_use(self):\n"
+                   "        COUNT.extend([1, 1])  # the regression: registers twice\n\n"
+                   "    def test_2_after(self):\n        self.assertLessEqual(len(COUNT), 1)\n")
+        self.assertEqual(self.adapter(4)["tests"]["tests.test_r.R.test_2_after"], "failed")
+
+    def test_a_doctest_runs_the_suite_serially(self):
+        (self.root / "dt.py").write_text("def f():\n    \"\"\"\n    >>> 1 + 1\n    2\n    \"\"\"\n")
+        self.write("test_d.py", "import doctest\nimport dt\n\n\ndef load_tests(loader, tests, ignore):\n"
+                   "    tests.addTests(doctest.DocTestSuite(dt))\n    return tests\n")
+        got = self.adapter(4)
+        self.assertEqual((got["status"], got["tests"]), ("recorded", self.adapter(1)["tests"]))
+
+
 class TestMangle(unittest.TestCase):
     def test_pytest_junit_keys(self):
         self.assertEqual(r.mangle("tests/test_x.py::TestY::test_z[a-b::c]"), "tests.test_x.TestY::test_z[a-b::c]")

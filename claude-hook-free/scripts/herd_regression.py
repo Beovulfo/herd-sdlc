@@ -1,4 +1,5 @@
 """Baseline-aware regression checks. Reports are read from a fresh file, never from stdout."""
+import concurrent.futures
 import contextlib
 import json
 import os
@@ -417,24 +418,80 @@ class _Result(unittest.TextTestResult):
             self.cases[test.id()] = "failed"
 
 
-def _ids(suite):
+def _tests(suite):
     for t in suite:
-        yield from _ids(t) if isinstance(t, unittest.TestSuite) else [t.id()]
+        yield from _tests(t) if isinstance(t, unittest.TestSuite) else [t]
+
+
+def _ids(suite):
+    return (t.id() for t in _tests(suite))
+
+
+def _jobs():
+    """Test modules the adapter's whole-suite run runs at once: HERD_REGRESSION_JOBS, else the CPUs, at most 8."""
+    try:
+        return max(1, int(os.environ["HERD_REGRESSION_JOBS"]))
+    except (KeyError, ValueError):
+        return min(8, os.cpu_count() or 1)
+
+
+def _module_run(module, report, env=None):
+    """One test module in a process of its own: its {id: outcome}, or None when it did not complete a run."""
+    code = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--unittest", module],
+                          env=dict(env or os.environ, **{REPORT_ENV: str(report)}), stdin=subprocess.DEVNULL).returncode
+    try:
+        return json.loads(Path(report).read_text()) if code in (0, 1) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _parallel(modules):
+    """Run each test module in its own process, `_jobs()` at a time, then each module that had a failure once more,
+    alone (one module at a time, its tests in their usual order), and keep that second result: a failure that holds
+    in the same order as a serial run decides, one that came only from another process running beside it does not.
+    The merged {id: outcome}, or None when a module did not complete a run (an import error, a crash). The processes
+    stay in this process's group, so the regression timeout stops them all."""
+    with tempfile.TemporaryDirectory(prefix="herd-modules-") as tmp:
+        def one(i):
+            return _module_run(modules[i], Path(tmp) / f"{i}.json")
+        with concurrent.futures.ThreadPoolExecutor(_jobs()) as pool:
+            parts = list(pool.map(one, range(len(modules))))
+        for i, part in enumerate(parts):
+            if isinstance(part, dict) and "failed" in part.values():
+                parts[i] = _module_run(modules[i], Path(tmp) / f"{i}-alone.json")
+    if any(not isinstance(part, dict) for part in parts):
+        return None
+    return {k: v for part in parts for k, v in part.items()}
+
+
+def _file_modules():
+    """The module names of the test files discovery reads (test*.py under the tests folder, from the project root)."""
+    return {".".join(f.with_suffix("").parts) for f in Path("tests").rglob("test*.py")}
 
 
 def _unittest(names=(), listing=False):
-    """The adapter: discover the tests folder and write {id: outcome} to the report; `names` runs only those test ids, and
-    `listing` writes the discovered ids without running them."""
+    """The adapter: discover the tests folder and write {id: outcome} to the report; `names` runs only those test ids
+    (in this process), and `listing` writes the discovered ids without running them. The whole suite runs one
+    module per process, `_jobs()` at a time (`herd done` took 5 to 7 minutes serially on Herd's own suite in the 0.24.8
+    smoke), when every test's class lives in a test file discovery read; otherwise (a doctest, a FunctionTestCase, a
+    class from a helper module) it runs serially, as before."""
     sys.path.insert(0, os.getcwd())
     loader = unittest.defaultTestLoader
     suite = loader.loadTestsFromNames(names) if names else loader.discover("tests", top_level_dir=".")
+    if loader.errors:
+        return 2
     if listing:
-        if loader.errors:
-            return 2
         Path(os.environ[REPORT_ENV]).write_text(json.dumps(sorted(set(_ids(suite)))))
         return 0
+    modules = sorted({t.__class__.__module__ for t in _tests(suite)})
+    if not names and _jobs() > 1 and len(modules) > 1 and set(modules) <= _file_modules():
+        cases = _parallel(modules)
+        if cases is None:
+            return 2
+        Path(os.environ[REPORT_ENV]).write_text(json.dumps(cases))
+        return 1 if "failed" in cases.values() else 0
     result = unittest.TextTestRunner(resultclass=_Result).run(suite)
-    if unittest.defaultTestLoader.errors:
+    if loader.errors:
         return 2
     Path(os.environ[REPORT_ENV]).write_text(json.dumps(result.cases))
     return 0 if result.wasSuccessful() else 1

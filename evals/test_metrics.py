@@ -189,9 +189,28 @@ class TestHerdUsed(unittest.TestCase):
         self.assertIn("| 97k | 61k |", table)
         self.assertIsNone(metrics.block_metrics([rec("a", True)])["peak_context_max"])
 
+    def test_suite_runs_counts_whole_suite_bash_calls(self):
+        """The 0.24.8 smoke: agents ran the whole suite 1 to 4 times beside the run inside `herd done`."""
+        def bash(i, command, parent=None):
+            return {"type": "assistant", "parent_tool_use_id": parent, "message": {"content": [
+                {"type": "tool_use", "id": f"t{i}", "name": "Bash", "input": {"command": command}}]}}
+        run = runs.Run(Path(__file__).parent / "testdata" / "peak_context" / "run-1.jsonl")
+        run.events = [bash(1, "python3 -m unittest discover -s tests -t ."),
+                      bash(2, "ls tests/test_*.py | xargs -P 8 -n 1 python3 -m unittest -q", parent="t9"),  # a subagent
+                      bash(3, "python3 tests/check_test_seconds.py"), bash(4, "pytest -q"),
+                      bash(5, "python3 -m unittest tests.test_x"), bash(6, "pytest tests/test_x.py -q"),
+                      bash(7, "python3 /p/herd.py done"), bash(8, "cat tests/check_test_seconds.py"),
+                      bash(9, "pip install pytest"), bash(10, 'grep -n "unittest discover" CLAUDE.md'),
+                      bash(11, "timeout 600 python3 -m unittest"), {"type": "result", "total_cost_usd": 0.1}]
+        self.assertEqual(suite.run_stats(run)["suite_runs"], 5)
+        m = metrics.block_metrics([rec("a", True, suite_runs=3), rec("b", True, suite_runs=0), rec("c", True)])
+        self.assertEqual(m["suite_runs_per_run"], 1.5)
+        self.assertIn("Suite runs per run", metrics.markdown({"history": m}))
+
     def test_history_prompt_gets_the_environment_note(self):
-        self.assertIn("full suite once", suite.HISTORY_NOTE)
-        self.assertIn("xargs -P", suite.HISTORY_NOTE)
+        self.assertIn("Never run\n  the full suite", suite.HISTORY_NOTE)  # herd done runs it (0.24.8 smoke: 1 to 4 extra)
+        self.assertIn("`herd done` runs the full suite once", suite.HISTORY_NOTE)
+        self.assertNotIn("xargs", suite.HISTORY_NOTE)
         self.assertIn("approves this task in advance", suite.HISTORY_NOTE)
         self.assertNotRegex(suite.HISTORY_NOTE, r"test_[a-z]")  # names no test module or test
 

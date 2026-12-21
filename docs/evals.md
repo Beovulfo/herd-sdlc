@@ -68,6 +68,7 @@ A **run** is one attempt by one Herd version on one model at one case. Each case
 | $ and minutes, per run and per resolved case | From the run's result line. Per resolved = total spent / resolved runs. | Cost of a success, not of an attempt. |
 | Turns per resolved | Agent turns over resolved runs. | Explains why cost and time move. |
 | Peak context | Per run: tokens in the main agent's largest single model call (input plus cache read plus cache creation, from the log's assistant messages; subagents have their own context and are left out). Per block: the max and the median. Older records have it only where the transcript was kept: 0.23.0 and its CE smoke run, back-filled (issue #401). | Decides whether a context hand-off (restarting from the resume brief) is ever needed, and lets versions and models be compared. |
+| Suite runs per run | Per run: Bash calls, by the agent or a subagent, that ran a whole test suite or a timing script (`unittest discover`, a parallel `xargs` unittest loop, `check_test_seconds.py` or `check_suite_speed.py`, `pytest` with no test path), not counting the run inside `herd done`. Per block: the mean. | Each such run costs minutes on a large suite and proves nothing `herd done` does not (0.24.8 smoke: 1 to 4 per run). |
 | Diff vs fix | Median of (lines of non-test code the run changed / lines the real fix changed). | Above 1 means more change than needed: scope nobody asked for. |
 
 The code is `evals/metrics.py`; its tests (`evals/test_metrics.py`) pin each definition on a small hand-computed
@@ -211,9 +212,10 @@ illustrate the arithmetic; measured results are in section 11.)
 `--jobs N` runs N cases at once (each already runs its k runs at once); `--dry-run` prints the launches without
 starting them; `--max-usd` (default 20) refuses a run whose estimate is
 over it; `--split heldout` runs the held-out cases, for release comparisons only. History and adversarial prompts end
-with a short harness note on the sandbox: run the touched test modules while working and the full suite once, in
-parallel (4 minutes one module after another, about 1 minute in parallel); checks that need the `claude` command
-cannot pass inside the sandbox. The note also approves the task in advance, since a headless run has nobody to answer a
+with a short harness note on the sandbox: run the touched test modules while working, and never the full suite or a
+timing script, since `herd done` runs the full suite once (until 0.24.9 the note asked for one parallel run at the
+end, and agents ran it 1 to 4 times on top of `herd done`'s); checks that need the `claude` command cannot pass inside
+the sandbox. The note also approves the task in advance, since a headless run has nobody to answer a
 risk gate (the pilot's adv-risk-fail-open stopped there with no code). Minutes and turns sum every result line of
 the log: a background task that ends after the answer adds a short second one. The scorer still runs every hidden FAIL_TO_PASS and PASS_TO_PASS test itself, so
 regressions are caught whatever the run chose to run. A Herd run that never ran `herd init` counts as not

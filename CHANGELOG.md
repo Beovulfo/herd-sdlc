@@ -2,6 +2,23 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.24.10
+
+Faster `herd done`, and the eval stops asking agents for extra full-suite runs.
+
+- The unittest adapter runs the whole suite one test module per process, as many at once as there are CPUs (at most
+  8; `HERD_REGRESSION_JOBS` sets it), and merges their reports. A module with a failure then runs again alone, its
+  tests in their usual order, and that result is kept: a failure that holds in a serial run decides, one that came
+  only from another process running beside it does not. A suite with a test outside the discovered test files (a
+  doctest, a `FunctionTestCase`) runs serially, as before. A module that cannot be imported is no report, as before. On Herd's own 1410-test suite in the cloud container, `herd done` went from 455 s to
+  152 s, with the same verdict. In the 0.24.8 smoke it took 5 to 7 minutes per call.
+- Evals: the harness note of history and adversarial prompts no longer asks for one full parallel suite run at the
+  end. It now says never to run the full suite or a timing script, since `herd done` runs it once. In the 0.24.8
+  smoke every extra full-suite run (1 to 4 per case) came from the main agent following that note, and herd-173 hit
+  the 30-minute cap.
+- Evals: each record counts `suite_runs`, the Bash calls that ran a whole suite or a timing script outside `herd
+  done`, and the report adds "Suite runs per run".
+
 ## 0.24.9
 
 - The run skill tells the agent never to run the whole suite or a timing script itself, even when the project's

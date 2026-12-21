@@ -123,6 +123,42 @@ def _as_number(value):
     return number if math.isfinite(number) else 0.0
 
 
+TIMING_SCRIPTS = ("check_test_seconds.py", "check_suite_speed.py")  # Herd's own scripts that run the whole suite
+NOT_A_RUN = {"--version", "--collect-only", "--co", "-h", "--help"}
+LAUNCHERS = {"uv", "poetry", "pipenv", "xargs", "timeout", "env", "nohup", "time", "caffeinate", "nice"}
+
+
+def _suite_part(words):
+    """Whether one simple command runs a whole test suite: `python -m unittest` with no test named (or `discover`),
+    the same inside an `xargs` loop over the test files, a timing script, or pytest with no file or node id."""
+    words = [w for w in words if not ASSIGNMENT.match(w)]
+    if not words or not (os.path.basename(words[0]).startswith(("python", "pytest")) or words[0] in LAUNCHERS):
+        return False  # `echo python3 -m unittest`, `pip install pytest`: the program runs no tests
+    for i, w in enumerate(words):
+        name, rest = os.path.basename(w), words[i + 1:]
+        if name.startswith("python"):
+            while rest and rest[0].startswith("-") and rest[0] != "-m":
+                rest = rest[1:]
+            if rest[:1] and os.path.basename(rest[0]) in TIMING_SCRIPTS:
+                return True
+            if rest[:2] == ["-m", "unittest"]:
+                args = [a for a in rest[2:] if not a.startswith("-")]
+                return not args or args[0] == "discover" or "xargs" in words[:i]
+            if rest[:2] == ["-m", "pytest"]:
+                name, rest = "pytest", rest[2:]
+        if name == "pytest":
+            if NOT_A_RUN & set(rest):
+                return False
+            return not any(".py" in a or "::" in a for a in rest if not a.startswith("-"))
+    return False
+
+
+def is_suite_run(command):
+    """Whether a Bash command runs a whole test suite or a timing script in any of its simple commands. Reading or
+    grepping those names (`cat`, `grep`), installing pytest or asking its version is no run."""
+    return any(_suite_part(part) for part in _simple_commands(_words(command)))
+
+
 class Run:
     """One stored run: the log (run-N.jsonl) and its work folder (run-N/work). `problem` names why the log is unusable."""
 
@@ -186,6 +222,13 @@ class Run:
             call["is_error"] = bool(got.get("is_error")) if got else True
             out.append(call)
         return out
+
+    def suite_runs(self):
+        """How many Bash calls, by the agent or a subagent, ran a whole test suite or a timing script (is_suite_run), not
+        counting the run inside `herd done`: the cost the 0.24.8 smoke found (1 to 4 per run)."""
+        return sum(1 for c in self.tool_calls()
+                   if c["name"] == "Bash" and isinstance(c["input"].get("command"), str)
+                   and is_suite_run(c["input"]["command"]))
 
     def herd_tasks(self):
         """{slug: {task, evidence, notes, errors, done}} from work/.herd/tasks/<slug>/. Empty when there is no .herd.

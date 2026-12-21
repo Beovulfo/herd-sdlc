@@ -49,7 +49,7 @@ gate.
 
 `herd done` can take as long as the suite: agents should give that call a long shell timeout and wait for it.
 
-The default timeout is 600 s. The runs on the start commit happen in a temporary worktree (where git cannot add one, as under Claude Code's sandbox, which denies writes in `.git`, a `git archive` of the commit committed as a fresh repository), with the worktree's own folder (and its `src/`) first
+The default timeout is 600 s. The unittest adapter runs the whole suite one test module per process, as many at once as there are CPUs (at most 8; `HERD_REGRESSION_JOBS` sets it), then runs each module that had a failure again alone, its tests in their usual order, and keeps that result, so a failure that only came from another module running beside it does not refuse. A suite with a test outside the discovered test files (a doctest, say) runs serially. On Herd's own 1410-test suite that took `herd done` from 455 s to 152 s. The runs on the start commit happen in a temporary worktree (where git cannot add one, as under Claude Code's sandbox, which denies writes in `.git`, a `git archive` of the commit committed as a fresh repository), with the worktree's own folder (and its `src/`) first
 on `PYTHONPATH`, so an editable install of the modified checkout is not what they import. That worktree has no
 untracked or ignored files: a test that needs one (a generated file, a local `.env`) fails there. If the agent's
 change breaks such a test too, it counts as already failing, so give it a fixture in the repository. When Herd

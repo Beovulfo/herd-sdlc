@@ -87,7 +87,8 @@ The bug track (mined Herd bugs and adversarial cases, scored by hidden tests) ru
 
     python3 evals/open_model.py --ce smoke
 
-It runs the CE smoke tier, 8 cases, one at a time, and gates the result against the newest Claude records, so
+It runs the CE smoke tier, 8 cases, one at a time (add `--timeout 3600` for a slow model: a case is cut at 30
+minutes by default), and gates the result against the newest Claude records, so
 expect the verdict to compare the two models. Each case can take up to the 30-minute limit: plan for hours.
 `--dry-run` shows the plan. By hand: `evals/ce.py run` and `evals/suite.py run` take `--herd-models` (and
 `ce.py run` takes `--model`, `--jobs` and `--usd-per-run`), and `run_leg.py --herd-models` does the work: it

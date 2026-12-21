@@ -159,6 +159,8 @@ def run_block(ns, tiers, block, ids, dest):
             "--max-usd", f"{tiers['usd_per_run'] * len(ids):.2f}", "--out", str(dest), "--instances", *ids]
     if getattr(ns, "herd_models", None):
         argv += ["--herd-models", ns.herd_models]
+    if getattr(ns, "timeout", None):
+        argv += ["--timeout", f"{ns.timeout:g}"]
     if ns.dry_run:
         argv.append("--dry-run")
     return subprocess.run(argv).returncode
@@ -254,6 +256,7 @@ def main(argv=None):
     r.add_argument("--herd-models", metavar="MODEL", help="set herd.toml [models] design and build to MODEL")
     r.add_argument("--jobs", type=int, help="cases at once (default: ce.json's)")
     r.add_argument("--usd-per-run", type=float, help="the budget per run (default: ce.json's)")
+    r.add_argument("--timeout", type=float, metavar="SECONDS", help="per case (default: suite.py's, 1800)")
     g = sub.add_parser("gate")
     g.add_argument("files", nargs="+")
     g.add_argument("--baseline", nargs="+", required=True)

@@ -63,10 +63,10 @@ def listed_models(base_url, token, timeout=10):
 
 
 def compact_env(context):
-    """Compact at 3/4 of the context. CLAUDE_CODE_AUTO_COMPACT_WINDOW takes 100000 or more; below that the
-    percentage of the window is lowered instead (one or the other: they would multiply)."""
-    if context * 3 // 4 >= 100000:
-        return {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": str(context * 3 // 4)}
+    """Compact at about 3/4 of the context. CLAUDE_CODE_AUTO_COMPACT_WINDOW takes 100000 or more; for a context
+    that small the percentage of the window is lowered instead (one or the other: they would multiply)."""
+    if context > 100000:
+        return {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": str(max(100000, context * 3 // 4))}
     return {"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "75"}
 
 

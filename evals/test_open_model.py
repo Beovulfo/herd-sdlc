@@ -127,7 +127,7 @@ class TestOpenModel(unittest.TestCase):
         self.assertEqual(open_model.model_env({}, "m", "u", "t", 65536)["CLAUDE_CODE_MAX_CONTEXT_TOKENS"], "65536")
 
     def test_compaction_starts_at_three_quarters_of_the_context(self):
-        self.assertEqual(open_model.compact_env(131072), {"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "75"})  # 98304 < 100000
+        self.assertEqual(open_model.compact_env(131072), {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "100000"})  # its minimum
         self.assertEqual(open_model.compact_env(262144), {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "196608"})
         self.assertEqual(open_model.compact_env(65536), {"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "75"})
         env = open_model.model_env({}, "m", "u", "t", 262144)

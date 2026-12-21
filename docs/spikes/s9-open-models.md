@@ -49,8 +49,8 @@ Date: 2026-12-21. Claude Code 2.1.353, Herd 0.24.12. Experimental branch, not me
   Prompt caching reused 98% of prompt tokens (4.31M of 4.40M).
 - 2026-12-21: the first request of a run is about 31.8k tokens (system prompt, 29 tools, Herd skill): 24% of a
   131k window. On a model id it does not know, Claude Code compacts only at the window it is told, so the next turn
-  can overflow it. `open_model.py` now moves compaction to 3/4 of the window (`CLAUDE_CODE_AUTO_COMPACT_WINDOW` when
-  that is 100k or more, else `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=75`). Qwen4's native context is 1M; only 11 of its 41
+  can overflow it. `open_model.py` now moves compaction to about 3/4 of the window (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`,
+  at least its minimum 100k, so 100k for 131k; `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=75` for a window of 100k or less). Qwen4's native context is 1M; only 11 of its 41
   layers keep a per-token cache (2 KV heads of 256), so about 5.5 GB at 256k in f16.
 
 ## How it runs

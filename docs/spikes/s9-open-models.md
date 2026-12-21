@@ -67,8 +67,8 @@ Done on this branch:
 
 Still open, in order of need:
 
-1. A real run on a machine with the memory for the model (about 22 GB for `qwen/qwen4-35b-a3b` in LM Studio), starting with
-   `task_init`, then `red_first` and `finish`. Nothing here says whether Qwen4 follows the run skill.
+1. Real runs: done for `task_init`, `red_first` and `finish`, 1 run each (see Status). More runs per case are needed
+   before any pass rate.
 2. The bug track on an open model: done (`--ce smoke`), not run yet.
 3. The standard route (design, second look, attacks) on an open model: untested; the next case to try.
 4. Context. Haiku runs on Herd 0.23.0 peaked at 189k tokens (issue #401). Ollama's default window is 4k to 32k below

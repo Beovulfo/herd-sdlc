@@ -487,7 +487,9 @@ def install_venv(run_dir, info, ns, env):
     (site / "zz_run_work.pth").write_text(f"import sys; sys.path.insert(0, {str(work / _work_source(info, work))!r})\n")
     package, version = info.get("package"), info.get("version")
     if version and _relative_inside(package) and (work / package).is_dir() and not os.path.lexists(work / package / "_version.py"):
-        (work / package / "_version.py").write_text(f"version = {json.dumps(version)}\n__version__ = version\n")
+        (work / package / "_version.py").write_text(f"version = {json.dumps(version)}\n__version__ = version\n"
+                                                   'version_tuple = tuple(int(p) if p.isdigit() else p'
+                                                   ' for p in version.split("."))\n')
         (work / ".git" / "info").mkdir(parents=True, exist_ok=True)
         with open(work / ".git" / "info" / "exclude", "a", encoding="utf-8") as f:
             f.write(f"/{package}/_version.py\n")

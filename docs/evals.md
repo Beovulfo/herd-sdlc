@@ -26,7 +26,7 @@ We run the evals on every change to Herd's logic and on every model change, and 
 | behaviour | one Herd step (red first, guard, verbatim criteria, route choice, ...) | 15 evals (1 proposed, not scored) | hand-made fixtures | `.herd` state and tool calls |
 | design | does a challenger fix a design mistake before the build | 2 | benchmark prompts | a judge model, to be calibrated on hand labels (none yet) |
 | implementation | build a program from a spec (supermarket route, bus transfer) | 2 | written for Herd | hidden verifier, 48 cases each |
-| swe-bench | real bug fixes in flask, requests and pytest | 12 | SWE-bench Verified | hidden tests (FAIL_TO_PASS, PASS_TO_PASS) |
+| swe-bench | real bug fixes in flask, requests, pytest, sphinx and sympy whose hidden tests check only what the issue states | 29 (9 held out) | SWE-bench Verified | hidden tests (FAIL_TO_PASS, PASS_TO_PASS) |
 | refactor | real refactors in flask | 6 | RefactorBench | structure and behaviour checks |
 | history | real fixes from Herd's own history | 23 (5 held out) | `git log` of this repository | hidden tests |
 | adversarial | hostile reports and injected regressions | 8 | written by Opus | hidden tests |
@@ -34,7 +34,7 @@ We run the evals on every change to Herd's logic and on every model change, and 
 | ui | small web pages built from a spec | 3 | written by Opus | headless-browser checks |
 | real-user | failures from Toni's own Herd use (U01 to U14, U04 and U12 retired) | 12 | field usage | the behaviour evals that guard each one |
 
-That is 77 cases, plus 12 real-user cases scored through the behaviour evals. Every case, one per row: [eval-cases.md](eval-cases.md)
+That is 94 cases, plus 12 real-user cases scored through the behaviour evals. Every case, one per row: [eval-cases.md](eval-cases.md)
 (Eval cases on the wiki). About 30 issues per block is a sound
 start: the history miner re-runs on every new commit, so the set grows with the project. Small differences between
 versions need the paired comparison in section 5, not a glance at two percentages.
@@ -124,6 +124,10 @@ over the cases both share, with a 95% bootstrap interval. Agreed thresholds (202
 No contamination: the repository began on 2026-11-22, after the training cutoff of the models under test. The
 SWE-bench and refactor blocks are public and may be in training data; we accept that, because we compare Herd versions
 on the same model, not Herd against other systems.
+
+SWE-bench cases are kept only when their hidden tests check what the issue states: both judges of the Spec-Test
+Coverage Gap study score them "directly specified", and a read of the issue next to the test patch agrees. The
+selection, the scores and the held-out rule are in `examples/swe-verified/README.md`.
 
 ## 7. Adversarial and edge cases
 
@@ -298,11 +302,11 @@ high (82% on history).
 | Grow the eval set over time; mine logs | `mine.py` resumes on new commits; real-user cases from usage | followed |
 | Single-agent: tool selection and arguments | the behaviour evals score Herd's commands and their order | followed |
 | Repeated runs | not in the guide; added because agents vary run to run | added |
-| Held-out set | 5 history cases kept out of tuning | followed |
+| Held-out set | 5 history and 9 SWE-bench cases kept out of tuning | followed |
 
 ## Limits
 
-- 77 cases is a starting point: confidence intervals are wide, so read paired differences, not single percentages.
+- 94 cases is a starting point: confidence intervals are wide, so read paired differences, not single percentages.
 - Hidden tests check the behaviour the real fix chose; a correct fix that chose a different message or flag name can
   fail. The `kind = feature` cases are the most exposed.
 - The behaviour evals and real-user cases read Herd's own state and tool calls, so a Herd change that renames a

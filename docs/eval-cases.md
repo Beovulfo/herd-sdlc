@@ -2,7 +2,7 @@
 
 Every case of the eval suite, generated from the datasets by `python3 evals/catalog.py` (do not edit by hand). How the suite works, its metrics and thresholds: [evals.md](evals.md).
 
-**79 cases** in all, plus 12 real-user cases scored through the behaviour evals. **47 are new** with the history, adversarial, synthetic and ui blocks: 23 mined, 8 adversarial, 6 synthetic, 3 ui and 7 behaviour evals (marked new below).
+**96 cases** in all, plus 12 real-user cases scored through the behaviour evals. **47 are new** with the history, adversarial, synthetic and ui blocks: 23 mined, 8 adversarial, 6 synthetic, 3 ui and 7 behaviour evals (marked new below).
 
 | Block | Cases | Where |
 | --- | --- | --- |
@@ -13,7 +13,7 @@ Every case of the eval suite, generated from the datasets by `python3 evals/cata
 | behaviour | 17 | [below](#behaviour-one-herd-step) |
 | design | 2 | examples/design-eval |
 | implementation | 2 | examples/supermarket-route and examples/bus-transfer |
-| swe-bench | 12 | examples/swe-verified and examples/suite |
+| swe-bench | 29 | examples/swe-verified and examples/suite |
 | refactor | 6 | examples/refactor-bench |
 | real-user | 12 | [below](#real-user-cases), scored through behaviour evals |
 

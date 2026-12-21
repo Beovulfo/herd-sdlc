@@ -16,7 +16,7 @@ review the evidence. Requirements: [`docs/PRD.md`](docs/PRD.md). Changes: [`CHAN
 - `examples/ui-tasks/`: three UI builds scored in headless Chromium by `ui_verify.py` (needs node and playwright to score).
 - `docs/designs/`: specs, written with the Elephant-Goldfish Model (Herd dogfoods its own method). `docs/spikes/`: experiments. `docs/backlog.md`: deferred ideas. `docs/how-it-works.md`: the detail behind the README (run steps, models, settings, benchmark notes).
 - `examples/supermarket-route/`: the benchmark, with and without Herd.
-- `examples/swe-verified/`: five SWE-bench Verified bug fixes, scored on the host; run `cd examples/swe-verified && python3 -m unittest test_swe` (cache tests need `python3 prefetch.py` first; CI does not run them).
+- `examples/swe-verified/`: 29 SWE-bench Verified bug fixes whose hidden tests check only what the issue states (9 held out), scored on the host; run `cd examples/swe-verified && python3 -m unittest test_swe` (cache tests need `python3 prefetch.py` first; CI does not run them).
 - `examples/bus-transfer/`: the second benchmark; when `examples/` changed, CI runs its verifier tests `test_bus_verify` and `test_bus_probe` from `examples/bus-transfer/verifier/` (with `BUS_FULL=1` for `test_bus_verify`).
 
 ## Checks

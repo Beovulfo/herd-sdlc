@@ -1189,6 +1189,11 @@ class TestHerdToml(RepoBase):
         self.assertIn("path_extensions", repo)
         self.assertEqual(rl.tomllib.loads(rl.with_models("", "q")), {"models": {"design": "q", "build": "q"}})
 
+    def test_herd_models_runs_without_mcp_servers(self):
+        base = ["--name", "x", "--runs", "1", "--model", "m", "--prompt", "p", "--herd-tag", "HEAD"]
+        self.assertIn("--strict-mcp-config", rl.build_command(rl.parse(base + ["--herd-models", "q"]), "p", self.tmp))
+        self.assertNotIn("--strict-mcp-config", rl.build_command(rl.parse(base), "p", self.tmp))
+
     def test_herd_models_refusals(self):
         self.assert_refused(self.leg("demo", "--herd-models", "qwen4"), "--herd-tag")
         self.assert_refused(self.leg("demo", "--herd-tag", "HEAD", "--herd-models", " "), "one model name")

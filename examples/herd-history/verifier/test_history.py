@@ -13,6 +13,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
 
+import hidden_tests  # noqa: E402
 import history_verify  # noqa: E402
 import inject  # noqa: E402
 import mine  # noqa: E402
@@ -54,6 +55,25 @@ class TestDataset(unittest.TestCase):
         for path in sorted((HERE / "prompts").glob("*.md")):
             with self.subTest(path.name):
                 self.assertIsNone(PRIVATE.search(path.read_text(encoding="utf-8")))
+
+    def test_every_hidden_pass_to_pass_test_is_reviewed(self):
+        """A PASS_TO_PASS test missing from the starting code is one only the prompt can explain (herd-184, 2026-12-21):
+        each case lists them with `stated` or `unchanged` (hidden_tests.py)."""
+        for e in ENTRIES:
+            with self.subTest(e["id"]):
+                listed = e["hidden_pass_to_pass"]
+                self.assertIsInstance(listed, dict)
+                self.assertEqual({v for v in listed.values()} - set(hidden_tests.REVIEWS), set())
+                names = {t.split("::", 1)[-1] for t in e["PASS_TO_PASS"]}
+                self.assertEqual(set(listed) - names, set())
+
+    def test_the_hidden_lists_match_the_starting_code(self):
+        missing = [e["id"] for e in ENTRIES if not hidden_tests.available(e)]
+        if missing:
+            self.skipTest(f"commits not in this clone ({len(missing)} cases; CI checks out one commit)")
+        for e in ENTRIES:
+            with self.subTest(e["id"]):
+                self.assertEqual(hidden_tests.hidden(e), sorted(e["hidden_pass_to_pass"]))
 
     def test_prompts_do_not_name_the_hidden_tests(self):
         for e in ENTRIES:

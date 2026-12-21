@@ -33,3 +33,4 @@ The Stop gate blocks only the session that owns the task (the one that ran `herd
   undecodable bytes) adds no session: only the `start.json` owner counts.
 - Hook input of the wrong shape (a list, a number, a string, `{}`, a non-string `cwd`) keeps today's behaviour: a
   block. Input that is not JSON exits non-zero. Never a traceback.
+- A `transcript_path` that is null, empty, not a string, or holds a NUL or a lone surrogate blocks. A `start.json` that cannot be read, or whose `session` is missing, empty, not a string or holds a NUL, counts as no recorded session: the gate blocks.

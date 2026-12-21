@@ -32,3 +32,5 @@ Open notes are numbered in `herd note` output and in `herd status`. A closed ope
 - `--closes` takes `N` or `#N`. Closing a note that is already closed is refused like any note that is not open.
 - Open notes written before numbering existed (no number field) are numbered by their order among the open notes.
 - When every open note is closed, the report's Not proven line says `nothing open`.
+- `--closes` goes only with `--fixed`. It is refused with another kind, with no kind, given twice or with no value, and so is blank note text. A value other than `N` or `#N` with plain ASCII digits (`-1`, `1.5`, `abc`, `²`, `##1`, `1,2`) is refused. Each refusal exits non-zero with no traceback and writes nothing.
+- When notes.jsonl holds a line that does not parse, `--closes` is refused and writes nothing.

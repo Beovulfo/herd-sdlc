@@ -318,6 +318,16 @@ class TestFirstFiles(Repo):
         (self.root / "README.md").write_text("Version 1.0, edited\n")
         self.assertEqual(r.check_first(self.root, self.record()), ([], None))  # each test file in its own process
 
+    def test_a_test_file_the_suite_never_runs_is_not_run_first(self):
+        (self.root / "tests" / "fixtures").mkdir()  # no __init__.py: unittest discovery skips it
+        (self.root / "tests" / "fixtures" / "test_sample.py").write_text(
+            "import unittest\n# VERSION.json\n\n\nclass S(unittest.TestCase):\n    def test_s(self):\n"
+            "        self.fail('sample data')\n")
+        self.record()
+        (self.root / "VERSION.json").write_text('{"version": "1.0"}\n\n')
+        (self.root / "README.md").write_text("Version 1.0\n\n")
+        self.assertEqual(r.check_first(self.root, self.record()), ([], None))
+
     def test_which_files_run_first(self):
         spec = self.record()["spec"]
         self.assertEqual(r.first_files(self.root, spec, ["VERSION.json"]), ["tests.test_version"])
@@ -402,6 +412,13 @@ class TestReuse(Repo):
         self.assertNotEqual(r.fingerprint(top / "pkg"), before)
         (top / "pkg" / "new.py").write_text("")
         self.assertNotEqual(r.fingerprint(top / "pkg"), before)
+        (top / "pkg" / "new.py").unlink()
+        (top / "shared.py").write_text("")  # a sibling the project's tests can read
+        self.assertNotEqual(r.fingerprint(top / "pkg"), before)
+
+    def test_an_assume_unchanged_file_stops_reuse(self):
+        git(self.root, "update-index", "--assume-unchanged", "mod.py")  # git would not list an edit to it
+        self.assertIsNone(r.fingerprint(self.root))
 
     def test_after_the_suite_the_added_test_files_do_not_run_again(self):
         with mock.patch.object(herd, "problems", return_value=[]) as rules:

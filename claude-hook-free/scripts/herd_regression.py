@@ -161,24 +161,32 @@ def over_budget(record, budget):
 
 
 def fingerprint(root):
-    """What the suite sees: every file git would show under `root` (tracked and untracked, not ignored), outside
-    Herd's own .herd folder, with its mode and its content's blob id, hashed into one string; None when that cannot
-    be told for sure (no git, a submodule, a changed entry that is not a regular file). A commit of the same files
+    """What the suite sees: every file git would show in the repository (tracked and untracked, not ignored), outside
+    the project's own .herd folder, with its mode and its content's blob id, hashed into one string; None when that cannot
+    be told for sure (no git, a submodule, an assume-unchanged or skip-worktree file, a changed entry that is not a
+    regular file). A commit of the same files
     keeps it, so `herd done` after `git commit` can reuse a passing suite run instead of repeating it.
     ponytail: ignored files are not in it, as they are not in the start commit's run either."""
     git = ["git", "--no-optional-locks"]
-    try:
-        index = subprocess.run(git + ["ls-files", "-s", "-z"], cwd=root, capture_output=True, timeout=60)
-        # paths relative to root, like ls-files -s (git status would give them from the repository top)
+    try:  # the whole repository, from its top: a project in a subfolder can read its siblings
+        where = subprocess.run(git + ["rev-parse", "--show-toplevel", "--show-prefix"], cwd=root, capture_output=True,
+                               timeout=60)
+        top, prefix = (where.stdout.decode(errors="surrogateescape").split("\n") + ["", ""])[:2]
+        if where.returncode or not top:
+            return None
+        flags = subprocess.run(git + ["ls-files", "-v", "-z"], cwd=top, capture_output=True, timeout=60)
+        if flags.returncode or any(e[:1].islower() or e[:1] == b"S" for e in flags.stdout.split(b"\0") if e):
+            return None  # assume-unchanged or skip-worktree: --modified does not see an edit to such a file
+        index = subprocess.run(git + ["ls-files", "-s", "-z"], cwd=top, capture_output=True, timeout=60)
         changed = subprocess.run(git + ["ls-files", "-z", "--modified", "--deleted", "--others", "--exclude-standard"],
-                                 cwd=root, capture_output=True, timeout=60)
+                                 cwd=top, capture_output=True, timeout=60)
         entries = None if index.returncode or changed.returncode else _index_entries(index.stdout)
-        if entries is None or not _worktree_entries(root, entries, {p for p in changed.stdout.split(b"\0") if p}):
+        if entries is None or not _worktree_entries(top, entries, {p for p in changed.stdout.split(b"\0") if p}):
             return None
     except (OSError, subprocess.TimeoutExpired):
         return None
-    digest = hashlib.sha256()
-    for path in sorted(p for p in entries if not p.startswith(b".herd/")):
+    digest, own = hashlib.sha256(), os.fsencode(prefix + ".herd/")
+    for path in sorted(p for p in entries if not p.startswith(own)):
         digest.update(path + b"\0" + entries[path] + b"\n")
     return digest.hexdigest()
 
@@ -453,6 +461,9 @@ def check_first(root, record, timeout=None):
     QUICK_BUDGET is skipped)."""
     commit = record.get("commit")
     picked = first_files(root, record["spec"], changed_since(root, commit)) if commit else []
+    listed = list((collect(root, record["spec"], QUICK_BUDGET) or {}).values()) if picked else []
+    picked = [f for f in picked if any(i.startswith(f + ".") if record["spec"]["select"] == "unittest"
+                                       else i.split("::")[0] == f for i in listed)]  # only files the suite runs
     if not picked:
         return [], None
     deadline, tests = time.monotonic() + min(QUICK_BUDGET, timeout or QUICK_BUDGET), {}

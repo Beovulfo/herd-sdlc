@@ -42,22 +42,15 @@ A check whose status flips between two verifies of the same work is marked flaky
 `herd verify --counter` runs every check in a copy with the task's code put back as at `herd init`; a check that still
 passes there does not show the change, and at high risk `herd done` refuses it (#422).
 
-```mermaid
-flowchart LR
-    A[Goal] --> B[Intake and risk floor<br/>branch herd/slug or --branch<br/>opt-in: own worktree]
-    B -->|standard| C[Criteria with checks]
-    B -->|trivial: quick route<br/>docs only: docs route| Q[Criteria with checks<br/>no design, no attacks]
-    C --> K[Plan 6 attacks<br/>each with a check]
-    K --> R[Red first<br/>checks fail before the work]
-    Q --> R
-    R --> D[Build: plan, tests first, code]
-    D -->|standard| X[Break it<br/>generated cases, scale<br/>6 attacks, each with a check]
-    D -->|quick or docs route| F
-    X --> F[herd verify<br/>criteria and attack commands]
-    F -->|failing| D
-    F -->|passing| G[herd done<br/>evidence report]
-    G -->|opt-in| P[herd pr<br/>PR with the evidence]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/workflow-dark.svg">
+  <img src="../assets/workflow.svg" alt="How a Herd task runs: criteria, plan attacks, red first, build, break it, herd verify, herd done; guard hooks around the agent; herd supervise around it all">
+</picture>
+
+That is the standard route. Intake sets the risk floor and the branch (`herd/<slug>`, or `--branch`; opt-in: its own
+worktree). A trivial change takes the quick route and a docs-only change the docs route: criteria with checks and red
+first, but no design and no attacks. A bug fix takes the [fix route](#the-fix-route). `herd pr` (opt-in) opens the
+pull request with the evidence.
 
 `herd init <slug> "<goal>" --branch <name>` puts the task on a branch of your choice instead of `herd/<slug>` (for a repository that enforces a branch naming rule); the name is stored in the task folder and `herd pr` pushes it. `herd init` records your request itself: the text of your latest `/herd:run` message in the session log. `--request` counts only when there is none; a differing one is kept as a decision note.
 
@@ -149,9 +142,50 @@ Measured on 2026-11-28 (10-core Mac): triage 50 s, guard 11 min, done 29 min; ve
 
 Limits: mutmut runs, for each mutant, only the tests that called the mutated function in its own process. A test that reaches the function only through a `herd.py` subprocess still sees the mutant but is not picked for it, so a mutant counted "no tests" may be caught by a subprocess test.
 
+## Benchmark
+
+Herd 0.19.0 against 0.18.1 on Claude Code 2.1.335 ([SUITE.md](../examples/SUITE.md)): correct runs 5 of 6 against 5 of 6 on supermarket-route, 6 of 6 against 6 of 6 on bus-transfer, 29 of 33 against 30 of 33 on 11 small tasks, 17 of 21 against 18 of 21 on 7 hard tasks. No significant difference.
+
+Cost per run: 79 percent lower on the small and hard tasks (fix route, Haiku only; 0.18.1 used a Sonnet designer). About the same on supermarket-route and bus-transfer: +6 and -19 percent, within noise.
+
+| Measure (strict scoring) | $\color{green}{\text{Herd 0.18.0 (Sonnet design + Haiku build, 3 runs)}}$ | Sonnet + Herd 0.14.14 (3) | Sonnet, no plugin (6) | Haiku, no plugin (3) | Opus, no plugin (3) |
+| --- | --- | --- | --- | --- | --- |
+| Valid stores, of 48 | $\color{green}{\text{48.0 ± 0.0}}$ | 48.0 ± 0.0 | 23.8 ± 26.1 | 21.7 ± 16.6 | 7.7 ± 6.6 |
+| Runs with every store valid | $\color{green}{\text{3 of 3}}$ | 3 of 3 | 2 of 6 | 0 of 3 | 0 of 3 |
+| Bad inputs handled, of 6 | $\color{green}{\text{6.0 ± 0.0}}$ | 6.0 ± 0.0 | 4.3 ± 0.8 | 5.0 ± 1.0 | 4.0 ± 1.0 |
+| Cost per run | $\color{green}{\text{\\$0.51 ± 0.05}}$ | $1.17 ± 0.24 | $0.52 ± 0.04 | $0.13 ± 0.07 | $2.51 ± 0.26 |
+| Active minutes per run | $\color{green}{\text{9.3 ± 0.3}}$ | 26.3 ± 8.3 | 9.9 ± 5.5 | 9.9 ± 4.0 | 12.6 ± 1.5 |
+
+0.18.0 is v0.15.0 plus the 0.16.1 and 0.16.2 guard fixes. v0.15.0, 9 runs: 48.0 ± 0.0 stores, 9 of 9, 6.0 ± 0.0 bad inputs, $0.50 ± 0.10, 9.5 ± 1.0 min.
+
+Mean ± sd. Fully correct: every store valid.
+Limits: 0.18.0 table: one task, 3 to 6 runs per leg, Claude Code 2.1.332. Control: six runs per cell, Claude Code 2.1.335.
+
+Per-run data: [Benchmark wiki](https://github.com/Beovulfo/herd-sdlc/wiki/Benchmark). Method: [BENCHMARK.md](../examples/supermarket-route/BENCHMARK.md).
+
+### Earlier: with and without Herd
+
+A supermarket route optimizer, 6 runs per arm, mean ± sd.
+
+| Measure | Sonnet + Herd 0.3.1 | Sonnet, no plugin | Haiku + Herd 0.12.1 (real hooks) | Haiku, no plugin |
+| --- | --- | --- | --- | --- |
+| Valid stores, of 48 | 48.0 ± 0.0 | 45.2 ± 4.8 | 47.3 ± 1.6 | 41.7 ± 2.7 |
+| Bad inputs handled, of 6 | 6.0 ± 0.0 | 3.5 ± 0.5 | 6.0 ± 0.0 | 4.3 ± 2.0 |
+| Cost per run (USD) | 0.61 ± 0.09 | 0.29 ± 0.03 | 0.35 ± 0.13 | 0.04 ± 0.02 |
+
+The 0.3.1 and no-plugin columns used emulated sessions; the 0.12.1 arm, real headless ones: the method differs.
+In 0.14.0, a Sonnet design with a Haiku build scored 39.3 of 40 stores (tiers S, M, L), against 38.0 for Haiku alone ([changelog](../CHANGELOG.md), no run count). [bus-transfer](../examples/bus-transfer) has no recorded legs here.
+
+### Use cases
+
+| Project | Task |
+| --- | --- |
+| [supermarket-route](../examples/supermarket-route) | the best route through a supermarket |
+| [bus-transfer](../examples/bus-transfer) | an earliest-arrival bus transfer planner |
+
 ## Benchmark notes
 
-The latest benchmarked release is Herd 0.19.0, compared against 0.18.1 ([SUITE.md](../examples/SUITE.md)): no significant difference in correct runs. The rest of this section is about earlier rounds. In the 0.18.0 round (Sonnet designs, Haiku 5.5 builds), on supermarket-route, with strict scoring on 48 stores and the 6-case robustness probe, over 3 runs: 48.0 ± 0.0 valid stores, 3 of 3 runs fully correct, 6.0 ± 0.0 bad inputs handled, $0.51 ± 0.05 per run, 9.3 ± 0.3 active minutes; leak audits clean. See the [README Benchmark table](../README.md#benchmark).
+The latest benchmarked release is Herd 0.19.0, compared against 0.18.1 ([SUITE.md](../examples/SUITE.md)): no significant difference in correct runs. The rest of this section is about earlier rounds. In the 0.18.0 round (Sonnet designs, Haiku 5.5 builds), on supermarket-route, with strict scoring on 48 stores and the 6-case robustness probe, over 3 runs: 48.0 ± 0.0 valid stores, 3 of 3 runs fully correct, 6.0 ± 0.0 bad inputs handled, $0.51 ± 0.05 per run, 9.3 ± 0.3 active minutes; leak audits clean. See the [Benchmark table](#benchmark).
 
 The task is a route optimizer for picking a shopping list in a supermarket, run with Claude Sonnet 5.5 and Claude Haiku 5.5, 6 runs each. The 0.3.1 round, including both no plugin columns, used emulated sessions; the 0.12.1 arm used real headless sessions, so the two differ in method.
 

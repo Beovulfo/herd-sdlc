@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="500" viewBox="0 0 1000 500" role="img" aria-label="How a Herd task runs" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif">
+<title>How a Herd task runs</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#57606a"/></marker></defs>
+<rect x="20" y="18" width="300" height="74" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.2"/>
+<text x="34" y="42.0" font-size="14" font-weight="600" fill="#1f2328" text-anchor="start">You</text>
+<text x="34" y="60.0" font-size="12" font-weight="400" fill="#59636e" text-anchor="start">write a goal and success criteria,</text>
+<text x="34" y="78.0" font-size="12" font-weight="400" fill="#59636e" text-anchor="start">each with a runnable check</text>
+<rect x="680" y="18" width="300" height="74" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.2"/>
+<text x="694" y="42.0" font-size="14" font-weight="600" fill="#1f2328" text-anchor="start">Back to you</text>
+<text x="694" y="60.0" font-size="12" font-weight="400" fill="#59636e" text-anchor="start">code, an evidence report and, if asked,</text>
+<text x="694" y="78.0" font-size="12" font-weight="400" fill="#59636e" text-anchor="start">a pull request. You review and merge.</text>
+<rect x="20" y="124" width="960" height="358" rx="14" fill="#f6f8fa" stroke="#8c959f" stroke-width="1.2" stroke-dasharray="6 5"/>
+<text x="150" y="152" font-size="15" font-weight="700" fill="#1f2328" text-anchor="start">herd supervise</text>
+<text x="268" y="152" font-size="13" font-weight="400" fill="#59636e" text-anchor="start">optional, for unattended runs: it decides done from outside the session</text>
+<rect x="56" y="446" width="160.0" height="24" rx="12" fill="#eaeef2" stroke="#d0d7de" stroke-width="1"/>
+<text x="136.0" y="462" font-size="12" font-weight="400" fill="#1f2328" text-anchor="middle">time and cost limits</text>
+<rect x="224.0" y="446" width="209.0" height="24" rx="12" fill="#eaeef2" stroke="#d0d7de" stroke-width="1"/>
+<text x="328.5" y="462" font-size="12" font-weight="400" fill="#1f2328" text-anchor="middle">retries from a resume brief</text>
+<rect x="441.0" y="446" width="181.0" height="24" rx="12" fill="#eaeef2" stroke="#d0d7de" stroke-width="1"/>
+<text x="531.5" y="462" font-size="12" font-weight="400" fill="#1f2328" text-anchor="middle">hidden acceptance tests</text>
+<rect x="630.0" y="446" width="132.0" height="24" rx="12" fill="#eaeef2" stroke="#d0d7de" stroke-width="1"/>
+<text x="696.0" y="462" font-size="12" font-weight="400" fill="#1f2328" text-anchor="middle">no-progress stop</text>
+<rect x="36" y="172" width="928" height="262" rx="12" fill="#ffffff" stroke="#d0d7de" stroke-width="1.2"/>
+<text x="150" y="200" font-size="15" font-weight="700" fill="#1f2328" text-anchor="start">Coding agent</text>
+<text x="252" y="200" font-size="13" font-weight="400" fill="#59636e" text-anchor="start">Claude Code or Codex, with the Herd plugin</text>
+<rect x="56" y="222" width="116" height="66" rx="10" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="114.0" y="251.0" font-size="14" font-weight="600" fill="#1b5e20" text-anchor="middle">Criteria</text>
+<text x="114.0" y="269.0" font-size="12" font-weight="400" fill="#59636e" text-anchor="middle">each with a check</text>
+<rect x="184" y="222" width="116" height="66" rx="10" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="242.0" y="251.0" font-size="14" font-weight="600" fill="#1b5e20" text-anchor="middle">Plan attacks</text>
+<text x="242.0" y="269.0" font-size="12" font-weight="400" fill="#59636e" text-anchor="middle">6 ways to break it</text>
+<path d="M173 255.0H182" fill="none" stroke="#57606a" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="312" y="222" width="116" height="66" rx="10" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="370.0" y="251.0" font-size="14" font-weight="600" fill="#1b5e20" text-anchor="middle">Red first</text>
+<text x="370.0" y="269.0" font-size="12" font-weight="400" fill="#59636e" text-anchor="middle">checks fail first</text>
+<path d="M301 255.0H310" fill="none" stroke="#57606a" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="440" y="222" width="116" height="66" rx="10" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="498.0" y="251.0" font-size="14" font-weight="600" fill="#1b5e20" text-anchor="middle">Build</text>
+<text x="498.0" y="269.0" font-size="12" font-weight="400" fill="#59636e" text-anchor="middle">tests first</text>
+<path d="M429 255.0H438" fill="none" stroke="#57606a" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="568" y="222" width="116" height="66" rx="10" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="626.0" y="251.0" font-size="14" font-weight="600" fill="#1b5e20" text-anchor="middle">Break it</text>
+<text x="626.0" y="269.0" font-size="12" font-weight="400" fill="#59636e" text-anchor="middle">run the attacks</text>
+<path d="M557 255.0H566" fill="none" stroke="#57606a" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="696" y="222" width="116" height="66" rx="10" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="754.0" y="251.0" font-size="14" font-weight="600" fill="#1b5e20" text-anchor="middle">herd verify</text>
+<text x="754.0" y="269.0" font-size="12" font-weight="400" fill="#59636e" text-anchor="middle">every check</text>
+<path d="M685 255.0H694" fill="none" stroke="#57606a" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="824" y="222" width="116" height="66" rx="10" fill="#2e7d32" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="882.0" y="251.0" font-size="14" font-weight="600" fill="#ffffff" text-anchor="middle">herd done</text>
+<text x="882.0" y="269.0" font-size="12" font-weight="400" fill="#ffffff" text-anchor="middle">suite, evidence</text>
+<path d="M813 255.0H822" fill="none" stroke="#57606a" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M754.0 290V318H498.0V292" fill="none" stroke="#57606a" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="626.0" y="336" font-size="12" font-weight="400" fill="#59636e" text-anchor="middle">failing: fix, then verify again</text>
+<rect x="56" y="362" width="888" height="52" rx="10" fill="#fff8c5" stroke="#d4a72c" stroke-width="1.2"/>
+<text x="76" y="384" font-size="14" font-weight="700" fill="#7d4e00" text-anchor="start">Guard hooks hold the agent to the steps</text>
+<text x="76" y="403" font-size="12" font-weight="400" fill="#7d4e00" text-anchor="start">no code before herd init, no edits to Herd's records or to your checks, no edits after done</text>
+<path d="M114.0 92V220" fill="none" stroke="#57606a" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M882.0 220V94" fill="none" stroke="#57606a" stroke-width="1.6" marker-end="url(#a)"/>
+</svg>

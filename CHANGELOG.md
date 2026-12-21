@@ -2,6 +2,17 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.24.12
+
+Fixes from the 0.24.11 smoke, where `herd done` passed in 6 of 8 runs.
+
+- The run-first pass keeps the failures it found when its 30 s budget runs out. In herd-173 the docs test found the
+  version failure in 0.2 s, then a slow test file used up the budget and the whole result was dropped.
+- The guard lets an edit restore one human check while another one is still changed. herd-pr144 changed two with a
+  shell write; `herd done` asked to restore both, and the guard denied each single restoring edit, so the run gave up.
+- The refusal for a missing `--refuses` on one-bad-part (and bad-input) names the way out when no such input can
+  exist: the whole attack as `n/a: <reason>`. Two runs gave up without it.
+
 ## 0.24.11
 
 `herd done` stops repeating work (the 0.24.10 smoke).

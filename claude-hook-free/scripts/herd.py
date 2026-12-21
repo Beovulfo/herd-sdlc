@@ -4518,13 +4518,19 @@ def _human_check_edit(root, slug, cwd, tool, path, inp):
     if not isinstance(frozen, dict) or not isinstance(new.get("criteria"), list):
         return None
     now = {c.get("id"): c for c in new["criteria"] if isinstance(c, dict)}
+    try:  # a check this edit leaves as it was is not the edit's doing: restoring one of two changed checks is allowed
+        crit = tomllib.loads((d / "task.toml").read_text()).get("criteria")
+        before = {c.get("id"): c.get("check") for c in crit if isinstance(c, dict)} if isinstance(crit, list) else {}
+    except (OSError, tomllib.TOMLDecodeError):
+        before = {}
     shared = {cid for ids in shared_human_checks([dict(c, id=cid) for cid, c in frozen.items() if isinstance(c, dict)])
               for cid in ids}
     noted = {n["text"].split(":", 1)[0].strip(): n["at"] for n in load_notes(root, slug) if n.get("kind") == "human-change"}
     for cid, f in frozen.items():
         c = now.get(cid)
         if (not isinstance(f, dict) or f.get("source") != "human" or not isinstance(c, dict)
-                or c.get("check") == f.get("check") or (cid in noted and f.get("by_note") != noted[cid])
+                or c.get("check") in (f.get("check"), before.get(cid, f.get("check")))
+                or (cid in noted and f.get("by_note") != noted[cid])
                 or (cid in shared and isinstance(c.get("check"), str) and narrows(f["check"], c["check"]))):
             continue
         return "human check", (f"Herd guard: the check of human criterion {cid} is frozen since the first herd verify: "
@@ -4700,8 +4706,11 @@ def missing_programs(ev):
         if lacks:
             flags = f'--{flag} "<cmd>"' + (' --cases "<folder>"' if owned else
                                            ' --expect "<text>"' if flag == "example" else "")
+            na = ("" if flag != "refuses" or name == "collision" else  # collision: its `what` names --refuses "n/a: ..."
+                  f'; if no such input can exist, log the whole attack as n/a instead: `herd note --tried --attack '
+                  f'{name} "n/a: <reason>"`')
             out.append(f"{name} has no --{lacks}: log it again with `herd note --tried --attack {name} {proof(a)} "
-                       f'{flags} "what it shows"` ({what}), then run `herd verify`')
+                       f'{flags} "what it shows"` ({what}), then run `herd verify`{na}')
     return out
 
 

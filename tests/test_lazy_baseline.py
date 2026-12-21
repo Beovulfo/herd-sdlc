@@ -327,6 +327,20 @@ class TestFirstFiles(Repo):
         (self.root / "README.md").write_text("Version 1.0\n\n")
         self.assertEqual(r.check_first(self.root, self.record()), ([], None))
 
+    def test_a_slow_file_that_uses_up_the_budget_keeps_what_ran_before(self):  # herd-173 in the 0.24.11 smoke
+        (self.root / "tests" / "test_zslow.py").write_text(
+            "import time, unittest\n# VERSION.json" + " " * 400 + "\n\n\nclass Z(unittest.TestCase):\n"
+            "    def test_z(self):\n        time.sleep(3)\n")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", "slow")
+        self.head = git(self.root, "rev-parse", "HEAD")
+        self.record()
+        (self.root / "VERSION.json").write_text('{"version": "1.1"}\n')
+        with mock.patch.object(r, "QUICK_BUDGET", 1.2):
+            probs, result = r.check_first(self.root, self.record())
+        self.assertEqual(probs, ["existing test regressed: tests.test_version.V.test_readme_names_the_version (failed)"])
+        self.assertEqual(result["first"][0], "tests.test_version")
+
     def test_which_files_run_first(self):
         spec = self.record()["spec"]
         self.assertEqual(r.first_files(self.root, spec, ["VERSION.json"]), ["tests.test_version"])

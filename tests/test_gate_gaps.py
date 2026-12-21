@@ -103,6 +103,18 @@ class TestFrozenHumanCheck(unittest.TestCase):
             self.assertIn("`grep -q a f`", reason)  # what to keep, word for word
         self.assertIsNone(self.edit("grep -q a f "[:-1]))  # the same check: allowed
 
+    def test_two_checks_changed_by_a_shell_write_can_be_restored_one_edit_at_a_time(self):  # herd-pr144, 0.24.11
+        frozen = {cid: {"text": "x", "source": "human", "check": f"grep -q {cid} f"} for cid in ("C1", "C2")}
+        (self.d / "frozen.json").write_text(json.dumps(frozen))
+        toml = "".join(f'[[criteria]]\nid = "{cid}"\nsource = "human"\ntext = "x"\ncheck = "true {cid}"\n\n'
+                       for cid in ("C1", "C2"))
+        (self.d / "task.toml").write_text('goal = "g"\n\n' + toml)  # both changed outside the guard's view
+        restore = {"file_path": str(self.d / "task.toml"), "old_string": "true C1", "new_string": "grep -q C1 f"}
+        self.assertIsNone(herd.guard(self.root, {"tool_name": "Edit", "tool_input": restore, "cwd": str(self.root)}))
+        other = dict(restore, old_string="true C2", new_string="false C2")  # changing one further is still denied
+        out = herd.guard(self.root, {"tool_name": "Edit", "tool_input": other, "cwd": str(self.root)})
+        self.assertIn("human criterion C2 is frozen", out["hookSpecificOutput"]["permissionDecisionReason"])
+
     def test_a_human_change_note_lets_the_edit_through(self):
         (self.d / "frozen.json").write_text(json.dumps({"C1": {"text": "x", "source": "human", "check": "grep -q a f"}}))
         herd.add_note(self.root, "t", "human-change", "C1: x, checked another way")

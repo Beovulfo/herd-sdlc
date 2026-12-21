@@ -107,6 +107,7 @@ import shutil
 import tempfile
 import subprocess
 import time
+import tokenize
 import tomllib
 import unicodedata
 from collections import Counter
@@ -1288,14 +1289,19 @@ SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[^a-z\s])")  # a sentence ends at . 
 LIST_ITEM = re.compile(r"(?:[-*+]|\d+[.)])[ \t]+(.*)")
 
 
-def request_items(request):
+# A Markdown heading over a list of required behaviour (`## Behaviour ...`, `## Exact output`, `## Requirements`) that
+# is not a success-criteria heading: every sentence of its items needs a criterion (rule request-spec-missing).
+SPEC_HEADING = re.compile(r"#{1,6}[ \t]+[*_]*(?:behaviou?rs?|exact[ \t]+output|requirements?)\b.*", re.I)
+
+
+def request_items(request, heading=None):
     """The items listed under a `Success criteria` or `Acceptance criteria` heading of the request (a Markdown
     heading, a bold line or a line ending in a colon), each with its wrapped and indented lines joined. An intro line
     may come first; the list ends at the next heading or at an unindented line after it that is not an item. []
-    when the request lists none."""
+    when the request lists none. heading: another test of the heading line (spec_items)."""
     items, inside = [], False
     for line in (request or "").splitlines():
-        if CRITERIA_HEADING.fullmatch(line.strip()):
+        if heading(line.strip()) if heading else CRITERIA_HEADING.fullmatch(line.strip()):
             inside = True
             continue
         if not inside or not line.strip():
@@ -1329,6 +1335,49 @@ def request_uncovered(task, request, notes=()):
     changes = [str(n.get("text", "")) for n in notes if n.get("kind") == "human-change"]
     return [x for item in request_items(request) for x in item_sentences(item)
             if not any(_quotes(x, t) for t in human + changes)]
+
+
+def spec_items(request):
+    """The items listed under a SPEC_HEADING of the request: the behaviour it states besides its success criteria."""
+    return request_items(request, lambda line: bool(SPEC_HEADING.fullmatch(line))
+                         and not CRITERIA_HEADING.fullmatch(line))
+
+
+def _spec_quoting(task, item):
+    return [c for c in task.get("criteria", []) if any(_quotes(x, str(c.get("text", ""))) for x in item_sentences(item))]
+
+
+def request_spec_uncovered(task, request, notes=()):
+    """Rule request-spec-missing (0.24.13): the sentences of the request's spec items (spec_items) that no criterion's
+    text holds, of any source, nor a `human-change` note. None if no request. In the 0.24.12 eval, 3 of 5 false dones
+    left a stated behaviour (a tail kept byte for byte, the base file after init) with no criterion."""
+    if request is None:
+        return None
+    texts = [str(c.get("text", "")) for c in task.get("criteria", [])]
+    texts += [str(n.get("text", "")) for n in notes if n.get("kind") == "human-change"]
+    return [x for item in spec_items(request) for x in item_sentences(item) if not any(_quotes(x, t) for t in texts)]
+
+
+def request_spec_shared(task, request):
+    """Rule request-spec-shared: groups of spec items (their first sentence) whose quoting criteria run the very same
+    checks (_check_key), so no check tells one stated behaviour from the other. [] if no request."""
+    by = {}
+    for item in spec_items(request) if request else []:
+        keys = frozenset(_check_key(c.get("check") or "") for c in _spec_quoting(task, item))
+        if keys:
+            by.setdefault(keys, []).append(item_sentences(item)[0] if item_sentences(item) else item)
+    return [items for items in by.values() if len(items) > 1]
+
+
+def _spec_line(sentence):
+    return (f"the request states a behaviour that no criterion quotes: \"{_clip(sentence, 120)}\". Add a criterion "
+            "(agent-proposed is fine) whose text holds this sentence, with a check that tests it; if the human dropped "
+            "it, record their words with `herd note --human-change \"<their words, quoting it>\"`")
+
+
+def _spec_shared_line(items):
+    return ("the request's stated behaviours " + "; ".join(f"\"{_clip(x, 60)}\"" for x in items) + " are quoted by "
+            "criteria that run the same checks: give each its own check (a test class or test name) that tests it")
 
 
 def _uncovered_line(item):
@@ -1417,6 +1466,8 @@ def check_warnings(task, request=None, notes=()):
             out.append(f"{cid}: human criterion is not a verbatim quote of the request, so `herd done` refuses; quote "
                        "the human's words and put your own scenario in a separate agent-proposed criterion")
         out += [_uncovered_line(item) + ", or `herd done` refuses" for item in request_uncovered(task, request, notes)]
+        out += [_spec_line(x) + ", or `herd done` refuses" for x in request_spec_uncovered(task, request, notes)]
+        out += [_spec_shared_line(x) + ", or `herd done` refuses" for x in request_spec_shared(task, request)]
         if (task.get("route") not in LIGHT_ROUTES and not any(c.get("source") == "human" for c in task.get("criteria", []))
                 and not any(n.get("kind") == "human-change" for n in notes)):
             out.append(NO_HUMAN + ", or `herd done` refuses")
@@ -2651,6 +2702,7 @@ def verify(root, slug, refreeze=True):  # noqa: C901
             r["zero_tests"] = r["status"] == "passing" and ran_zero_tests(out)  # proves nothing: herd done refuses
         results.append(r)
     summary = {s: sum(r["status"] == s for r in results) for s in ("passing", "failing", "unchecked")}
+    _fix_first_guard(root, slug, task, results)
     declared = []  # issue #428: herd.toml [environment] typecheck and build, run like checks, not red first
     for name, cmd in herd_preflight.declared(root).items():
         began = time.monotonic()
@@ -2754,6 +2806,8 @@ def verify(root, slug, refreeze=True):  # noqa: C901
     added = [cid for cid in now_by_id if frozen and cid not in frozen]
     human_not_verbatim = human_unquoted(task, request_text, notes)
     uncovered = request_uncovered(task, request_text, notes)
+    spec_uncovered = request_spec_uncovered(task, request_text, notes)
+    spec_shared = request_spec_shared(task, request_text)
     warnings = (check_warnings(task, request_text, notes) + coverage_warnings(task) + length_warnings(task)
                 + input_warnings(task) + reading_quote_warnings(task, request_text)
                 + (late_attacks(root, slug, red) if standard else [])
@@ -2775,7 +2829,7 @@ def verify(root, slug, refreeze=True):  # noqa: C901
           "known_limits": task.get("known_limits"), "notes": notes,
           "inputs": task.get("inputs"), "red": {"failed": red.get("failed", 0), "total": red.get("total", 0), "code_before": red.get("code_before"),
                   "failing_ids": red.get("failing_ids"), "code_hidden": hidden, "stashed": red.get("stashed") or []} if red else None, "red_unreadable": red_unreadable, "timing": timing,
-          "human_not_verbatim": human_not_verbatim, "request_uncovered": uncovered, "risk": risk_of(root, start, changed if changed is not None else changed_since(root, "HEAD", snap)),
+          "human_not_verbatim": human_not_verbatim, "request_uncovered": uncovered, "spec_uncovered": spec_uncovered, "spec_shared": spec_shared, "risk": risk_of(root, start, changed if changed is not None else changed_since(root, "HEAD", snap)),
           "legacy": bool(start.get("legacy") or not start), "human_changed": human_changed, "human_corrected": corrected, "checks_changed": checks_changed, "human_checks_changed": human_checks,
           "added_after_red": added,
           "warnings": warnings, "escalate": [cid for cid, n in fails.items() if n >= ESCALATE_AFTER],
@@ -3471,6 +3525,7 @@ def pr_body(root, slug):  # noqa: C901
     gaps += [f"- {r['id']} passed but ran zero tests, so it proves nothing yet" for r in results if r.get("zero_tests")]
     gaps += [f"- {cid} is a human criterion not quoted verbatim from the request" for cid in ev.get("human_not_verbatim") or []]
     gaps += [f"- The request's success criterion has no human criterion: {item}" for item in ev.get("request_uncovered") or []]
+    gaps += [f"- The request states a behaviour no criterion quotes: {x}" for x in ev.get("spec_uncovered") or []]
     gaps += [f"- {r['id']}, what its check proves and does not: {r['coverage'].strip()}"
              for r in results if r["source"] == "human" and str(r.get("coverage") or "").strip()]
     if ev.get("known_limits"):
@@ -3987,6 +4042,7 @@ RULE_GROUPS = {
     "commit": "herd done needs the work committed when pull requests are on",
     "fix-route": "the fix route: a small change, and a first verify with a failing and a passing check",
     "docs-route": "the docs route: only documentation changes",
+    "request-spec": "every behaviour the request states under a Behaviour, Exact output or Requirements heading has a criterion with its own check",
 }
 RULES = (
     ("no-evidence", "evidence", "no evidence yet: `herd verify` has not run"),
@@ -4042,6 +4098,8 @@ RULES = (
     ("fix-red-passed", "fix-route", "a fix task's first verify had no passing check"),
     ("docs-not-prose", "docs-route", "a docs task changed a file that is not documentation, or its changes cannot be told"),
     ("docs-red-failed", "docs-route", "a docs task's first verify had no failing check"),
+    ("request-spec-missing", "request-spec", "a behaviour the request states has no criterion quoting it"),
+    ("request-spec-shared", "request-spec", "two stated behaviours are quoted by criteria that run the same checks"),
 )
 
 
@@ -4818,24 +4876,50 @@ def _pytest_one(root, cmd, f):
     return None
 
 
+def project_python(root):
+    """The Python an added unittest-style file runs with: the project's virtual environment (.venv or venv), else the
+    `python3` on PATH, which the task's checks also run, else Herd's own. Herd's own Python may lack the project's
+    packages (0.24.12 eval, sympy-13551: no mpmath, so a correct task was refused)."""
+    for env in (".venv", "venv"):
+        exe = Path(root) / env / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        if exe.is_file() and os.access(exe, os.X_OK):
+            return str(exe)
+    return shutil.which("python3") or shutil.which("python") or sys.executable
+
+
 def _unittest_one(root, f):
     """The problem line for the added unittest-style file f, or None: it passed, or it was warned on stderr."""
+    python = project_python(root)
     try:
-        p = subprocess.run([sys.executable, "-B", "-c", RUN_ONE_TEST_FILE, f], cwd=root, capture_output=True, text=True,
+        p = subprocess.run([python, "-B", "-c", RUN_ONE_TEST_FILE, f], cwd=root, capture_output=True, text=True,
                            errors="replace", timeout=ADDED_TEST_TIMEOUT)
     except subprocess.TimeoutExpired:
         return f"added test file {f} fails (timed out after {ADDED_TEST_TIMEOUT} s): fix it, then run `herd verify`"
     if p.returncode == 0:
         return None
     if p.returncode == NO_FRAMEWORK:
-        _warn(f, f"{sys.executable} -m unittest {shlex.quote(f)}", "cannot import pytest, which the file needs")
+        _warn(f, f"{python} -m unittest {shlex.quote(f)}", "cannot import pytest, which the file needs")
         return None
     lines = [x for x in (p.stdout + p.stderr).splitlines() if x.strip()]
     why = next((x for x in lines if x.startswith(("FAIL:", "ERROR:"))), lines[-1] if lines else "no output")
     return f"added test file {f} fails ({why}): fix the test or the code, then run `herd verify`"
 
 
-def added_tests_failing(root, start):
+def _at_start(root, start, f):
+    """Whether test file f existed at the task's start commit."""
+    head = start.get("head")
+    return bool(head) and not subprocess.run(["git", "cat-file", "-e", f"{head}:./{f}"], cwd=root,
+                                             capture_output=True).returncode
+
+
+def suite_ran_file(f, tests):
+    """Whether a regression run's test ids (unittest `pkg.test_x.T.test_a`, JUnit `pkg.test_x.T::test_a`) hold a
+    test of file f."""
+    mod = str(Path(f).with_suffix("")).replace(os.sep, ".").replace("/", ".")
+    return any(t == mod or t.startswith((mod + ".", mod + "::")) for t in tests or {})
+
+
+def added_tests_failing(root, start, defer=None):
     """`herd done` runs the task's added or changed test files, one process each, and returns one problem line per
     file that has a failing test, naming it (rule added-tests-failing). Only those files run, never the suite.
     In a repository whose test command is pytest (herd.toml `[test] command`, else herd detect) they run with that
@@ -4846,9 +4930,15 @@ def added_tests_failing(root, start):
     cmd, problem = _added_test_command(root)
     if problem:
         return [problem]
-    if cmd is not None and any(Path(w).name == "pytest" for w in _command_words(cmd)):
-        return [x for x in (_pytest_one(root, cmd, f) for f in files) if x]
-    return [x for x in (_unittest_one(root, f) for f in files) if x]
+    pytest = cmd is not None and any(Path(w).name == "pytest" for w in _command_words(cmd))
+    out = []
+    for f in files:
+        line = _pytest_one(root, cmd, f) if pytest else _unittest_one(root, f)
+        if line and defer is not None and _at_start(root, start, f):
+            defer.append((f, line))  # an existing file: the regression suite compares it with the start commit
+        elif line:
+            out.append(line)
+    return out
 
 
 # a line that checks or defines a test, in the common frameworks (unittest, pytest, Jest and Mocha, Go, RSpec, JUnit)
@@ -4884,6 +4974,21 @@ def _new_tests(root, head, mine):
     return out
 
 
+def _code_lines(path, lines):
+    """Counter of the stripped lines of a test file, without the lines inside a string that spans several lines: in
+    a Python file that is data (a test that writes a test file, such as pytest's `makepyfile` with a triple-quoted text), so an
+    `xfail` or `skip` there turns no test off (0.24.12 eval: pytest-7490). A file that does not tokenize keeps all."""
+    inside = set()
+    if str(path).endswith(".py"):
+        try:
+            for tok in tokenize.generate_tokens(iter([x + "\n" for x in lines]).__next__):
+                if tok.type == tokenize.STRING and tok.end[0] > tok.start[0]:
+                    inside.update(range(tok.start[0], tok.end[0] - 1))  # the lines after the opening one: 1-based
+        except (tokenize.TokenError, SyntaxError, IndentationError):
+            inside = set()
+    return Counter(x.strip() for i, x in enumerate(lines) if i not in inside)
+
+
 def weakened_tests(root, start, red_tests=None):
     """{path: (checks removed or changed, skips added)} for the test files that existed at `herd init` (or that the
     task wrote before its red run, red_tests: issue #420) and that the task changed so that a line checking or
@@ -4910,7 +5015,7 @@ def weakened_tests(root, start, red_tests=None):
             new = (Path(root) / f).read_text(errors="replace").splitlines()
         except OSError:
             new = []  # deleted
-        gone, kept = Counter(x.strip() for x in old), Counter(x.strip() for x in new)
+        gone, kept = _code_lines(f, old), _code_lines(f, new)
         removed = sum(n - kept[x] for x, n in gone.items() if n > kept[x] and TEST_LINE.search(x))
         skips = sum(n - gone[x] for x, n in kept.items() if n > gone[x] and SKIP_LINE.search(x))
         if removed or skips:
@@ -4959,13 +5064,16 @@ def weakened_lines(root, slug, start, notes):
 def done_problems(root, slug, check_regression=True, regression_timeout=None, regression_result=None):
     """Every refusal of `herd done`, including a fresh regression check; Herd state is not written here.
     `herd done` and `herd supervise` both decide with it, so they cannot disagree (issue #382). Unreadable state is
-    a problem, never a crash."""
+    a problem, never a crash. With a regression suite, a changed test file that existed at the start and fails is
+    judged by the suite, which compares each test with the start commit: a test that failed there too (no network in
+    the sandbox, 0.24.12 eval requests-5414) does not refuse. The suite must have run that file."""
     c = cancelled(root, slug)
     if c:  # issues #417 and #431: green evidence does not complete a cancelled task
         return [f"task {slug} was cancelled at {c.get('at')}: a cancelled task cannot be done; start a new one with "
                 "`herd init`"]
+    defer = [] if check_regression and suite_guards(root, slug) else None
     try:
-        probs = problems(root, slug)
+        probs = problems(root, slug, defer=defer)
     except STATE_ERRORS as e:
         return [f"task {slug} state cannot be read: {' '.join(str(e).split())[:300]}"]
     if (not probs and (pr_wanted(root) or (_dir(root, slug) / "pr").exists()) and rule_on("done-uncommitted")
@@ -4984,6 +5092,9 @@ def done_problems(root, slug, check_regression=True, regression_timeout=None, re
             # files already ran in the suite, so they are not run a third time.
             git_state(root, fresh=True)
             probs = problems(root, slug, added_tests=False)
+        if not probs and defer:
+            tests = (result.get("tests") or {}) if isinstance(result, dict) else {}
+            probs = [line for f, line in defer if not suite_ran_file(f, tests)]
     return probs
 
 
@@ -5049,14 +5160,14 @@ def regression_baseline(root, slug):
     return _state(_dir(root, slug) / "start.json", {}).get("regression")
 
 
-def problems(root, slug, added_tests=True):
+def problems(root, slug, added_tests=True, defer=None):
     """Reasons the task is not done, from stored evidence. Empty list means done. The added test files run last, and
     only when nothing cheaper refuses (added_tests False: not at all, after a suite run that covered them)."""
     with contextlib.nullcontext() if _once is not None else git_state_once():  # one git status for every rule
-        return _problems(root, slug, added_tests)
+        return _problems(root, slug, added_tests, defer)
 
 
-def _problems(root, slug, added_tests):  # noqa: C901
+def _problems(root, slug, added_tests, defer=None):  # noqa: C901
     ev = load_evidence(root, slug)
     if ev is None:
         return ["no evidence yet: run `herd verify`"] if rule_on("no-evidence") else []
@@ -5122,6 +5233,8 @@ def _problems(root, slug, added_tests):  # noqa: C901
             f"(a file they named), record their words with `herd note --human-change \"{cid}: <their words>\"`"
             for cid in ev.get("human_not_verbatim") or []] if rule_on("human-not-verbatim") else []  # None: no request
     out += [_uncovered_line(item) for item in ev.get("request_uncovered") or []] if rule_on("request-criterion-missing") else []
+    out += [_spec_line(x) for x in ev.get("spec_uncovered") or []] if rule_on("request-spec-missing") else []
+    out += [_spec_shared_line(x) for x in ev.get("spec_shared") or []] if rule_on("request-spec-shared") else []
     if (ev.get("human_not_verbatim") is not None and ev.get("route") not in LIGHT_ROUTES  # a request is recorded
             and not any(r.get("source") == "human" for r in ev["results"])
             and not any(n["kind"] == "human-change" for n in notes) and rule_on("human-criterion-none")):  # the human spoke
@@ -5136,14 +5249,14 @@ def _problems(root, slug, added_tests):  # noqa: C901
         out += attack_problems(root, slug, ev)
         out += design_problems(root, slug)
     if ev.get("route") == "fix":
-        out += _fix_problems(slug, ev)
+        out += _fix_problems(root, slug, ev)
     if ev.get("route") == "docs" and ev.get("not_docs") and rule_on("docs-not-prose"):
         out.append(_docs_line(slug, ev["not_docs"]))
     if ev.get("route") == "docs" and (ev.get("red") or {}).get("failed") == 0 and rule_on("docs-red-failed"):
         out.append("docs route: no check failed at the first verify, so the checks do not show the docs changed: "
                    "write a check that fails before the edit (a grep for the new text)")
     if added_tests and not out and rule_on("added-tests-failing"):  # the slowest rule: it runs test files
-        out += added_tests_failing(root, start)
+        out += added_tests_failing(root, start, defer)
     return out
 
 
@@ -5164,8 +5277,33 @@ def _quick_red_lines(ev):
             for r in ev["results"] if r["status"] == "passing" and (r["id"] not in ids or r["id"] in changed)]
 
 
-def _fix_problems(slug, ev):
-    """The fix route's refusals (group fix-route): the diff limit and the two red checks."""
+def suite_guards(root, slug):
+    """Whether `herd done` runs a regression suite for this task (a recorded or lazy baseline), which guards the
+    existing behaviour of the whole project, so a fix task needs no passing check of its own at the first verify."""
+    record = regression_baseline(root, slug)
+    return bool(rule_on("regression") and isinstance(record, dict) and record.get("status") in ("recorded", "lazy"))
+
+
+def _fix_first_guard(root, slug, task, results):
+    """Rule fix-red-passed, at the first verify of a fix task with no regression suite: no check passes, so nothing
+    guards the existing behaviour. Refused before red.json is written, so the task can still add the guard (in the
+    0.24.12 eval the refusal came only at `herd done`, after red.json was frozen, and nothing could clear it)."""
+    d = _dir(root, slug)
+    ran = [r for r in results if r["status"] != "unchecked"]
+    if (task.get("route") != "fix" or not ran or any(r["status"] == "passing" for r in ran)
+            or (d / "red.json").exists() or (_state(d / "evidence.json", {}) or {}).get("red")
+            or not rule_on("fix-red-passed") or suite_guards(root, slug)):
+        return
+    raise ValueError("first verify refused: fix route: no check passes now, so nothing guards the behaviour the fix "
+                     "must keep, and this project has no regression suite for `herd done` to run. Add a check that "
+                     "passes before the fix: the tests of the module you change, without the new failing test "
+                     "(pytest -k 'not <its name>', or a unittest class or test name). Do not change code yet; run "
+                     "`herd verify` again. Nothing was written")
+
+
+def _fix_problems(root, slug, ev):
+    """The fix route's refusals (group fix-route): the diff limit and the two red checks. With a regression suite at
+    `herd done` no passing check is needed at the first verify: the suite guards the existing behaviour."""
     out, size, red = [], ev.get("fix_size"), ev.get("red") or {}
     if rule_on("fix-diff-limit"):
         if size is None:
@@ -5175,7 +5313,8 @@ def _fix_problems(slug, ev):
             out.append(_fix_limit_line(slug, size))
     if red and red.get("failed") == 0 and rule_on("fix-red-failed"):
         out.append("fix route: no check failed at the first verify, so the fix is not shown to change anything")
-    if red and red.get("total", 0) - red.get("failed", 0) == 0 and rule_on("fix-red-passed"):
+    if (red and red.get("total", 0) - red.get("failed", 0) == 0 and rule_on("fix-red-passed")
+            and not suite_guards(root, slug)):
         out.append("fix route: no check passed at the first verify; add one that guards the existing behaviour "
                    "(the tests of the module you change)")
     return out

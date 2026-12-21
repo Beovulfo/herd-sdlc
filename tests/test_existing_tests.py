@@ -64,6 +64,18 @@ class Weakened(Repo):
                                         "app.py": "assert False\n", "tests/fixtures/case.txt": "x\n"}), {})
         self.assertEqual(self.weakened({"tests/test_guard.py": imports}), {})
 
+    def test_a_skip_inside_a_test_files_text_is_data(self):
+        """0.24.12 eval, pytest-7490: a new test that writes a test file holding `pytest.mark.xfail` was refused as
+        a skip added to the existing file. A skip in code still counts, and so does one in a file that does not parse."""
+        data = OLD + ('\n    def test_writes(self):\n        write("""\n        import pytest\n'
+                      '        @pytest.mark.xfail(reason="x")\n        @unittest.skip("y")\n'
+                      '        def test_a(): pass\n        """)\n')
+        self.assertEqual(self.weakened({"tests/test_guard.py": data}), {})
+        code = data + "\n    @unittest.skip('later')\n    def test_later(self):\n        pass\n"
+        self.assertEqual(self.weakened({"tests/test_guard.py": code}), {"tests/test_guard.py": (0, 1)})
+        broken = data + '    x = """never closed\n'
+        self.assertEqual(self.weakened({"tests/test_guard.py": broken}), {"tests/test_guard.py": (0, 2)})
+
     def test_other_languages(self):
         self.assertEqual(self.weakened({"spec/data.js": "expect(a).toBe(2)\n"}), {"spec/data.js": (1, 0)})
 

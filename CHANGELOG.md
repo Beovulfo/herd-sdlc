@@ -2,6 +2,15 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.24.15
+
+From the 0.24.13 SWE-bench rerun, where 3 of 11 finished runs were refused with "suite exited 2".
+
+- The pytest regression command adds `--continue-on-collection-errors`: a test module that cannot be imported here (a
+  package or service the sandbox lacks) no longer stops pytest with exit 2 and no test run. It is one failing entry,
+  which the start commit's run fails too, so it decides nothing; the other tests still guard the change. Applies to
+  tasks started from this version on (the suite command is frozen at `herd init`).
+
 ## 0.24.14
 
 Rule group `request-spec` (being measured against 0.24.13, see the PR). In the 0.24.12 eval, 3 of 5 false dones left a

@@ -48,7 +48,7 @@ def plan(root):  # noqa: C901
         if not isinstance(command, str) or not command.strip():
             raise ValueError("herd.toml: [test] command must be a nonempty string")
         if any(Path(word).name == "pytest" for word in shlex.split(command)):
-            return {"command": command + ' --junitxml="$HERD_REGRESSION_REPORT"',
+            return {"command": command + PYTEST_REPORT,
                     "timeout_s": timeout, "format": "junit"}
         return {"status": "not-checked", "reason": "set [regression] command for a per-test report from " + command}
     found = herd_detect.detect(root)
@@ -57,7 +57,9 @@ def plan(root):  # noqa: C901
     tests = root / "tests"
     files = list(tests.rglob("test*.py")) if tests.is_dir() else []
     if python and (files or any(root.glob("test_*.py"))):
-        return {"command": python["test"] + ' --junitxml="$HERD_REGRESSION_REPORT"', "timeout_s": timeout,
+        pytest = any(Path(word).name == "pytest" for word in shlex.split(python["test"]))
+        return {"command": python["test"] + (PYTEST_REPORT if pytest else ' --junitxml="$HERD_REGRESSION_REPORT"'),
+                "timeout_s": timeout,
                 "format": "junit"} | ({"select": "pytest"} if python["test"] == "pytest" else {})
     if (tests / "__init__.py").is_file() and files:
         serial = "" if cfg.get("parallel", True) else "HERD_REGRESSION_JOBS=1 "  # one process, as before 0.24.10
@@ -118,6 +120,12 @@ def kill_group(proc, sig=KILL):
             proc.kill() if sig != signal.SIGTERM else proc.terminate()
     except (ProcessLookupError, PermissionError):
         pass
+
+
+# A test module that cannot be imported here (a dependency or service the sandbox lacks) stops pytest with exit 2 and
+# no test run; with this flag the other tests run, and the module is one failing entry that the start commit's run
+# can match (0.24.12 rerun: flask-5014, sphinx-8595, requests-5414 refused as "suite exited 2").
+PYTEST_REPORT = ' --continue-on-collection-errors --junitxml="$HERD_REGRESSION_REPORT"'
 
 
 def run(root, spec, timeout=None, env=None):  # noqa: C901

@@ -1,0 +1,88 @@
+# Quick start: one eval case on a local open model
+
+Experiment: run one behaviour eval with Herd on Qwen4 35B A3B in LM Studio, on your own machine. Claude Code stays
+the inner harness (tools, hooks, plugin, sandbox); only the model behind it changes. Herd needs no code change for
+that: it runs as hooks and a CLI inside Claude Code and never calls a model itself.
+
+The case is `task_init`: does the `herd:run` skill run `herd init` and create a task? It is one run and the smallest
+case in the suite, because a local model is slow. No API spend.
+
+## 1. Requirements
+
+- LM Studio with its `lms` command, and the model `qwen/qwen4-35b-a3b` (about 22 GB; plan for 32 GB of memory or
+  more, since the context needs room too).
+- Claude Code (`claude` on PATH). You do not need to be signed in: the model server answers instead of Anthropic.
+- A `python3` of 3.11 or newer outside your home folder (Homebrew's is fine). The run's sandbox hides HOME and
+  Herd's hooks need it.
+- A clone of this repository.
+
+## 2. Load the model with a large context
+
+Claude Code's system prompt plus the Herd skill need well over LM Studio's default context. Load it with 64k:
+
+    lms get qwen/qwen4-35b-a3b
+    lms load qwen/qwen4-35b-a3b --context-length 65536
+    lms server start --port 1234
+
+(Or in the app: download the model, load it with a 65536 context length, and start the server on port 1234.)
+
+## 3. Run the case
+
+From the repository root:
+
+    python3 evals/open_model.py
+
+That is all. It checks that LM Studio lists the model, points Claude Code at it, and runs the eval. Expect several
+minutes. Add `--dry-run` first to see the exact `claude` command without starting anything.
+
+The last lines give the verdict and where the result is:
+
+    run-1: pass  herd init ran without error; task hello has a task.toml with a goal
+    task_init: 1/1 passed
+    result: /tmp/herd-open-models/<herd version>/task_init.json
+
+The run root (printed as `root: ...`) keeps `run-1.jsonl`, the full transcript, and `run-1/work/`, the repository
+the model worked in. Rescoring it is free:
+
+    python3 evals/run.py --eval task_init --replay <root> --results /tmp/herd-open-models
+
+## What the script sets
+
+`evals/open_model.py` is a thin wrapper. To do it by hand:
+
+    export ANTHROPIC_BASE_URL=http://localhost:1234
+    export ANTHROPIC_AUTH_TOKEN=lmstudio
+    export ANTHROPIC_API_KEY=""
+    export CLAUDE_CODE_ATTRIBUTION_HEADER=0            # lets LM Studio reuse its cache between turns
+    export CLAUDE_CODE_SUBAGENT_MODEL=qwen/qwen4-35b-a3b
+    export ANTHROPIC_DEFAULT_HAIKU_MODEL=qwen/qwen4-35b-a3b   # and the same for SONNET, OPUS and FABLE
+    python3 evals/run.py --eval task_init --herd-tag HEAD \
+      --model qwen/qwen4-35b-a3b --herd-models qwen4-35b-a3b \
+      --results /tmp/herd-open-models --timeout 1800
+
+- `--herd-models qwen4-35b-a3b` writes `[models] design` and `build` into the run's `herd.toml`. Herd checks which
+  model designed a task from the session log, and a setting matches any model id that contains it. Without this,
+  Herd asks for a Sonnet design and a Haiku build (the fixtures pin Haiku), and `herd done` refuses a design made on
+  another model. `task_init` stops before that step; the other evals do not.
+- `--results` keeps the result out of `evals/results/`, which holds the Claude baselines.
+
+## Other models and servers
+
+- Another model: `python3 evals/open_model.py --model <name as LM Studio lists it>`.
+- Ollama: `python3 evals/open_model.py --base-url http://localhost:11434 --model qwen4:35b-a3b-q4_K_M`, with the
+  server started as `OLLAMA_CONTEXT_LENGTH=65536 ollama serve`.
+- Another case: `--eval red_first` or `--eval finish`. They do much more work per run. `python3 evals/run.py --list`
+  shows every eval.
+
+## Limits
+
+- The cost in the result is Claude Code's fallback estimate for a model it does not know, not a real cost.
+- One run of one case says whether the plumbing works and gives a first look at the model's behaviour. It is not a
+  comparison with Claude: that needs the bug track (`evals/ce.py`), which is not set up for local models yet.
+- What Herd needs for open models, and how this was checked without one: [spike S9](spikes/s9-open-models.md).
+
+Sources: [LM Studio, Claude Code](https://lmstudio.ai/docs/integrations/claude-code),
+[LM Studio, `lms load`](https://lmstudio.ai/docs/cli/load),
+[Qwen4 35B A3B in LM Studio](https://lmstudio.ai/models/qwen4-35b-a3b),
+[Ollama, Claude Code](https://docs.ollama.com/integrations/claude-code),
+[Claude Code, model configuration](https://code.claude.com/docs/en/model-config).

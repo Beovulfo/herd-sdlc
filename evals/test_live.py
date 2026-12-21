@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -86,6 +87,35 @@ class TestLiveRuns(LiveCase):
         self.assertTrue((work / "herd.toml").is_file())
         log = subprocess.run(["git", "-C", str(work), "log", "--format=%s"], capture_output=True, text=True).stdout
         self.assertEqual(log.split(), ["baseline"])
+
+    def test_herd_models_names_an_open_model_in_the_runs_herd_toml(self):
+        code, _, err = self.live("--runs", "1", "--model", "qwen4:35b-a3b-q4_K_M", "--herd-models", "qwen4")
+        self.assertEqual(code, 0, err)
+        argv = self.argv_of(1)
+        self.assertEqual(argv[argv.index("--model") + 1], "qwen4:35b-a3b-q4_K_M")
+        work = self.root / "run-1" / "work"
+        self.assertEqual(tomllib.loads((work / "herd.toml").read_text())["models"], {"design": "qwen4", "build": "qwen4"})
+        status = subprocess.run(["git", "-C", str(work), "status", "--porcelain", "--", "herd.toml"],
+                                capture_output=True, text=True).stdout
+        self.assertEqual(status, "", "herd.toml must be in the baseline commit")
+
+    def test_herd_models_keeps_the_fixtures_other_tables(self):
+        base = make_evals(self.tmp / "evals", {"floored": ("scenario", "a floor", 1, 0.1)})
+        repo = base / "floored" / "fixture" / "repo"
+        repo.mkdir()
+        (repo.parent / "prompt.md").write_text("do the task\n")
+        (repo / "herd.toml").write_text('[models]\ndesign = "haiku"\nbuild = "haiku"\n\n[floor]\nhigh = ["auth/**"]\n')
+        code, _, err = invoke(["--eval", "floored", "--herd-tag", "HEAD", "--evals", str(base), "--results",
+                               str(self.results), "--root", str(self.root), "--herd-models", "qwen4"], env=self.env)
+        self.assertEqual(code, 0, err)
+        cfg = tomllib.loads((self.root / "run-1" / "work" / "herd.toml").read_text())
+        self.assertEqual(cfg, {"models": {"design": "qwen4", "build": "qwen4"}, "floor": {"high": ["auth/**"]}})
+
+    def test_an_empty_herd_models_is_refused(self):
+        code, _, err = self.live("--runs", "1", "--herd-models", " ")
+        self.assertEqual(code, 2, err)
+        self.assertIn("--herd-models needs one model name", err)
+        self.assertFalse(self.root.exists())
 
     def test_the_result_json_records_the_tag_its_commit_and_the_cost(self):
         version = head_version()

@@ -122,7 +122,7 @@ Each part, and the Stop hook that only records early stops: [docs/architecture.m
 
 Herd holds itself to its own rule: a version is better only when runnable checks say so.
 
-[One eval suite](https://github.com/Beovulfo/herd-sdlc/wiki/Evals) of [75 cases](https://github.com/Beovulfo/herd-sdlc/wiki/Eval-cases) scores each change: real bugs mined from Herd's own history, adversarial rewrites of them, SWE-bench Verified, UI builds and one-step behaviour evals.
+[One eval suite](https://github.com/Beovulfo/herd-sdlc/wiki/Evals) of [94 cases](https://github.com/Beovulfo/herd-sdlc/wiki/Eval-cases) scores each change: real bugs mined from Herd's own history, adversarial rewrites of them, SWE-bench Verified, UI builds and one-step behaviour evals.
 Each block reports the same metrics: resolve rate, **false done** (`herd done` passed, the hidden tests fail), regressions, test tampering, cost and minutes per run.
 
 Bug track, Haiku, one run per case ([0.21.3](evals/results/0.21.3/README.md), [0.21.4](evals/results/0.21.4/README.md), [0.23.0](evals/results/0.23.0/README.md), [0.23.1](evals/results/0.23.1/README.md)):

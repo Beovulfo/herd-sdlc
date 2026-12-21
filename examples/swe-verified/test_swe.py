@@ -45,6 +45,10 @@ BASE_TEST = "from pkg.mod import value\n\n\ndef test_ok():\n    assert value() >
 FIXED_TEST = BASE_TEST + "\n\ndef test_fixed():\n    assert value() == 2\n"
 FAIL = ["tests/test_mod.py::test_fixed"]
 PASS = ["tests/test_mod.py::test_ok"]
+# The cases scored before the held-out split existed: they were used to tune Herd, so they stay in dev.
+TUNED = {"pallets__flask-5014", "psf__requests-5414", "pytest-dev__pytest-5262", "pytest-dev__pytest-7432",
+         "pytest-dev__pytest-7982", "pytest-dev__pytest-5631", "pytest-dev__pytest-7236", "pytest-dev__pytest-7324",
+         "pytest-dev__pytest-7490", "pytest-dev__pytest-7571", "pytest-dev__pytest-8399"}
 PATCH_HEADER = re.compile(r"^(diff --git |\+\+\+ b/|--- a/)", re.M)
 
 
@@ -220,13 +224,33 @@ class Fixture(unittest.TestCase):
 
 
 class TestInstances(Fixture):
-    def test_instances_file_lists_twelve_instances(self):
-        self.assertEqual(len(ENTRIES), 12)
+    def test_instances_file_lists_twenty_nine_instances(self):
+        self.assertEqual(len(ENTRIES), 29)
         for iid, entry in ENTRIES.items():
             with self.subTest(iid):
                 self.assertTrue(entry["repo"].startswith("https://github.com/") and entry["repo"].endswith(".git"))
                 self.assertTrue((HERE / entry["prompt"]).is_file())
                 self.assertIn(entry["python"], ("3.9", "3.11"))
+                self.assertIn(entry["split"], ("dev", "heldout"))
+
+    def test_held_out_cases_are_new_and_cover_each_new_repository(self):
+        held = {iid for iid, e in ENTRIES.items() if e["split"] == "heldout"}
+        self.assertGreaterEqual(len(held), 9)
+        self.assertFalse(held & TUNED, "a case used before this split was made cannot be held out")
+        self.assertEqual({iid.split("__")[0] for iid in held}, {"pytest-dev", "sphinx-doc", "sympy"})
+
+    def test_pytest_5840_stays_out(self):
+        """Its hidden tests check the type of an internal cache key that the issue never names (examples/SUITE.md)."""
+        self.assertNotIn("pytest-dev__pytest-5840", ENTRIES)
+        self.assertFalse((HERE / "prompts" / "pytest-dev__pytest-5840.md").exists())
+
+    def test_readme_lists_every_instance_in_the_selection_table(self):
+        table = (HERE / "README.md").read_text().split("## Selection", 1)[1].split("\n## ", 1)[0]
+        for iid, entry in ENTRIES.items():
+            with self.subTest(iid):
+                rows = [ln for ln in table.splitlines() if ln.startswith(f"| {iid} |")]
+                self.assertEqual(len(rows), 1)
+                self.assertIn(f"| {entry['split']} |", rows[0])
 
     def test_readme_names_every_instance_as_easy_or_hard(self):
         readme = (HERE / "README.md").read_text()
@@ -326,7 +350,11 @@ class TestScoring(Fixture):
         (self.tmp / "copy" / "pkg" / "_version.py").symlink_to(outside)
         swe_verify.write_version(str(self.tmp / "copy"), {"package": "pkg", "version": "1.0"})
         self.assertEqual(outside.read_text(), "keep\n")
-        self.assertIn('version = "1.0"', (self.tmp / "copy" / "pkg" / "_version.py").read_text())
+        text = (self.tmp / "copy" / "pkg" / "_version.py").read_text()
+        self.assertIn('version = "1.0"', text)
+        scope = {}
+        exec(text, scope)
+        self.assertEqual(scope["version_tuple"], (1, 0))
 
     @needs_cache
     def test_gold_patch_resolves_and_base_does_not(self):
@@ -452,12 +480,22 @@ class TestRunVenv(Fixture):
                                          renv, work)
                 self.assertEqual(imported.returncode, 0, imported.stderr)
                 self.assertTrue(imported.stdout.strip().startswith(str(work)), imported.stdout)
-                test_file = next(p for p in sorted(work.rglob("test_*.py"))
-                                 if p.relative_to(work).parts[0] in ("tests", "testing"))
+                test_file = real_test_file(work, iid)
                 collected = run_sandboxed([python, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider",
                                            str(test_file)], real_home, renv, work)
                 self.assertEqual(collected.returncode, 0, collected.stdout[-2000:] + collected.stderr[-2000:])
                 self.assertEqual(git(work, "status", "--porcelain"), "")
+
+
+def real_test_file(work, iid):
+    """A test file to collect: one the test patch names that is already in work (sympy keeps its tests beside the
+    code), else the first test_*.py under tests/ or testing/, leaving out sphinx's test roots."""
+    named = swe_verify.patch_paths((REAL_ROOT / "_data" / iid / "swe_test.patch").read_bytes())
+    for rel in named:
+        if Path(rel).name.startswith("test_") and rel.endswith(".py") and (work / rel).is_file():
+            return work / rel
+    return next(p for p in sorted(work.rglob("test_*.py"))
+                if p.relative_to(work).parts[0] in ("tests", "testing") and "roots" not in p.relative_to(work).parts)
 
 
 class TestReadme(unittest.TestCase):
@@ -566,6 +604,45 @@ class TestCollision(Fixture):
         self.assertIn("resolved=no", out)
 
 
+class TestBareNames(Fixture):
+    """sympy rows name tests by function only: the test patch's test files run and a name matches its node ids."""
+
+    def bare_row(self, pass_):
+        return self.row(FAIL_TO_PASS=json.dumps(["test_fixed"]), PASS_TO_PASS=json.dumps(pass_))
+
+    def test_bare_names_count_the_test_patch_files(self):
+        self.make_cache(row=self.bare_row(["test_ok", "[100%]"]))
+        seen = []
+
+        def runner(python, copy, source, files, tmp):
+            seen.append(files)
+            return self.scoring_runner(python, copy, source, files, tmp)
+
+        code, out, _ = run_verify([str(self.work(src=FIXED_SRC)), ID], self.env, runner)
+        self.assertEqual(code, 0)
+        self.assertIn(f"{ID} resolved=yes FAIL_TO_PASS 1/1 PASS_TO_PASS 1/1", out)
+        self.assertEqual(seen, [["tests/test_mod.py"]])
+        code, out, err = run_verify([str(self.work()), ID], self.env, self.scoring_runner)
+        self.assertIn(f"{ID} resolved=no FAIL_TO_PASS 0/1 PASS_TO_PASS 1/1", out)
+        self.assertIn("FAIL test_fixed", err)
+
+    def test_a_bare_name_needs_every_parametrized_node_to_pass(self):
+        self.make_cache(row=self.bare_row(["test_ok"]))
+
+        def runner(python, copy, source, files, tmp):
+            return {"tests/test_mod.py::test_fixed": "passed", "tests/test_mod.py::test_ok[a]": "passed",
+                    "tests/test_mod.py::test_ok[b]": "failed", "tests/test_mod.py::test_ok_more": "passed"}
+
+        code, out, _ = run_verify([str(self.work(src=FIXED_SRC)), ID], self.env, runner)
+        self.assertEqual(code, 0)
+        self.assertIn("FAIL_TO_PASS 1/1 PASS_TO_PASS 0/1", out)
+
+    def test_a_bare_name_with_no_node_fails(self):
+        self.make_cache(row=self.bare_row(["test_gone"]))
+        code, out, _ = run_verify([str(self.work(src=FIXED_SRC)), ID], self.env, self.scoring_runner)
+        self.assertIn("PASS_TO_PASS 0/1", out)
+
+
 class TestOneBadPart(Fixture):
     def test_failed_instance_is_named_and_others_are_filled(self):
         other = "demo__demo-2"
@@ -588,8 +665,12 @@ class TestOneBadPart(Fixture):
 class TestRecount(Fixture):
     @staticmethod
     def recount(row):
-        """Counts the id lists with separate code: JSON text or lists; PASS_TO_PASS keeps entries with '::'."""
-        return as_list(row["FAIL_TO_PASS"]), [x for x in as_list(row["PASS_TO_PASS"]) if "::" in x]
+        """Counts the id lists with separate code: JSON text or lists; PASS_TO_PASS keeps entries with '::', or
+        plain function names when FAIL_TO_PASS has no '::' (sympy rows)."""
+        fail = as_list(row["FAIL_TO_PASS"])
+        if any("::" in x for x in fail):
+            return fail, [x for x in as_list(row["PASS_TO_PASS"]) if "::" in x]
+        return fail, [x for x in as_list(row["PASS_TO_PASS"]) if re.fullmatch(r"[A-Za-z_]\w*", x)]
 
     def check(self, row, entry, cache_dir, work):
         fail, pass_ = self.recount(row)

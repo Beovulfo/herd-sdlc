@@ -67,7 +67,7 @@ The agent also writes its hand-solved cases before any code: `owned/cases` holds
 
 Each verify records how long every criterion and attack check took (`seconds` in `evidence.json`). The report shows each criterion's time as `(N s)`, and `herd verify` prints the total and names any check over 60 s. The time is evidence only: it never fails a criterion.
 
-A limit logged with `herd note --open` gets a number. Once it is resolved, `herd note --fixed --closes N "text"` closes it: it leaves "Not proven" in the final report and the PR, and shows under "Caveats" as closed.
+A limit logged with `herd note --open --limits <criterion id or none>` gets a number. `herd done` refuses while an open note limits a human criterion (rule `open-limits-human`). Once it is resolved, `herd note --fixed --closes N "text"` closes it: it leaves "Not proven" in the final report and the PR, and shows under "Caveats" as closed.
 
 Untrusted input is refused, not tolerated: contradictory entries, or a broken entry that could change a requested answer, end in an error, not a warning with exit 0. The agent then builds, tries to break the result and verifies. No second model reviews the change: bugs outside the attacks and criteria are not caught.
 

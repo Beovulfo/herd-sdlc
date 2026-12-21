@@ -63,8 +63,8 @@ class Repo(unittest.TestCase):
 
 class Closing(Repo):
     def test_closed_note_leaves_not_proven_and_enters_caveats(self):
-        self.ok("note", "--open", "real run not done yet")
-        self.ok("note", "--open", "scale not measured")
+        self.ok("note", "--open", "--limits", "none", "real run not done yet")
+        self.ok("note", "--open", "--limits", "none", "scale not measured")
         self.assertIn("#1", self.ok("note", "--fixed", "--closes", "1", "real run done"))
         report = finish(self.root)
         self.assertNotIn("real run not done yet", report["Not proven"])
@@ -74,8 +74,8 @@ class Closing(Repo):
 
     def test_open_notes_are_numbered_in_note_output_and_status(self):
         self.ok("note", "--found", "a bug")
-        self.assertIn("#1", self.ok("note", "--open", "x"))
-        self.assertIn("#2", self.ok("note", "--open", "y"))
+        self.assertIn("#1", self.ok("note", "--open", "--limits", "none", "x"))
+        self.assertIn("#2", self.ok("note", "--open", "--limits", "none", "y"))
         self.ok("note", "--fixed", "--closes", "1", "z")
         self.assertIn("- open #2: y", self.ok("status"))  # before any evidence too
         self.ok("verify")
@@ -87,8 +87,8 @@ class Closing(Repo):
     def test_pr_body_drops_closed_open_caveat(self):
         sys.path.insert(0, str(HERD.parent))
         import herd as module
-        self.ok("note", "--open", "gone later")
-        self.ok("note", "--open", "still here")
+        self.ok("note", "--open", "--limits", "none", "gone later")
+        self.ok("note", "--open", "--limits", "none", "still here")
         self.ok("note", "--fixed", "--closes", "1", "done")
         self.ok("verify")
         body = module.pr_body(Path(self.root), "t")
@@ -97,7 +97,7 @@ class Closing(Repo):
 
     def test_not_open_or_missing_number_is_refused_with_one_line(self):
         self.assertEqual(len(self.refused("note", "--fixed", "--closes", "1", "z").splitlines()), 1)
-        self.ok("note", "--open", "x")
+        self.ok("note", "--open", "--limits", "none", "x")
         self.ok("note", "--fixed", "--closes", "1", "z")
         for number in ("1", "2", "0"):
             err = self.refused("note", "--fixed", "--closes", number, "again")
@@ -107,7 +107,7 @@ class Closing(Repo):
 
 class BadInput(Repo):
     def test_bad_values_and_wrong_kinds(self):
-        self.ok("note", "--open", "x")
+        self.ok("note", "--open", "--limits", "none", "x")
         for value in ("", " ", "-1", "1.5", "abc", "²", "##1", "1,2", "9" * 5000):
             self.refused("note", "--fixed", "--closes", value, "t")
         for kind in ("--found", "--open", "--tried", "--decision", "--late-red", "--human-change"):
@@ -120,20 +120,20 @@ class BadInput(Repo):
 
 class Collision(Repo):
     def test_same_text_twice_each_counted(self):
-        self.ok("note", "--open", "same")
-        self.assertIn("#2", self.ok("note", "--open", "same"))
+        self.ok("note", "--open", "--limits", "none", "same")
+        self.assertIn("#2", self.ok("note", "--open", "--limits", "none", "same"))
         self.ok("note", "--fixed", "--closes", "1", "one done")
         self.assertEqual(finish(self.root)["Not proven"].count("same"), 1)
 
     def test_closing_twice_is_refused(self):
-        self.ok("note", "--open", "x")
+        self.ok("note", "--open", "--limits", "none", "x")
         self.ok("note", "--fixed", "--closes", "1", "z")
         self.refused("note", "--fixed", "--closes", "1", "other")
 
 
 class OneBadPart(Repo):
     def test_broken_log_line_fails_the_close(self):
-        self.ok("note", "--open", "x")
+        self.ok("note", "--open", "--limits", "none", "x")
         with open(notes_file(self.root), "a") as f:
             f.write("{broken\n")
         self.refused("note", "--fixed", "--closes", "1", "z")
@@ -146,7 +146,7 @@ class Generated(Repo):
         for i in range(steps):
             what = rnd.choice(("open", "open", "close", "close", "found"))
             if what == "open":
-                self.assertIn(f"#{len(model) + 1})", self.ok("note", "--open", f"limit-{seed}-{i}."))
+                self.assertIn(f"#{len(model) + 1})", self.ok("note", "--open", "--limits", "none", f"limit-{seed}-{i}."))
                 model[len(model) + 1] = [f"limit-{seed}-{i}.", False]
             elif what == "found":
                 self.ok("note", "--found", f"bug-{i}")
@@ -182,7 +182,7 @@ class Refusal(Generated):
 class OtherReading(Repo):
     def test_number_with_or_without_hash(self):
         for text in ("a", "b"):
-            self.ok("note", "--open", text)
+            self.ok("note", "--open", "--limits", "none", text)
         self.ok("note", "--fixed", "--closes", "#2", "z")
         self.ok("note", "--fixed", "--closes", "1", "z")
         self.assertIn("nothing open", finish(self.root)["Not proven"])
@@ -197,7 +197,7 @@ class OtherReading(Repo):
 def case(name):
     with tempfile.TemporaryDirectory() as root:
         repo(root)
-        herd(root, "note", "--open", "real run not done yet")
+        herd(root, "note", "--open", "--limits", "none", "real run not done yet")
         if name == "broken":
             with open(notes_file(root), "a") as f:
                 f.write("{broken\n")

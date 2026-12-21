@@ -2901,6 +2901,26 @@ def _check_covered_by(root, slug, attack, check, cid):
     return cid.strip()
 
 
+def _check_limits(root, slug, kind, limits):
+    """The criterion id (or "none") of --limits, or ValueError."""
+    if kind != "open":
+        raise ValueError("--limits goes with --open")
+    if limits.strip().lower() == "none":
+        return "none"
+    crit = load_task(root, slug).get("criteria")
+    ids = [c["id"] for c in crit if isinstance(c, dict) and isinstance(c.get("id"), str)] if isinstance(crit, list) else []
+    if limits.strip() not in ids:
+        raise ValueError(f"--limits {limits.strip() or '(empty)'}: no such criterion in task.toml; give one of "
+                         f"{', '.join(ids) or 'none'}, or none")
+    return limits.strip()
+
+
+def limited_human(root, slug, ev, notes):
+    """Still-open notes that say they leave a human criterion partly unmet: (open note number, criterion id)."""
+    human = {r["id"] for r in ev["results"] if r.get("source") == "human"}
+    return [(i, n["limits"]) for i, n, closer in open_notes(notes) if closer is None and n.get("limits") in human]
+
+
 def _check_expect(root, slug, example, expect, changed):
     """The note fields for --expect and --expect-changed, or ValueError. From the first verify on, the expected
     text is frozen: a different one (or the first one) needs a reason, which the report lists."""
@@ -2970,7 +2990,7 @@ def _check_closes(root, slug, kind, closes):
 
 
 def add_note(root, slug, kind, text, attack=None, check=None, timeout=None, extra=None, refuses=None,  # noqa: C901
-             example=None, covered_by=None, expect=None, expect_changed=None, closes=None, cases=None):
+             example=None, covered_by=None, expect=None, expect_changed=None, closes=None, cases=None, limits=None):
     """Append a note to the task's log: one of NOTE_KINDS (found, fixed, open for a known limit, tried for an
     adversarial attempt, decision, late-red, human-change).
 
@@ -2979,9 +2999,12 @@ def add_note(root, slug, kind, text, attack=None, check=None, timeout=None, extr
     refuses and example are commands that run the program itself (PROGRAM_FLAGS). expect is the text the
     example's stdout must contain; expect_changed is why it differs after the first verify. covered_by is a criterion id
     whose check stands for the attack's command, for the attacks in COVERABLE. closes is the number of the open
-    note that a fixed note resolves. Returns the number of the open note written or closed, else None."""
+    note that a fixed note resolves. limits is the criterion id an open note leaves partly unmet, or "none".
+    Returns the number of the open note written or closed, else None."""
     if kind not in NOTE_KINDS:
         raise ValueError(f"note kind must be one of {NOTE_KINDS}")
+    if limits is not None:
+        limits = _check_limits(root, slug, kind, limits)
     if attack is not None and (kind != "tried" or attack not in ATTACKS):
         raise ValueError(f"--attack goes with --tried and is one of: {', '.join(ATTACKS)}")
     if check is not None and ((attack is None and kind != "fixed") or not check.strip()):
@@ -3026,6 +3049,7 @@ def add_note(root, slug, kind, text, attack=None, check=None, timeout=None, extr
         rec["timeout_s"] = timeout
     rec.update(extra or {})
     rec.update({} if closes is None else {"closes": closes})
+    rec.update({} if limits is None else {"limits": limits})
     with open(d / "notes.jsonl", "a") as f:
         f.write(json.dumps(rec) + "\n")
     return len(open_notes(load_notes(root, slug))) if kind == "open" else closes
@@ -3994,6 +4018,7 @@ RULES = (
     ("request-criterion-missing", "human-criteria", "a success criterion the request lists has no human criterion"),
     ("human-criterion-none", "human-criteria", "a request is recorded and no criterion is a human one (not the quick route)"),
     ("human-check-shared", "human-criteria", "two human criteria share one check command"),
+    ("open-limits-human", "human-criteria", "an open note says it leaves a human criterion partly unmet (`--limits`)"),
     ("attack-incomplete", "attacks", "a standard attack has no passing command and is not n/a"),
     ("program-missing", "attacks", "an attack lacks the program run its route requires (--expect or --refuses)"),
     ("first-verify-attacks", "attacks", "the first verify: standard attacks have no note"),
@@ -4942,17 +4967,48 @@ def done_problems(root, slug, check_regression=True, regression_timeout=None, re
         record = regression_baseline(root, slug)
         if record and record.get("status") == "unavailable":  # never a dead end: take it again from the start commit
             record = _rebuild_baseline(root, slug, record, regression_timeout)
-        if record and record.get("status") == "lazy":  # the suite once, the start commit only for what fails now
-            probs, result = herd_regression.check_lazy(root, record, regression_timeout)
-        else:
-            probs, result = herd_regression.compare(root, record, regression_timeout)
+        probs, result = _suite_problems(root, slug, record, regression_timeout)
         if regression_result is not None:
             regression_result.update(result)
         if not probs and record and record.get("status") in ("recorded", "lazy"):
-            # The suite itself may generate tracked files: never accept stale criterion evidence.
+            # The suite itself may generate tracked files: never accept stale criterion evidence. The added test
+            # files already ran in the suite, so they are not run a third time.
             git_state(root, fresh=True)
-            probs = problems(root, slug)
+            probs = problems(root, slug, added_tests=False)
     return probs
+
+
+def _suite_problems(root, slug, record, timeout):
+    """The regression check of `herd done`: (refusals, the result regression.json keeps)."""
+    files = herd_regression.fingerprint(root) if record and record.get("status") in ("recorded", "lazy") else None
+    earlier = _reusable_suite_run(root, slug, record, files)
+    if earlier:  # the same files already passed the suite: a commit of them does not run it again
+        return [], dict(earlier, reused_from=earlier.get("at"))
+    if record and record.get("status") == "lazy":  # the suite once, the start commit only for what fails now
+        probs, result = herd_regression.check_lazy(root, record, timeout)
+    else:
+        probs, result = herd_regression.compare(root, record, timeout)
+    if files and not probs and result.get("status") == "recorded":
+        result = dict(result, files=files, start=_suite_key(record), at=now())
+    return probs, result
+
+
+def _suite_key(record):
+    """What a suite run's verdict depends on besides the files: the frozen command and the start it is compared to."""
+    return hashlib.sha256(json.dumps([record.get("spec"), record.get("commit"), record.get("tests")],
+                                     sort_keys=True).encode()).hexdigest()
+
+
+def _reusable_suite_run(root, slug, record, files):
+    """The task's last passing suite run (regression.json) when it ran on exactly these files against the same
+    baseline, else None: `herd done` after committing verified work then skips a second full run."""
+    if not files:
+        return None
+    last = _state(Path(_dir(root, slug)) / "regression.json", {}) or {}
+    if (isinstance(last, dict) and last.get("status") == "recorded" and last.get("files") == files
+            and last.get("start") == _suite_key(record)):
+        return last
+    return None
 
 
 def status_line(root, slug, record):
@@ -4984,8 +5040,14 @@ def regression_baseline(root, slug):
     return _state(_dir(root, slug) / "start.json", {}).get("regression")
 
 
-def problems(root, slug):  # noqa: C901
-    """Reasons the task is not done, from stored evidence. Empty list means done."""
+def problems(root, slug, added_tests=True):
+    """Reasons the task is not done, from stored evidence. Empty list means done. The added test files run last, and
+    only when nothing cheaper refuses (added_tests False: not at all, after a suite run that covered them)."""
+    with contextlib.nullcontext() if _once is not None else git_state_once():  # one git status for every rule
+        return _problems(root, slug, added_tests)
+
+
+def _problems(root, slug, added_tests):  # noqa: C901
     ev = load_evidence(root, slug)
     if ev is None:
         return ["no evidence yet: run `herd verify`"] if rule_on("no-evidence") else []
@@ -5018,11 +5080,8 @@ def problems(root, slug):  # noqa: C901
         out.append("no criterion is proven: none has a check that ran and passed; give the criteria runnable checks")
     notes = load_notes(root, slug)
     start = _state(Path(_dir(root, slug)) / "start.json", {})  # Path: tests mock _dir with a str
-    with contextlib.nullcontext() if _once is not None else git_state_once():  # one git status for both rules
-        if rule_on("added-tests-failing"):
-            out += added_tests_failing(root, start)
-        if rule_on("existing-tests-changed"):
-            out += weakened_lines(root, slug, start, notes)
+    if rule_on("existing-tests-changed"):
+        out += weakened_lines(root, slug, start, notes)
     code = _early_code(ev)
     if ev.get("red_unreadable") and rule_on("red-files-lost"):
         lost = ev["red_unreadable"] if isinstance(ev["red_unreadable"], list) else ["red.json or frozen.json"]
@@ -5059,6 +5118,9 @@ def problems(root, slug):  # noqa: C901
             and not any(n["kind"] == "human-change" for n in notes) and rule_on("human-criterion-none")):  # the human spoke
         out.append(NO_HUMAN)
     out += [_shared_line(ids) for ids in shared_human_checks(ev["results"])] if rule_on("human-check-shared") else []
+    out += [f"open #{i} says {cid} is not fully met, and {cid} is a human criterion: meet it and close the note "
+            f"(`herd note --fixed --closes {i} \"<what changed>\"`), or stop and report the task not done"
+            for i, cid in limited_human(root, slug, ev, notes)] if rule_on("open-limits-human") else []
     if ev.get("route") == "quick" and rule_on("quick-red-unproven") and not any(n["kind"] == "late-red" for n in notes):
         out += _quick_red_lines(ev)
     if ev.get("route") not in LIGHT_ROUTES:
@@ -5071,6 +5133,8 @@ def problems(root, slug):  # noqa: C901
     if ev.get("route") == "docs" and (ev.get("red") or {}).get("failed") == 0 and rule_on("docs-red-failed"):
         out.append("docs route: no check failed at the first verify, so the checks do not show the docs changed: "
                    "write a check that fails before the edit (a grep for the new text)")
+    if added_tests and not out and rule_on("added-tests-failing"):  # the slowest rule: it runs test files
+        out += added_tests_failing(root, start)
     return out
 
 
@@ -5150,7 +5214,7 @@ def _slug_arg(root, args, none_ok=False):
 USAGE = {
     "init": 'herd init <slug> "<goal>" [--request "<message>"] [--standard | --quick "<check>" | --fix "<check>" | --docs "<check>"] [--worktree] [--branch <name>]   (the route is the one `herd triage` suggests; --standard overrides it)',
     "check": "herd check [slug]",
-    "note": 'herd note --found|--fixed [--closes N (the open note it resolves)]|--open|--decision|--late-red|--human-change|--owned-changed|--test-change|--tried [--attack bad-input|collision|one-bad-part|recount|refusal|other-reading --check "<command>" [--timeout S] | --covered-by <criterion id> (recount, refusal, other-reading) [--refuses "<command>"] [--example "<command>" [--cases DIR (inside owned/, each {in} a case)] | --expect "<text>" [--expect-changed "<reason>"]]] "text"',
+    "note": 'herd note --found|--fixed [--closes N (the open note it resolves)]|--open --limits <criterion id or none>|--decision|--late-red|--human-change|--owned-changed|--test-change|--tried [--attack bad-input|collision|one-bad-part|recount|refusal|other-reading --check "<command>" [--timeout S] | --covered-by <criterion id> (recount, refusal, other-reading) [--refuses "<command>"] [--example "<command>" [--cases DIR (inside owned/, each {in} a case)] | --expect "<text>" [--expect-changed "<reason>"]]] "text"',
     "detect": "herd detect",
     "preflight": "herd preflight   (report project commands and missing declared environment prerequisites; read-only)",
     "lint": "herd lint [--suggest]   (without --suggest: the PostToolUse hook, reads hook JSON on stdin)",
@@ -5224,7 +5288,7 @@ def _note_command(root, args):
              "--decision": "decision", "--late-red": "late-red", "--human-change": "human-change",
              "--owned-changed": "owned-changed", "--test-change": "test-change"}
     opts = {}
-    for name in ("attack", "check", "timeout", "covered_by", "expect", "expect_changed", "closes", "cases",
+    for name in ("attack", "check", "timeout", "covered_by", "expect", "expect_changed", "closes", "cases", "limits",
                  *PROGRAM_FLAGS):
         opts[name], args = _opt(args, f"--{name.replace('_', '-')}")
     try:
@@ -5242,6 +5306,10 @@ def _note_command(root, args):
     if len(rest) != 1:
         raise UsageError(f"unexpected argument `{rest[1]}`: quote the text as one argument" if rest
                          else "no note text")
+    if kinds[flags[0]] == "open" and opts["limits"] is None:
+        raise UsageError("--open needs --limits: the criterion this limit leaves partly unmet (--limits C1), or "
+                         "--limits none when it leaves every criterion met; `herd done` refuses while an open note "
+                         "limits a human criterion")
     number = add_note(root, _slug_arg(root, []), kinds[flags[0]], rest[0], **opts)
     check = opts["check"]
     for cmd in ([check] if check and vacuous(check) else []) + [opts[k] for k in PROGRAM_FLAGS if opts[k] and vacuous_program(opts[k])]:

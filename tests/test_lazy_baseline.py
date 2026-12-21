@@ -244,3 +244,141 @@ class TestMangle(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+VERSION_TEST = """import json
+import unittest
+from pathlib import Path
+
+
+class V(unittest.TestCase):
+    def test_readme_names_the_version(self):
+        version = json.loads(Path("VERSION.json").read_text())["version"]
+        self.assertIn(version, Path("README.md").read_text())
+"""
+
+
+class TestFirstFiles(Repo):
+    """0.24.11: the test files that name a changed docs or config file run before the whole suite. In the 0.24.10
+    smoke, three runs bumped a version file but not the README and waited 1.5 to 3.5 minutes for the suite to say so."""
+
+    def setUp(self):
+        super().setUp()
+        (self.root / "VERSION.json").write_text('{"version": "1.0"}\n')
+        (self.root / "README.md").write_text("Version 1.0\n")
+        (self.root / "tests" / "test_version.py").write_text(VERSION_TEST)
+        (self.root / "tests" / "test_slow.py").write_text(
+            "import time, unittest\n\n\nclass S(unittest.TestCase):\n    def test_s(self):\n        time.sleep(4)\n")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", "version")
+        self.head = git(self.root, "rev-parse", "HEAD")
+
+    def test_a_regression_in_a_file_naming_the_changed_file_refuses_before_the_suite(self):
+        self.record()
+        (self.root / "VERSION.json").write_text('{"version": "1.1"}\n')
+        began = time.monotonic()
+        probs, result = self.done()
+        self.assertLess(time.monotonic() - began, 3.5)  # the whole suite sleeps 4 s
+        self.assertEqual(probs, ["existing test regressed: tests.test_version.V.test_readme_names_the_version (failed)"])
+        self.assertEqual(result["first"], ["tests.test_version"])
+
+    def test_the_same_regression_from_the_whole_suite_when_nothing_names_the_file(self):
+        self.record()
+        (self.root / "tests" / "test_version.py").write_text(VERSION_TEST.replace('"VERSION.json"', '"VER" + "SION.json"'))
+        git(self.root, "commit", "-qam", "the test no longer names the file")
+        self.head, self.start = git(self.root, "rev-parse", "HEAD"), None
+        self.record()
+        (self.root / "VERSION.json").write_text('{"version": "1.1"}\n')
+        probs, result = self.done()
+        self.assertEqual(probs, ["existing test regressed: tests.test_version.V.test_readme_names_the_version (failed)"])
+        self.assertNotIn("first", result)
+
+    def test_a_failure_already_there_at_start_does_not_refuse_and_the_suite_still_runs(self):
+        (self.root / "README.md").write_text("no version\n")
+        git(self.root, "commit", "-qam", "readme loses the version")
+        self.head = git(self.root, "rev-parse", "HEAD")
+        self.record()
+        (self.root / "VERSION.json").write_text('{"version": "1.1"}\n')
+        (self.root / "mod.py").write_text("A = 2\nB = 1\nOLD = 0\n")  # a regression only the whole suite sees
+        probs, result = self.done()
+        self.assertEqual(probs, ["existing test regressed: tests.test_m.T.test_a (failed)"])
+        self.assertNotIn("first", result)
+
+    def test_which_files_run_first(self):
+        spec = self.record()["spec"]
+        self.assertEqual(r.first_files(self.root, spec, ["VERSION.json"]), ["tests.test_version"])
+        self.assertEqual(r.first_files(self.root, spec, ["mod.py"]), [])  # code: the whole suite covers it
+        self.assertEqual(r.first_files(self.root, spec, [".herd/tasks/t/VERSION.json"]), [])
+        (self.root / "tests" / "test_big.py").write_text(VERSION_TEST + "#" * r.QUICK_SIZE)
+        self.assertEqual(r.first_files(self.root, spec, ["VERSION.json"]), ["tests.test_version"])
+        self.assertEqual(r.first_files(self.root, dict(spec, select="pytest"), ["VERSION.json"]),
+                         ["tests/test_version.py"])
+        self.assertEqual(r.first_files(self.root, {"command": "make test"}, ["VERSION.json"]), [])
+
+
+class TestReuse(Repo):
+    """0.24.11: `herd done` after a commit of files that already passed the suite does not run it again (herd-173 in
+    the 0.24.10 smoke: 256 s twice)."""
+
+    def setUp(self):
+        super().setUp()
+        herd.init_task(self.root, "t", "goal", quick_check="true")
+        (self.root / "mod.py").write_text("A = 1\nB = 1\nOLD = 0\nNEW = 1\n")
+
+    def done(self):
+        result = {}
+        with mock.patch.object(herd, "problems", return_value=[]):
+            probs = herd.done_problems(self.root, "t", regression_result=result)
+        (self.root / ".herd" / "tasks" / "t" / "regression.json").write_text(herd.json.dumps(result))  # as herd done
+        return probs, result
+
+    def test_a_commit_of_the_same_files_reuses_the_passing_run(self):
+        self.assertEqual(self.done()[0], [])
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", "work")
+        with mock.patch.object(herd.herd_regression, "check_lazy", side_effect=AssertionError("ran again")):
+            probs, result = self.done()
+        self.assertEqual(probs, [])
+        self.assertTrue(result["reused_from"])
+
+    def test_a_changed_file_runs_the_suite_again(self):
+        self.assertEqual(self.done()[0], [])
+        (self.root / "mod.py").write_text("A = 2\nB = 1\nOLD = 0\n")
+        self.assertEqual(self.done()[0], ["existing test regressed: tests.test_m.T.test_a (failed)"])
+        (self.root / "mod.py").write_text("A = 1\nB = 1\nOLD = 0\nNEW = 1\n")  # back as it passed: the refusal is not kept
+        with mock.patch.object(herd.herd_regression, "check_lazy", wraps=herd.herd_regression.check_lazy) as ran:
+            self.assertEqual(self.done()[0], [])
+        self.assertEqual(ran.call_count, 1)
+
+    def test_an_untracked_file_changes_what_the_suite_sees(self):
+        before = r.fingerprint(self.root)
+        (self.root / "tests" / "test_new.py").write_text("")
+        self.assertNotEqual(r.fingerprint(self.root), before)
+        (self.root / "tests" / "test_new.py").unlink()
+        (self.root / ".herd" / "scratch").write_text("x")  # Herd's own state does not count
+        self.assertEqual(r.fingerprint(self.root), before)
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", "work")
+        self.assertEqual(r.fingerprint(self.root), before)
+
+    def test_after_the_suite_the_added_test_files_do_not_run_again(self):
+        with mock.patch.object(herd, "problems", return_value=[]) as rules:
+            herd.done_problems(self.root, "t")
+        self.assertEqual([c.kwargs.get("added_tests", True) for c in rules.call_args_list], [True, False])
+
+
+class TestCheapRulesFirst(unittest.TestCase):
+    """0.24.11: the added test files are the slowest rule; they run only when nothing cheaper refuses (herd-173 waited
+    112 s for them before a changed criterion check refused it)."""
+
+    def rules(self, status, **kw):
+        ev = {"results": [{"id": "C1", "status": status, "text": "x"}], "route": "quick"}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(herd, "load_evidence", return_value=ev), \
+                mock.patch.object(herd, "_stale", return_value=False), \
+                mock.patch.object(herd, "added_tests_failing", return_value=["added"]) as added:
+            return herd.problems(tmp, "t", **kw), added.called
+
+    def test_order(self):
+        self.assertEqual(self.rules("failing"), (["C1 is failing: x"], False))
+        self.assertEqual(self.rules("passing"), (["added"], True))
+        self.assertEqual(self.rules("passing", added_tests=False), ([], False))

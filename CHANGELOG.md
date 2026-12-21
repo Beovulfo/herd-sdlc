@@ -2,6 +2,24 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.24.11
+
+`herd done` stops repeating work (the 0.24.10 smoke).
+
+- The task's added or changed test files, the slowest evidence rule, run last and only when no cheaper rule refuses,
+  and not again after the suite, which already ran them. A passing `herd done` ran them three times; herd-173 waited
+  112 s for them before a changed criterion check refused it.
+- A `herd done` on exactly the files that last passed the suite (by content, outside `.herd`) reuses that run. After
+  a pass on uncommitted work, herd-173 committed and paid 256 s for the same suite again.
+- Before the whole suite, the small test files whose text names a changed docs or config file run first (at most 8,
+  30 s), and a regression among them refuses at once. Three smoke runs bumped `plugin.json` but not the README and
+  waited 1.5 to 3.5 minutes for the suite to say so; those tests take about 0.2 s.
+- `herd note --open` needs `--limits <criterion id>` or `--limits none`, and `herd done` refuses while an open
+  note limits a human criterion (rule `open-limits-human`, group human-criteria). herd-173's agent logged that printf
+  with a redirect still counted as evidence, against its human criterion C1, and Herd said done.
+- Skills: the criteria skill asks for the kept case the change touches most (herd-184 tested a pushed `feature`
+  branch, not a pushed task branch, and broke the latter); the run and evidence skills name `--limits`.
+
 ## 0.24.10
 
 Faster `herd done`, and the eval stops asking agents for extra full-suite runs.

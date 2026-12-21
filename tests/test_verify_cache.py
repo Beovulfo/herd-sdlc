@@ -73,7 +73,7 @@ class TestSkip(Case):
         self.git("add", "-A", "--", "app.py")
         self.git("commit", "-q", "-m", "app")
         for kind in ("--found", "--fixed", "--open", "--decision", "--tried"):
-            run_herd(self.root, "note", kind, "x")
+            run_herd(self.root, "note", kind, *(["--limits", "none"] if kind == "--open" else []), "x")
         self.assertEqual(self.verify()[0], 0)
 
     def git(self, *args):

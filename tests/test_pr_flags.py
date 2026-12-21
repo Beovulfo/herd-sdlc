@@ -295,7 +295,7 @@ class TestRefresh(Refresh):
 
     def test_a_skipped_verify_refreshes_too_and_shows_a_closed_note_gone(self):
         record(self.repo)
-        self.repo.herd("note", "--open", "limit-xyz")
+        self.repo.herd("note", "--open", "--limits", "none", "limit-xyz")
         self.verify()
         self.assertIn("Open caveat: limit-xyz", body(self.repo))
         self.repo.herd("note", "--fixed", "--closes", "1", "resolved")

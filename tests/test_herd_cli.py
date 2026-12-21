@@ -737,7 +737,7 @@ class TestNotes(Base):
         run = lambda *a: run_herd(self.root, *a)
         self.task()
         for flag, kind in (("--found", "found"), ("--fixed", "fixed"), ("--open", "open"), ("--tried", "tried")):
-            p = run("note", flag, f"a {kind} note")
+            p = run("note", flag, *(["--limits", "none"] if flag == "--open" else []), f"a {kind} note")
             self.assertEqual(p.returncode, 0, p.stderr)
             self.assertIn(kind, p.stdout)
         self.assertEqual([n["kind"] for n in herd.load_notes(self.root, "t1")], ["found", "fixed", "open", "tried"])
@@ -2138,7 +2138,9 @@ class TestBudgets(Base):
     # (3) short skills, rare parts in reference files read only when needed
     def test_skill_word_budgets(self):
         # quality first: 0.3.1 raised run from 800 when the break-it attacks moved back into it
-        budget = {"run": 1120, "criteria": 680, "evidence": 555}  # 0.4.0: rules the CLI enforces left the skill;
+        budget = {"run": 1145, "criteria": 710, "evidence": 560}  # 0.4.0: rules the CLI enforces left the skill;
+        # 0.24.11: run +25 and evidence +5 for `--open --limits`, criteria +30 for the kept case the change touches
+        # (herd-173 and herd-184 false dones in the 0.24.10 smoke)
         # 0.5.0: +10 for resuming from the stop record; 0.6.0: +15 for the guard rule; 0.9.0: criteria +30 for `inputs`;
         # 0.10.0: criteria +20 for the top-level [[inputs]] example (a Haiku run put `inputs` inside [[criteria]])
         # 0.12.9: criteria +45 for `readings` (a sentence and an example line)

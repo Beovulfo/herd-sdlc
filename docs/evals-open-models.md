@@ -68,11 +68,24 @@ the model worked in. Rescoring it is free:
 
 ## Other models and servers
 
+- llama.cpp's `llama-server`, for example the one Unsloth installs at `~/.unsloth/llama.cpp/llama-server`. Give the
+  model a short name with `--alias` and pass the same name to the script:
+
+      llama-server -m <model>.gguf --alias qwen4-35b-a3b -c 65536 --jinja --port 1234
+      python3 evals/open_model.py --model qwen4-35b-a3b
 - Another model: `python3 evals/open_model.py --model <name as LM Studio lists it>`.
 - Ollama: `python3 evals/open_model.py --base-url http://localhost:11434 --model qwen4:35b-a3b-q4_K_M`, with the
   server started as `OLLAMA_CONTEXT_LENGTH=65536 ollama serve`.
 - Another case: `--eval red_first` or `--eval finish`. They do much more work per run. `python3 evals/run.py --list`
   shows every eval.
+
+## A measured run
+
+2026-12-21, Herd 0.24.12, Apple M1 Max with 32 GB: Unsloth's `Qwen4-35B-A3B` GGUF at UD-IQ2_M under `llama-server`
+(64k context), `task_init` passed 1/1 in about 4 minutes: 12 turns, 10 tool calls, no tool errors. Reading Claude
+Code's first prompt (about 26.5k tokens) took about 70 s at about 375 tokens/s; writing ran at 35 to 44 tokens/s. A
+21 GB model that did not fit in GPU memory was far slower (about 2 tokens/s), too slow for the 30-minute limit: pick
+a quantization that fits.
 
 ## Limits
 

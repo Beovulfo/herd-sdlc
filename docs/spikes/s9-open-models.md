@@ -10,8 +10,12 @@ Date: 2026-12-21. Claude Code 2.1.353, Herd 0.24.12. Experimental branch, not me
 - 2026-12-21: branch `claude/project-thread-2lkwu9` (experiment, not for main). Plumbing checked with a scripted
   server (below). Quick start and `evals/open_model.py` ready. Full unit suite passes except the three supervise
   signal tests that fail only in the cloud container.
-- 2026-12-21: first real smoke run started on a Mac with an Unsloth GGUF (Inkling-2-Mini, UD-Q8_K_XL), one
-  `task_init` run. Result: pending.
+- 2026-12-21: first real run, `task_init` on Qwen4-35B-A3B (Unsloth GGUF, UD-IQ2_M) under llama.cpp `llama-server`
+  on an M1 Max with 32 GB, through `evals/open_model.py` unchanged: passed 1/1 in about 4 minutes (12 turns, 10 tool
+  calls, no tool errors). The model invoked the `herd:run` skill, ran `herd preflight`, `herd status`, `herd init`
+  and then `herd triage`, one step more than the prompt allowed (the scorer does not check that). The cost in the
+  result (0.40 USD) is Claude Code's fallback estimate, not a charge. Inkling-2-Mini (UD-Q8_K_XL, 21 GB) did not fit
+  in GPU memory and ran at about 2 tokens/s with part of it on the CPU, too slow to finish; it was not scored.
 
 ## How it runs
 
@@ -62,7 +66,12 @@ Still open, in order of need:
    48 GB of memory, LM Studio's is set per load, and both ask for more for Claude Code; the quick start loads 64k. Bug-track runs will need more; measure the peak per case.
 4. Cost and speed. The reported cost is a fallback estimate, and Ollama has no prompt caching, so every turn
    re-reads the whole prompt. Compare open-model runs on wall time and turns, not on cost.
-5. A clearer refusal. When the session's model is not Claude and `herd.toml` names a Claude tier, `herd init` could
+5. `herd status` before `herd init` printed "Herd has not seen this session's model", so it asked for a designer
+   subagent although the session already runs the named model. After init it recognises the model (checked with
+   the scripted server). Whether `herd done` accepts a real open-model design is untested: `task_init` stops before it.
+6. Eval isolation. The run's Claude Code listed the user's claude.ai connectors at startup (it called none).
+   `--strict-mcp-config` in the run command would leave them out; it would change every eval run, so it is not done here.
+7. A clearer refusal. When the session's model is not Claude and `herd.toml` names a Claude tier, `herd init` could
    say so at once instead of `herd done` refusing at the end. Not built: it would be a plugin change (version bump)
    for an experiment.
 

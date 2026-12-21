@@ -72,6 +72,9 @@ def parse(argv):
     ap.add_argument("--results", default=str(HERE / "results"), metavar="DIR")
     ap.add_argument("--evals", default=str(HERE), metavar="DIR", help="the eval folders (tests use a temp folder)")
     ap.add_argument("--python", metavar="DIR", help="a Python install to copy into each run (see run_leg.py)")
+    ap.add_argument("--herd-models", metavar="MODEL",
+                    help="set herd.toml [models] design and build to MODEL in each run, for a model that is not "
+                         "Claude (docs/evals-open-models.md); the fixture's other herd.toml tables stay")
     ap.add_argument("--overwrite", action="store_true", help="replace an existing result file")
     ap.add_argument("--dry-run", action="store_true", help="print the commands; start nothing, write nothing")
     return ap.parse_args(argv)
@@ -330,7 +333,12 @@ def leg_namespace(ev, ns, n):
             "--budget", str(ns.max_usd / n)]
     if ns.python:
         argv += ["--python", ns.python]
-    return run_leg.parse(argv)
+    if ns.herd_models is not None:
+        argv += ["--herd-models", ns.herd_models]
+    leg = run_leg.parse(argv)
+    if leg.herd_models is not None and (problem := run_leg.herd_models_problem(leg)):
+        raise Refused(problem)
+    return leg
 
 
 def check_root(root, env):

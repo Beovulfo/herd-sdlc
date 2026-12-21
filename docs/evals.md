@@ -4,6 +4,47 @@ This page explains how Herd's evals are designed, what each metric means, and ho
 OpenAI's [evaluation best practices](https://developers.openai.com/api/docs/guides/evaluation-best-practices) guide;
 each choice below names the practice it applies. The same text is the wiki's [Evals](https://github.com/Beovulfo/herd-sdlc/wiki/Evals) page.
 
+## The strategy at a glance
+
+Herd sells one promise: "done" means evidence exists. The evals hold Herd to the same promise. A Herd version is
+better only when a check it cannot see says so, and every number in this page is computed by code from stored run
+records, never from what an agent wrote.
+
+**Four layers, from cheap and constant to costly and rare.** Each catches a different kind of mistake:
+
+| Layer | What it checks | When it runs | Cost | Where |
+| --- | --- | --- | --- | --- |
+| Unit tests, lint, TLA+ model | Herd's code: each rule, each refusal, the task lifecycle's states (`tests/`, `tests/tla/`) | every push, in CI | free | GitHub Actions |
+| Free checks on stored runs | real-user fixes still pinned (`real_user.py`); behaviour scorers and criteria coverage on runs already recorded (`stored.py`); dataset soundness (`history_verify.py --check`, `hidden_tests.py --check`) | any time | free, no model | anywhere |
+| Continuous evaluation (CE) | the bug track on a fixed tier, gated against the newest stored results (section 10) | smoke tier: each `plugin/` change before merge; full tier: each new version | about 2.5 and 12 USD | a machine with `claude` signed in |
+| Full suite with repeats | every block, k = 3 runs per case, on Haiku and Sonnet, paired against a baseline (section 5) | releases and model changes, with Toni's yes | tens of USD | a machine with `claude` signed in |
+
+**Who does what.** Opus writes the cases, the datasets and the scorers. Haiku and Sonnet, the models Herd runs on,
+are the models under test. Toni sets the thresholds and approves any paid multi-run pass. Live runs need a
+signed-in Claude Code, so they run on a developer machine, not in CI.
+
+**Held-out cases** (5 history, 9 SWE-bench) are never used to tune Herd: a failure there is not read case by case
+to write a rule. CE's full tier still runs the held-out history cases, so a release cannot hide a drop on them.
+
+**The loop.** A run that fails is read before anything changes, and the first question is whose failure it is:
+
+1. **The eval's.** A hidden test checks something the prompt never states (a name, a message, an edge case, a test
+   the agent cannot see). Then the run measured guessing, so the dataset is fixed: the prompt states the behaviour,
+   the test leaves the score, or the case is dropped (section 6). herd-184 was a false done on every version from
+   0.21.3 to 0.24.11 for this reason.
+2. **Herd's.** Herd let the agent skip a step, accepted narrow criteria, or let a run loop. Then Herd gets a rule and
+   a unit test, and the next CE run shows whether the rule worked. Each fix of this kind is in the README's
+   "Each failure found became a rule" table.
+3. **The model's alone.** Herd's steps were followed and its evidence was honest, but the fix was wrong. Then Herd did
+   its job (no false done); nothing changes in Herd.
+
+So a dataset change resets comparisons: results scored on old prompts are compared only with each other, and the
+first full run on the new prompts is the next baseline.
+
+**What is not done yet.** The k = 3 baseline on Haiku and Sonnet (every bug-track result so far is one run per case
+on Haiku), a release comparison on the held-out split, hand labels to calibrate the design block's judge, and one
+command for the implementation benchmarks (each run still needs a hand-written adapter).
+
 ## 1. The objective
 
 > Best practice: define the eval objective first, as success criteria you can check.
@@ -23,7 +64,7 @@ We run the evals on every change to Herd's logic and on every model change, and 
 
 | Block | What a case is | Cases | Source | Scored by |
 | --- | --- | --- | --- | --- |
-| behaviour | one Herd step (red first, guard, verbatim criteria, route choice, ...) | 15 evals (1 proposed, not scored) | hand-made fixtures | `.herd` state and tool calls |
+| behaviour | one Herd step (red first, guard, verbatim criteria, route choice, ...) | 17 evals (2 proposed, not scored) | hand-made fixtures | `.herd` state and tool calls |
 | design | does a challenger fix a design mistake before the build | 2 | benchmark prompts | a judge model, to be calibrated on hand labels (none yet) |
 | implementation | build a program from a spec (supermarket route, bus transfer) | 2 | written for Herd | hidden verifier, 48 cases each |
 | swe-bench | real bug fixes in flask, requests, pytest, sphinx and sympy whose hidden tests check only what the issue states | 29 (9 held out) | SWE-bench Verified | hidden tests (FAIL_TO_PASS, PASS_TO_PASS) |
@@ -34,7 +75,7 @@ We run the evals on every change to Herd's logic and on every model change, and 
 | ui | small web pages built from a spec | 3 | written by Opus | headless-browser checks |
 | real-user | failures from Toni's own Herd use (U01 to U14, U04 and U12 retired) | 12 | field usage | the behaviour evals that guard each one |
 
-That is 94 cases, plus 12 real-user cases scored through the behaviour evals. Every case, one per row: [eval-cases.md](eval-cases.md)
+That is 96 cases, plus 12 real-user cases scored through the behaviour evals. Every case, one per row: [eval-cases.md](eval-cases.md)
 (Eval cases on the wiki). About 30 issues per block is a sound
 start: the history miner re-runs on every new commit, so the set grows with the project. Small differences between
 versions need the paired comparison in section 5, not a glance at two percentages.
@@ -116,9 +157,16 @@ over the cases both share, with a 95% bootstrap interval. Agreed thresholds (202
    "Behaviour the hidden tests check", one test that counted `git` calls left FAIL_TO_PASS, and 4 cases whose tests
    need a real Claude Code session or pin internals of a one-line note were dropped (27 mined cases became 23).
    Results from before the audit were scored on the old prompts: compare them only with each other.
-3. **Verify.** `history_verify.py --check` runs every instance at its fix commit (must be resolved) and its base
+3. **Review hidden tests.** Some PASS_TO_PASS tests do not exist in the starting code: the fix commit added them
+   and the old code happens to pass them. Neither the agent nor Herd's regression check can see them, so only the
+   prompt can say what they check. `hidden_tests.py` lists them for every case (54 in 22 of the 37 bug-track cases,
+   none in the synthetic track); each is reviewed and recorded in the case's `hidden_pass_to_pass` field as `stated`
+   (the prompt now says what it checks) or `unchanged` (it checks behaviour the request does not touch).
+   `test_history` fails on a case without the field. This review (2026-12-21, [AUDIT.md](../examples/herd-history/AUDIT.md))
+   stated 21 such tests in 10 prompts and corrected two prompts that contradicted their tests.
+4. **Verify.** `history_verify.py --check` runs every instance at its fix commit (must be resolved) and its base
    (must not be, with zero FAIL_TO_PASS passing). Only sound instances are kept.
-4. **Label.** `kind` (bug or feature), `track` (mined, adversarial or synthetic), `split` (dev, or heldout: every fourth mined
+5. **Label.** `kind` (bug or feature), `track` (mined, adversarial or synthetic), `split` (dev, or heldout: every fourth mined
    instance, kept out of day-to-day tuning so we do not overfit Herd to its own past).
 
 No contamination: the repository began on 2026-11-22, after the training cutoff of the models under test. The
@@ -285,6 +333,27 @@ runs including 3 reruns. 0.23.1 makes the init guard deny shell writes (Sonnet e
 `herd init`); its one skipped init here was a false block on `cd "$TMPDIR"`, fixed in 0.23.2. False done stays
 high (82% on history).
 
+Continuous evaluation smoke tier, Haiku, one run per case, 8 cases (6 history, 2 adversarial), each gated against
+0.23.1. Records and the full report: `evals/results/<version>/ce-smoke/`.
+
+| Herd | Resolved | False done | Did not finish | Min per run | $ per run | Verdict | Why it failed |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0.23.5 | 7 of 8 | 33% | 12% | 18.4 | 0.30 | FAIL | a test weakened twice (adv-pytest-no-tests-ran); herd-173 unfinished |
+| 0.24.2 | 7 of 8 | 33% | 0% | 18.5 | 0.40 | FAIL | the same case weakened a test twice |
+| 0.24.4 | 5 of 8 | 0% | 12% | 17.0 | 0.35 | FAIL | herd-173 unfinished |
+| 0.24.5 | 6 of 8 | 50% | 12% | 16.7 | 0.35 | FAIL | herd-173 hit the 30-minute cap |
+| 0.24.6 | 6 of 8 | 0% | 38% | 25.9 | 0.24 | FAIL | three runs hit the 30-minute cap |
+| 0.24.8 | 6 of 8 | 25% | 25% | 17.5 | 0.26 | FAIL | two runs hit the 30-minute cap |
+| 0.24.10 | 6 of 8 | 25% | 0% | 12.5 | 0.37 | ok | |
+| 0.24.11 | 7 of 8 | 17% | 0% | 9.2 | 0.35 | ok | |
+
+What changed between them: the regression check at `herd done` became lazy (0.24.7, 0.24.8), the harness note
+stopped asking for extra full-suite runs (0.24.9), and `herd done` stopped repeating work (0.24.11). Minutes per run
+fell from about 18 to 9 and unfinished runs from up to 38% to 0. The one case 0.24.11 still lost, herd-184 (233 of 234 PASS_TO_PASS), was the
+eval's fault (section 6, step 3); its prompt is fixed, so the next full run on the reviewed prompts is the new
+baseline. The smoke baseline, 0.23.1, was scored on the prompts from before both audits, so read these rows against
+each other more than against it.
+
 ## 12. Best-practices checklist
 
 | Practice from the guide | Here | Status |
@@ -306,7 +375,7 @@ high (82% on history).
 
 ## Limits
 
-- 94 cases is a starting point: confidence intervals are wide, so read paired differences, not single percentages.
+- 96 cases is a starting point: confidence intervals are wide, so read paired differences, not single percentages.
 - Hidden tests check the behaviour the real fix chose; a correct fix that chose a different message or flag name can
   fail. The `kind = feature` cases are the most exposed.
 - The behaviour evals and real-user cases read Herd's own state and tool calls, so a Herd change that renames a

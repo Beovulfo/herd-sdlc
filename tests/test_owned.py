@@ -508,7 +508,7 @@ class TestOwnedDocs(unittest.TestCase):
         self.assertIn("--cases", next(line for line in run.splitlines() if line.startswith("3. **Break it**")))
 
     def test_owned_docs_user_docs_and_version(self):
-        for name in ("README.md", "docs/how-it-works.md"):
+        for name in ("docs/how-it-works.md",):  # the README is for new users (PR 465)
             for want in ("--cases", "--owned-changed"):
                 self.assertIn(want, self.read(name), name)
         entries = self.read("CHANGELOG.md").split("\n## ")  # by version: later releases go on top

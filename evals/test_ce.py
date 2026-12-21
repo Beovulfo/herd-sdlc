@@ -1,6 +1,7 @@
 """Continuous evaluation (evals/ce.py): tiers, baseline choice and the relative gate."""
 import io
 import json
+import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -150,6 +151,33 @@ class TestRun(unittest.TestCase):
             code = ce.main(["run", "--tier", "smoke", "--herd-tag", "HEAD", "--dry-run"])
         self.assertEqual(code, 0)
         self.assertIn("tier smoke: 8 cases", out.getvalue())
+
+    def test_an_open_model_overrides_the_tier_settings_and_reaches_suite(self):
+        out = io.StringIO()
+        orig = ce.subprocess.run
+        calls = []
+
+        def fake(argv, **kw):
+            if not str(argv[1]).endswith("suite.py"):
+                return orig(argv, **kw)
+            calls.append(argv)
+            return subprocess.CompletedProcess(argv, 0)
+        ce.subprocess.run = fake
+        try:
+            with redirect_stdout(out):
+                code = ce.main(["run", "--tier", "smoke", "--herd-tag", "HEAD", "--dry-run", "--model",
+                                "qwen/qwen4-35b-a3b", "--herd-models", "qwen4-35b-a3b", "--jobs", "1",
+                                "--usd-per-run", "50"])
+        finally:
+            ce.subprocess.run = orig
+        self.assertEqual(code, 0)
+        self.assertIn("budget 50.0 USD per run", out.getvalue())
+        self.assertEqual(len(calls), 2)
+        for argv in calls:
+            self.assertEqual(argv[argv.index("--model") + 1], "qwen/qwen4-35b-a3b")
+            self.assertEqual(argv[argv.index("--herd-models") + 1], "qwen4-35b-a3b")
+            self.assertEqual(argv[argv.index("--jobs") + 1], "1")
+            self.assertTrue(argv[argv.index("--out") + 1].endswith("-qwen_qwen4-35b-a3b.jsonl"))
 
 
 if __name__ == "__main__":

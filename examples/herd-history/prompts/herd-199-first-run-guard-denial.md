@@ -27,3 +27,5 @@ The README's example run shows no guard denial in its report.
 - The `description:` line of both `plugin/agents/herd-designer.md` and `plugin/agents/herd-builder.md` contains
   `` `run_in_background: false` ``.
 - An allowed spawn with no earlier denial of its type writes nothing to notes.jsonl, and the report reads `Caveats: none.`
+- A recovery adds one note to notes.jsonl whose text starts `Agent: recovered background TYPE`; the denial's own note
+  stays, so the notes hold one line per denial plus one per recovery.

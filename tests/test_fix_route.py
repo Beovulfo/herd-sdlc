@@ -2,6 +2,7 @@
 starts a Haiku task, and the group `fix-route` refuses a fix that grows past the limit or whose red run proves nothing."""
 import json
 import os
+import shutil
 import unittest
 from unittest import mock
 
@@ -232,9 +233,49 @@ class FixRed(FixBase):
         herd.verify(self.root, "t1")
         self.assertIn("no check failed", " ".join(self.fix_problems()))
 
-    def test_a_red_run_with_no_passing_check_is_refused(self):
-        self.fix(TASK.replace(PASS.replace('"', '\\"'), FAIL.replace('"', '\\"'), 1))
+    ALL_FAIL = TASK.replace(PASS.replace('"', '\\"'), FAIL.replace('"', '\\"'), 1)
+
+    def suite(self, status):
+        path = self.root / ".herd/tasks/t1/start.json"
+        start = json.loads(path.read_text())
+        path.write_text(json.dumps(dict(start, regression={"status": status, "commit": start.get("head")})))
+
+    def test_no_passing_check_refuses_the_first_verify_and_writes_no_red_run(self):
+        self.fix(self.ALL_FAIL)
+        with self.assertRaises(ValueError) as e:
+            herd.verify(self.root, "t1")
+        self.assertIn("first verify refused: fix route: no check passes now", str(e.exception))
+        self.assertFalse((self.root / ".herd/tasks/t1/red.json").exists())
+        self.assertFalse((self.root / ".herd/tasks/t1/evidence.json").exists())
+
+    def test_the_refused_first_verify_can_be_cleared_by_adding_a_guard(self):
+        self.fix(self.ALL_FAIL)
+        with self.assertRaises(ValueError):
+            herd.verify(self.root, "t1")
+        (self.root / ".herd/tasks/t1/task.toml").write_text(TASK)  # C2 now passes before the fix
         herd.verify(self.root, "t1")
+        red = json.loads((self.root / ".herd/tasks/t1/red.json").read_text())
+        self.assertEqual((red["failed"], red["total"]), (1, 2))
+        self.assertEqual(self.fix_problems(), [])
+
+    def test_a_regression_suite_is_the_guard(self):
+        for status in ("recorded", "lazy"):
+            with self.subTest(status=status):
+                self.fix(self.ALL_FAIL)
+                self.suite(status)
+                herd.verify(self.root, "t1")
+                self.assertNotIn("no check passed", " ".join(self.fix_problems()))
+                shutil.rmtree(self.root / ".herd/tasks/t1")
+                (self.root / ".herd/active").unlink(missing_ok=True)
+
+    def test_an_unavailable_suite_is_no_guard_and_an_old_red_run_is_still_refused_at_done(self):
+        self.fix(self.ALL_FAIL)
+        self.suite("unavailable")
+        with self.assertRaises(ValueError):
+            herd.verify(self.root, "t1")
+        self.suite("lazy")  # a red run frozen with no passing check (before 0.24.13), then no suite
+        herd.verify(self.root, "t1")
+        self.suite("unavailable")
         self.assertIn("no check passed", " ".join(self.fix_problems()))
 
     def test_one_failing_and_one_passing_check_is_clean(self):

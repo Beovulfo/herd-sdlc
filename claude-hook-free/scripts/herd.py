@@ -107,6 +107,7 @@ import shutil
 import tempfile
 import subprocess
 import time
+import tokenize
 import tomllib
 import unicodedata
 from collections import Counter
@@ -2651,6 +2652,7 @@ def verify(root, slug, refreeze=True):  # noqa: C901
             r["zero_tests"] = r["status"] == "passing" and ran_zero_tests(out)  # proves nothing: herd done refuses
         results.append(r)
     summary = {s: sum(r["status"] == s for r in results) for s in ("passing", "failing", "unchecked")}
+    _fix_first_guard(root, slug, task, results)
     declared = []  # issue #428: herd.toml [environment] typecheck and build, run like checks, not red first
     for name, cmd in herd_preflight.declared(root).items():
         began = time.monotonic()
@@ -4818,24 +4820,50 @@ def _pytest_one(root, cmd, f):
     return None
 
 
+def project_python(root):
+    """The Python an added unittest-style file runs with: the project's virtual environment (.venv or venv), else the
+    `python3` on PATH, which the task's checks also run, else Herd's own. Herd's own Python may lack the project's
+    packages (0.24.12 eval, sympy-13551: no mpmath, so a correct task was refused)."""
+    for env in (".venv", "venv"):
+        exe = Path(root) / env / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        if exe.is_file() and os.access(exe, os.X_OK):
+            return str(exe)
+    return shutil.which("python3") or shutil.which("python") or sys.executable
+
+
 def _unittest_one(root, f):
     """The problem line for the added unittest-style file f, or None: it passed, or it was warned on stderr."""
+    python = project_python(root)
     try:
-        p = subprocess.run([sys.executable, "-B", "-c", RUN_ONE_TEST_FILE, f], cwd=root, capture_output=True, text=True,
+        p = subprocess.run([python, "-B", "-c", RUN_ONE_TEST_FILE, f], cwd=root, capture_output=True, text=True,
                            errors="replace", timeout=ADDED_TEST_TIMEOUT)
     except subprocess.TimeoutExpired:
         return f"added test file {f} fails (timed out after {ADDED_TEST_TIMEOUT} s): fix it, then run `herd verify`"
     if p.returncode == 0:
         return None
     if p.returncode == NO_FRAMEWORK:
-        _warn(f, f"{sys.executable} -m unittest {shlex.quote(f)}", "cannot import pytest, which the file needs")
+        _warn(f, f"{python} -m unittest {shlex.quote(f)}", "cannot import pytest, which the file needs")
         return None
     lines = [x for x in (p.stdout + p.stderr).splitlines() if x.strip()]
     why = next((x for x in lines if x.startswith(("FAIL:", "ERROR:"))), lines[-1] if lines else "no output")
     return f"added test file {f} fails ({why}): fix the test or the code, then run `herd verify`"
 
 
-def added_tests_failing(root, start):
+def _at_start(root, start, f):
+    """Whether test file f existed at the task's start commit."""
+    head = start.get("head")
+    return bool(head) and not subprocess.run(["git", "cat-file", "-e", f"{head}:./{f}"], cwd=root,
+                                             capture_output=True).returncode
+
+
+def suite_ran_file(f, tests):
+    """Whether a regression run's test ids (unittest `pkg.test_x.T.test_a`, JUnit `pkg.test_x.T::test_a`) hold a
+    test of file f."""
+    mod = str(Path(f).with_suffix("")).replace(os.sep, ".").replace("/", ".")
+    return any(t == mod or t.startswith((mod + ".", mod + "::")) for t in tests or {})
+
+
+def added_tests_failing(root, start, defer=None):
     """`herd done` runs the task's added or changed test files, one process each, and returns one problem line per
     file that has a failing test, naming it (rule added-tests-failing). Only those files run, never the suite.
     In a repository whose test command is pytest (herd.toml `[test] command`, else herd detect) they run with that
@@ -4846,9 +4874,15 @@ def added_tests_failing(root, start):
     cmd, problem = _added_test_command(root)
     if problem:
         return [problem]
-    if cmd is not None and any(Path(w).name == "pytest" for w in _command_words(cmd)):
-        return [x for x in (_pytest_one(root, cmd, f) for f in files) if x]
-    return [x for x in (_unittest_one(root, f) for f in files) if x]
+    pytest = cmd is not None and any(Path(w).name == "pytest" for w in _command_words(cmd))
+    out = []
+    for f in files:
+        line = _pytest_one(root, cmd, f) if pytest else _unittest_one(root, f)
+        if line and defer is not None and _at_start(root, start, f):
+            defer.append((f, line))  # an existing file: the regression suite compares it with the start commit
+        elif line:
+            out.append(line)
+    return out
 
 
 # a line that checks or defines a test, in the common frameworks (unittest, pytest, Jest and Mocha, Go, RSpec, JUnit)
@@ -4884,6 +4918,21 @@ def _new_tests(root, head, mine):
     return out
 
 
+def _code_lines(path, lines):
+    """Counter of the stripped lines of a test file, without the lines inside a string that spans several lines: in
+    a Python file that is data (a test that writes a test file, such as pytest's `makepyfile` with a triple-quoted text), so an
+    `xfail` or `skip` there turns no test off (0.24.12 eval: pytest-7490). A file that does not tokenize keeps all."""
+    inside = set()
+    if str(path).endswith(".py"):
+        try:
+            for tok in tokenize.generate_tokens(iter([x + "\n" for x in lines]).__next__):
+                if tok.type == tokenize.STRING and tok.end[0] > tok.start[0]:
+                    inside.update(range(tok.start[0], tok.end[0] - 1))  # the lines after the opening one: 1-based
+        except (tokenize.TokenError, SyntaxError, IndentationError):
+            inside = set()
+    return Counter(x.strip() for i, x in enumerate(lines) if i not in inside)
+
+
 def weakened_tests(root, start, red_tests=None):
     """{path: (checks removed or changed, skips added)} for the test files that existed at `herd init` (or that the
     task wrote before its red run, red_tests: issue #420) and that the task changed so that a line checking or
@@ -4910,7 +4959,7 @@ def weakened_tests(root, start, red_tests=None):
             new = (Path(root) / f).read_text(errors="replace").splitlines()
         except OSError:
             new = []  # deleted
-        gone, kept = Counter(x.strip() for x in old), Counter(x.strip() for x in new)
+        gone, kept = _code_lines(f, old), _code_lines(f, new)
         removed = sum(n - kept[x] for x, n in gone.items() if n > kept[x] and TEST_LINE.search(x))
         skips = sum(n - gone[x] for x, n in kept.items() if n > gone[x] and SKIP_LINE.search(x))
         if removed or skips:
@@ -4959,13 +5008,16 @@ def weakened_lines(root, slug, start, notes):
 def done_problems(root, slug, check_regression=True, regression_timeout=None, regression_result=None):
     """Every refusal of `herd done`, including a fresh regression check; Herd state is not written here.
     `herd done` and `herd supervise` both decide with it, so they cannot disagree (issue #382). Unreadable state is
-    a problem, never a crash."""
+    a problem, never a crash. With a regression suite, a changed test file that existed at the start and fails is
+    judged by the suite, which compares each test with the start commit: a test that failed there too (no network in
+    the sandbox, 0.24.12 eval requests-5414) does not refuse. The suite must have run that file."""
     c = cancelled(root, slug)
     if c:  # issues #417 and #431: green evidence does not complete a cancelled task
         return [f"task {slug} was cancelled at {c.get('at')}: a cancelled task cannot be done; start a new one with "
                 "`herd init`"]
+    defer = [] if check_regression and suite_guards(root, slug) else None
     try:
-        probs = problems(root, slug)
+        probs = problems(root, slug, defer=defer)
     except STATE_ERRORS as e:
         return [f"task {slug} state cannot be read: {' '.join(str(e).split())[:300]}"]
     if (not probs and (pr_wanted(root) or (_dir(root, slug) / "pr").exists()) and rule_on("done-uncommitted")
@@ -4984,6 +5036,9 @@ def done_problems(root, slug, check_regression=True, regression_timeout=None, re
             # files already ran in the suite, so they are not run a third time.
             git_state(root, fresh=True)
             probs = problems(root, slug, added_tests=False)
+        if not probs and defer:
+            tests = (result.get("tests") or {}) if isinstance(result, dict) else {}
+            probs = [line for f, line in defer if not suite_ran_file(f, tests)]
     return probs
 
 
@@ -5049,14 +5104,14 @@ def regression_baseline(root, slug):
     return _state(_dir(root, slug) / "start.json", {}).get("regression")
 
 
-def problems(root, slug, added_tests=True):
+def problems(root, slug, added_tests=True, defer=None):
     """Reasons the task is not done, from stored evidence. Empty list means done. The added test files run last, and
     only when nothing cheaper refuses (added_tests False: not at all, after a suite run that covered them)."""
     with contextlib.nullcontext() if _once is not None else git_state_once():  # one git status for every rule
-        return _problems(root, slug, added_tests)
+        return _problems(root, slug, added_tests, defer)
 
 
-def _problems(root, slug, added_tests):  # noqa: C901
+def _problems(root, slug, added_tests, defer=None):  # noqa: C901
     ev = load_evidence(root, slug)
     if ev is None:
         return ["no evidence yet: run `herd verify`"] if rule_on("no-evidence") else []
@@ -5136,14 +5191,14 @@ def _problems(root, slug, added_tests):  # noqa: C901
         out += attack_problems(root, slug, ev)
         out += design_problems(root, slug)
     if ev.get("route") == "fix":
-        out += _fix_problems(slug, ev)
+        out += _fix_problems(root, slug, ev)
     if ev.get("route") == "docs" and ev.get("not_docs") and rule_on("docs-not-prose"):
         out.append(_docs_line(slug, ev["not_docs"]))
     if ev.get("route") == "docs" and (ev.get("red") or {}).get("failed") == 0 and rule_on("docs-red-failed"):
         out.append("docs route: no check failed at the first verify, so the checks do not show the docs changed: "
                    "write a check that fails before the edit (a grep for the new text)")
     if added_tests and not out and rule_on("added-tests-failing"):  # the slowest rule: it runs test files
-        out += added_tests_failing(root, start)
+        out += added_tests_failing(root, start, defer)
     return out
 
 
@@ -5164,8 +5219,33 @@ def _quick_red_lines(ev):
             for r in ev["results"] if r["status"] == "passing" and (r["id"] not in ids or r["id"] in changed)]
 
 
-def _fix_problems(slug, ev):
-    """The fix route's refusals (group fix-route): the diff limit and the two red checks."""
+def suite_guards(root, slug):
+    """Whether `herd done` runs a regression suite for this task (a recorded or lazy baseline), which guards the
+    existing behaviour of the whole project, so a fix task needs no passing check of its own at the first verify."""
+    record = regression_baseline(root, slug)
+    return bool(rule_on("regression") and isinstance(record, dict) and record.get("status") in ("recorded", "lazy"))
+
+
+def _fix_first_guard(root, slug, task, results):
+    """Rule fix-red-passed, at the first verify of a fix task with no regression suite: no check passes, so nothing
+    guards the existing behaviour. Refused before red.json is written, so the task can still add the guard (in the
+    0.24.12 eval the refusal came only at `herd done`, after red.json was frozen, and nothing could clear it)."""
+    d = _dir(root, slug)
+    ran = [r for r in results if r["status"] != "unchecked"]
+    if (task.get("route") != "fix" or not ran or any(r["status"] == "passing" for r in ran)
+            or (d / "red.json").exists() or (_state(d / "evidence.json", {}) or {}).get("red")
+            or not rule_on("fix-red-passed") or suite_guards(root, slug)):
+        return
+    raise ValueError("first verify refused: fix route: no check passes now, so nothing guards the behaviour the fix "
+                     "must keep, and this project has no regression suite for `herd done` to run. Add a check that "
+                     "passes before the fix: the tests of the module you change, without the new failing test "
+                     "(pytest -k 'not <its name>', or a unittest class or test name). Do not change code yet; run "
+                     "`herd verify` again. Nothing was written")
+
+
+def _fix_problems(root, slug, ev):
+    """The fix route's refusals (group fix-route): the diff limit and the two red checks. With a regression suite at
+    `herd done` no passing check is needed at the first verify: the suite guards the existing behaviour."""
     out, size, red = [], ev.get("fix_size"), ev.get("red") or {}
     if rule_on("fix-diff-limit"):
         if size is None:
@@ -5175,7 +5255,8 @@ def _fix_problems(slug, ev):
             out.append(_fix_limit_line(slug, size))
     if red and red.get("failed") == 0 and rule_on("fix-red-failed"):
         out.append("fix route: no check failed at the first verify, so the fix is not shown to change anything")
-    if red and red.get("total", 0) - red.get("failed", 0) == 0 and rule_on("fix-red-passed"):
+    if (red and red.get("total", 0) - red.get("failed", 0) == 0 and rule_on("fix-red-passed")
+            and not suite_guards(root, slug)):
         out.append("fix route: no check passed at the first verify; add one that guards the existing behaviour "
                    "(the tests of the module you change)")
     return out

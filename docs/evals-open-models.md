@@ -65,6 +65,8 @@ the model worked in. Rescoring it is free:
   Herd asks for a Sonnet design and a Haiku build (the fixtures pin Haiku), and `herd done` refuses a design made on
   another model. `task_init` stops before that step; the other evals do not.
 - `--results` keeps the result out of `evals/results/`, which holds the Claude baselines.
+- Every eval run starts with `--strict-mcp-config`: no MCP servers, so the claude.ai connectors you may have signed
+  in to add no tool definitions to a small context.
 
 ## Other models and servers
 

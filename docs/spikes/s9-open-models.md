@@ -35,6 +35,10 @@ Date: 2026-12-21. Claude Code 2.1.353, Herd 0.24.12. Experimental branch, not me
   estimated 68k to 85k tokens per case at about 41 tokens/s; (3) three cases hit the 131k context. Two Claude runs
   shared the Mac for part of it. Rerun planned with the fix and `--timeout 3600`.
 
+- 2026-12-21: Toni's setup for the rerun: as close to the Sonnet setup as possible, no MCP connectors, no thinking cap.
+  Thinking stays as the model's default (on); Claude Code's own side requests (titles, summaries) are not Herd steps.
+  Switching thinking off per Herd step would need a proxy between Claude Code and the server: not done.
+
 ## How it runs
 
 Claude Code talks to any server that speaks the Anthropic Messages API when `ANTHROPIC_BASE_URL` points at it.
@@ -86,8 +90,8 @@ Still open, in order of need:
 6. `herd status` before `herd init` printed "Herd has not seen this session's model", so it asked for a designer
    subagent although the session already runs the named model. After init it recognises the model (checked with
    the scripted server). `herd done` accepted a quick-route task on Qwen4 (`finish`); a standard-route design is untested.
-7. Eval isolation. The run's Claude Code listed the user's claude.ai connectors at startup (it called none).
-   `--strict-mcp-config` in the run command would leave them out; it would change every eval run, so it is not done here.
+7. Eval isolation: done. Every eval run gets `--strict-mcp-config` (Toni, 2026-12-21), so the claude.ai connectors
+   (163 of 195 tools in one Qwen4 run) add nothing to its context, for Claude runs too.
 8. A clearer refusal. When the session's model is not Claude and `herd.toml` names a Claude tier, `herd init` could
    say so at once instead of `herd done` refusing at the end. Not built: it would be a plugin change (version bump)
    for an experiment.

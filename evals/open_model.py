@@ -105,7 +105,7 @@ def run_ce(ns, env):
     run far above Claude Code's fallback cost estimate, which is not a charge."""
     argv = [sys.executable, str(HERE / "ce.py"), "run", "--tier", ns.ce, "--herd-tag", ns.herd_tag, "--model", ns.model,
             "--herd-models", herd_setting(ns.model), "--jobs", "1", "--usd-per-run", "50",
-            "--out-dir", os.path.join(ns.results, "ce-" + ns.ce)]
+            "--timeout", ns.timeout, "--out-dir", os.path.join(ns.results, "ce-" + ns.ce)]
     print(f"model: {ns.model} at {ns.base_url}; bug-track tier {ns.ce}. The USD figures below are budgets for Claude "
           "Code's fallback estimate; a local model is not charged.", flush=True)
     return subprocess.run(argv + (["--dry-run"] if ns.dry_run else []),

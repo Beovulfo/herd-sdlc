@@ -27,6 +27,14 @@ Date: 2026-12-21. Claude Code 2.1.353, Herd 0.24.12. Experimental branch, not me
   Both tasks took the quick route, so the designer and builder subagents, the attacks and the standard route have
   not run on an open model yet.
 
+- 2026-12-21: first CE smoke cases on Qwen4 (128k context, 30-minute cap): the first 4 finished all unresolved
+  (FAIL_TO_PASS 0, PASS_TO_PASS all kept, no false done), each cut at the cap with no fix written. Not a score:
+  (1) `--herd-models` wrote `[models]` at the top of `herd.toml`, which pulled this repository's top-level
+  `path_extensions` into the table, and Herd refused the file ("unknown [models] key"), costing up to 24 minutes per
+  case (fixed: the table now goes last, with a test on this repository's `herd.toml`); (2) Qwen4 thought for an
+  estimated 68k to 85k tokens per case at about 41 tokens/s; (3) three cases hit the 131k context. Two Claude runs
+  shared the Mac for part of it. Rerun planned with the fix and `--timeout 3600`.
+
 ## How it runs
 
 Claude Code talks to any server that speaks the Anthropic Messages API when `ANTHROPIC_BASE_URL` points at it.

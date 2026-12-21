@@ -76,14 +76,14 @@ class TestOpenModel(unittest.TestCase):
         orig = open_model.subprocess.run
         open_model.subprocess.run = lambda argv, env: seen.append((argv, env)) or subprocess.CompletedProcess(argv, 0)
         try:
-            code, _, err = self.call("--ce", "smoke", "--dry-run")
+            code, _, err = self.call("--ce", "smoke", "--timeout", "3600", "--dry-run")
         finally:
             open_model.subprocess.run = orig
         self.assertEqual(code, 0, err)
         (argv, env), = seen
         self.assertTrue(argv[1].endswith("ce.py"))
         for flag, value in (("--tier", "smoke"), ("--model", "qwen/qwen4-35b-a3b"), ("--herd-models", "qwen4-35b-a3b"),
-                            ("--jobs", "1")):
+                            ("--jobs", "1"), ("--timeout", "3600")):
             self.assertEqual(argv[argv.index(flag) + 1], value)
         self.assertIn("--dry-run", argv)
         self.assertEqual(env["ANTHROPIC_BASE_URL"], self.url)

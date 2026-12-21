@@ -5,6 +5,14 @@ instead of Claude, with Claude Code still the inner harness?
 
 Date: 2026-12-21. Claude Code 2.1.353, Herd 0.24.12. Experimental branch, not merged.
 
+## Status
+
+- 2026-12-21: branch `claude/project-thread-2lkwu9` (experiment, not for main). Plumbing checked with a scripted
+  server (below). Quick start and `evals/open_model.py` ready. Full unit suite passes except the three supervise
+  signal tests that fail only in the cloud container.
+- 2026-12-21: first real smoke run started on a Mac with an Unsloth GGUF (Inkling-2-Mini, UD-Q8_K_XL), one
+  `task_init` run. Result: pending.
+
 ## How it runs
 
 Claude Code talks to any server that speaks the Anthropic Messages API when `ANTHROPIC_BASE_URL` points at it.

@@ -1,6 +1,7 @@
 """Baseline-aware regression checks. Reports are read from a fresh file, never from stdout."""
 import concurrent.futures
 import contextlib
+import hashlib
 import json
 import os
 import shlex
@@ -9,6 +10,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import tomllib
 import unittest
 import xml.etree.ElementTree as ET
@@ -156,6 +158,75 @@ def over_budget(record, budget):
     take it from the start commit."""
     return (record.get("status") == "unavailable" and record.get("timed_out") == budget
             and record["spec"]["timeout_s"] > budget)
+
+
+def fingerprint(root):
+    """What the suite sees: every file git would show in the repository (tracked and untracked, not ignored), outside
+    the project's own .herd folder, with its mode and its content's blob id, hashed into one string; None when that cannot
+    be told for sure (no git, a submodule, an assume-unchanged or skip-worktree file, a changed entry that is not a
+    regular file). A commit of the same files
+    keeps it, so `herd done` after `git commit` can reuse a passing suite run instead of repeating it.
+    ponytail: ignored files are not in it, as they are not in the start commit's run either."""
+    git = ["git", "--no-optional-locks"]
+    try:  # the whole repository, from its top: a project in a subfolder can read its siblings
+        where = subprocess.run(git + ["rev-parse", "--show-toplevel", "--show-prefix"], cwd=root, capture_output=True,
+                               timeout=60)
+        top, prefix = (where.stdout.decode(errors="surrogateescape").split("\n") + ["", ""])[:2]
+        if where.returncode or not top:
+            return None
+        flags = subprocess.run(git + ["ls-files", "-v", "-z"], cwd=top, capture_output=True, timeout=60)
+        if flags.returncode or any(e[:1].islower() or e[:1] == b"S" for e in flags.stdout.split(b"\0") if e):
+            return None  # assume-unchanged or skip-worktree: --modified does not see an edit to such a file
+        index = subprocess.run(git + ["ls-files", "-s", "-z"], cwd=top, capture_output=True, timeout=60)
+        changed = subprocess.run(git + ["ls-files", "-z", "--modified", "--deleted", "--others", "--exclude-standard"],
+                                 cwd=top, capture_output=True, timeout=60)
+        entries = None if index.returncode or changed.returncode else _index_entries(index.stdout)
+        if entries is None or not _worktree_entries(top, entries, {p for p in changed.stdout.split(b"\0") if p}):
+            return None
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    digest, own = hashlib.sha256(), os.fsencode(prefix + ".herd/")
+    for path in sorted(p for p in entries if not p.startswith(own)):
+        digest.update(path + b"\0" + entries[path] + b"\n")
+    return digest.hexdigest()
+
+
+def _index_entries(listing):
+    """{path: mode and blob id} from `git ls-files -s -z`, or None when the index holds a submodule (its own changes
+    are in neither list)."""
+    entries = {}
+    for entry in listing.split(b"\0"):
+        if b"\t" in entry:
+            meta, path = entry.split(b"\t", 1)
+            mode, blob = meta.split()[:2]
+            if mode == b"160000":
+                return None
+            entries[path] = mode + b" " + blob
+    return entries
+
+
+def _worktree_entries(root, entries, changed):
+    """Put the changed paths' current mode and blob id into `entries` (a deleted one leaves); False when one is not a
+    regular file or git cannot hash them."""
+    hashed = []
+    for path in changed:
+        full = Path(root) / os.fsdecode(path)
+        if not os.path.lexists(full):
+            entries.pop(path, None)
+        elif full.is_symlink() or not full.is_file():
+            return False
+        else:
+            hashed.append(path)
+    if not hashed:
+        return True
+    ids = subprocess.run(["git", "--no-optional-locks", "hash-object", "--stdin-paths"], cwd=root, capture_output=True,
+                         timeout=120, input=b"\n".join(hashed) + b"\n")
+    if ids.returncode or len(ids.stdout.split()) != len(hashed):
+        return False
+    for path, blob in zip(hashed, ids.stdout.split()):
+        mode = b"100755" if os.access(Path(root) / os.fsdecode(path), os.X_OK) else b"100644"
+        entries[path] = mode + b" " + blob
+    return True
 
 
 def snapshot(root, head):
@@ -310,10 +381,11 @@ def selected(spec, names):
     return dict(spec, command='pytest -p no:cacheprovider --junitxml="$HERD_REGRESSION_REPORT" ' + shlex.join(names))
 
 
-def at_start(root, record, now, timeout=None):
+def at_start(root, record, now, timeout=None, partial=False):
     """The start commit's result for each test that does not pass now (failed, skipped or gone since start), as a
     baseline record: those tests only, run in a temporary worktree of the start commit, or the whole suite there
-    when the tests cannot be listed or selected."""
+    when the tests cannot be listed or selected. partial: `now` holds only some test files, so only its own tests
+    count and the whole suite is never run (unavailable instead)."""
     spec, commit = record["spec"], record.get("commit")
     full = f"the whole suite on start commit {str(commit)[:12]} at herd done"
     with worktree(root, commit) if commit else contextlib.nullcontext() as cwd:
@@ -324,7 +396,7 @@ def at_start(root, record, now, timeout=None):
         ids = collect(cwd, spec, timeout, env)
         known = set(ids or ()) & set(now)
         if ids is not None and len(known) * 2 >= len(now):  # most ids match: listing and report agree
-            want = sorted(k for k in ids if now.get(k) != "passed")
+            want = sorted(k for k in ids if now.get(k) != "passed" and (not partial or k in now))
             if not want:
                 return {"spec": spec, "status": "recorded", "tests": {}, "how": f"all {len(ids)} start tests pass now"}
             if len(want) <= SELECT_MAX:
@@ -332,6 +404,8 @@ def at_start(root, record, now, timeout=None):
                 if got.get("status") == "recorded" and set(want) <= set(got["tests"]):
                     return {"spec": spec, "status": "recorded", "tests": {k: got["tests"][k] for k in want},
                             "how": f"{len(want)} of {len(ids)} start tests rerun on start commit {commit[:12]}"}
+        if partial:
+            return {"spec": spec, "status": "unavailable", "reason": "the start tests could not be selected"}
         return {"spec": spec, **run(cwd, spec, timeout, env=env), "how": full}
 
 
@@ -344,9 +418,78 @@ def diff(base, now):
                   for name, state in sorted(now.items()) if state == "failed" and base.get(name) in (None, "skipped")]
 
 
+QUICK_BUDGET = 30  # s: the test files that name a changed file run first, within this; then the whole suite
+QUICK_MAX = 8  # test files
+QUICK_SIZE = 32_000  # bytes: a big test file is left to the suite
+NOT_CODE = (".md", ".json", ".toml", ".yml", ".yaml", ".txt", ".cfg", ".ini", ".rst", ".csv")
+
+
+def changed_since(root, commit):
+    """The files that differ from `commit` now (committed, staged, unstaged or untracked), or [] when git cannot tell."""
+    git = ["git", "--no-optional-locks"]
+    diffed = subprocess.run(git + ["diff", "--name-only", "-z", commit], cwd=root, capture_output=True)
+    new = subprocess.run(git + ["ls-files", "--others", "--exclude-standard", "-z"], cwd=root, capture_output=True)
+    if diffed.returncode or new.returncode:
+        return []
+    return sorted({os.fsdecode(p) for p in (diffed.stdout + new.stdout).split(b"\0") if p})
+
+
+def first_files(root, spec, changed):
+    """The suite's small test files that name a changed docs or config file (its basename appears in their text),
+    smallest first: the tests most likely to break on a change of that file (a version bump checked against the
+    README, in the 0.24.10 smoke), run before the whole suite so such a regression refuses in seconds."""
+    names = {Path(f).name for f in changed if f.lower().endswith(NOT_CODE) and not f.startswith(".herd/")}
+    tests = Path(root) / "tests"
+    if not names or spec.get("select") not in ("unittest", "pytest") or not tests.is_dir():
+        return []
+    found = []
+    for f in sorted(tests.rglob("test*.py")):
+        try:
+            size = f.stat().st_size
+            text = f.read_text(errors="replace") if size <= QUICK_SIZE else ""
+        except OSError:
+            continue
+        if any(n in text for n in names):
+            found.append((size, f.relative_to(root).as_posix()))
+    picked = [f for _, f in sorted(found)[:QUICK_MAX]]
+    return [f[:-3].replace("/", ".") for f in picked] if spec["select"] == "unittest" else picked
+
+
+def check_first(root, record, timeout=None):
+    """The test files `first_files` picks, on the current checkout, and the start commit for the ones that do not pass
+    now: the regressions among them, or [] (then the whole suite decides as before; a run that cannot finish within
+    QUICK_BUDGET is skipped)."""
+    commit = record.get("commit")
+    picked = first_files(root, record["spec"], changed_since(root, commit)) if commit else []
+    listed = list((collect(root, record["spec"], QUICK_BUDGET) or {}).values()) if picked else []
+    picked = [f for f in picked if any(i.startswith(f + ".") if record["spec"]["select"] == "unittest"
+                                       else i.split("::")[0] == f for i in listed)]  # only files the suite runs
+    if not picked:
+        return [], None
+    deadline, tests = time.monotonic() + min(QUICK_BUDGET, timeout or QUICK_BUDGET), {}
+    for name in picked:  # one process each, as the whole suite runs a module alone before its failure counts
+        left = deadline - time.monotonic()
+        one = run(root, selected(record["spec"], [name]), left) if left > 0 else {}
+        if one.get("status") != "recorded":
+            return [], None
+        tests.update(one["tests"])
+    now = {"status": "recorded", "tests": tests}
+    if all(v == "passed" for v in tests.values()):
+        return [], None
+    base = at_start(root, record, now["tests"], timeout, partial=True)
+    if base.get("status") != "recorded":
+        return [], None
+    probs = diff(base["tests"], now["tests"])
+    return probs, dict(now, baseline={"how": base.get("how"), "tests": base["tests"]}, first=picked)
+
+
 def check_lazy(root, record, timeout=None):
     """`herd done` for a lazy baseline: the suite once on the current checkout, then the start commit only for the
-    tests that do not pass now (`at_start`)."""
+    tests that do not pass now (`at_start`). The test files that name a changed docs or config file run first
+    (`check_first`): a regression there refuses before the whole suite runs."""
+    probs, early = check_first(root, record, timeout)
+    if probs:
+        return probs, early
     current = run(root, record["spec"], timeout)
     if current["status"] != "recorded":
         return ["regression check unavailable: " + current["reason"]], current

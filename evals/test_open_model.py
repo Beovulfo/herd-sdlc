@@ -87,6 +87,7 @@ class TestOpenModel(unittest.TestCase):
             self.assertEqual(argv[argv.index(flag) + 1], value)
         self.assertIn("--dry-run", argv)
         self.assertEqual(env["ANTHROPIC_BASE_URL"], self.url)
+        self.assertEqual(env["CLAUDE_CODE_MAX_CONTEXT_TOKENS"], "131072")
 
     def test_suite_passes_herd_models_to_each_leg_and_refuses_it_without_herd(self):
         from evals import suite
@@ -122,6 +123,8 @@ class TestOpenModel(unittest.TestCase):
         for tier in ("HAIKU", "SONNET", "OPUS", "FABLE"):
             self.assertEqual(env[f"ANTHROPIC_DEFAULT_{tier}_MODEL"], "m")
         self.assertEqual(env["CLAUDE_CODE_SUBAGENT_MODEL"], "m")
+        self.assertEqual(env["CLAUDE_CODE_MAX_CONTEXT_TOKENS"], "131072")
+        self.assertEqual(open_model.model_env({}, "m", "u", "t", 65536)["CLAUDE_CODE_MAX_CONTEXT_TOKENS"], "65536")
 
     def test_the_herd_setting_is_the_last_path_part(self):
         self.assertEqual(open_model.herd_setting("qwen/qwen4-35b-a3b"), "qwen4-35b-a3b")

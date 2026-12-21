@@ -39,6 +39,15 @@ Date: 2026-12-21. Claude Code 2.1.353, Herd 0.24.12. Experimental branch, not me
   Thinking stays as the model's default (on); Claude Code's own side requests (titles, summaries) are not Herd steps.
   Switching thinking off per Herd step would need a proxy between Claude Code and the server: not done.
 
+- 2026-12-21: `herd-178` on Qwen4 3-bit (UD-Q3_K_XL, MTP decoding, 29 tools, no connectors): not resolved. It
+  filled the 131k context in 18 minutes (58 turns) and ended on an API error before any code change; Haiku resolves
+  this case in 8.7 minutes. Findings: (1) Claude Code assumed a 1M window for the unknown model and never compacted:
+  `open_model.py` now sets `CLAUDE_CODE_MAX_CONTEXT_TOKENS` (`--context`, default 131072). (2) Eval validity: the
+  Herd plugin under test already contains the fix of a past Herd bug, and Qwen4 found it there; any model can, so
+  history-case scores may run high. (3) The guard refused one `herd init` whose quoted request text looked like a
+  file write (about 1.5 minutes lost). (4) 81% of the time was generation, mostly thinking (about 47k tokens).
+  Prompt caching reused 98% of prompt tokens (4.31M of 4.40M).
+
 ## How it runs
 
 Claude Code talks to any server that speaks the Anthropic Messages API when `ANTHROPIC_BASE_URL` points at it.

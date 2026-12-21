@@ -267,8 +267,6 @@ class TestFirstFiles(Repo):
         (self.root / "VERSION.json").write_text('{"version": "1.0"}\n')
         (self.root / "README.md").write_text("Version 1.0\n")
         (self.root / "tests" / "test_version.py").write_text(VERSION_TEST)
-        (self.root / "tests" / "test_slow.py").write_text(
-            "import time, unittest\n\n\nclass S(unittest.TestCase):\n    def test_s(self):\n        time.sleep(4)\n")
         git(self.root, "add", "-A")
         git(self.root, "commit", "-qm", "version")
         self.head = git(self.root, "rev-parse", "HEAD")
@@ -276,9 +274,10 @@ class TestFirstFiles(Repo):
     def test_a_regression_in_a_file_naming_the_changed_file_refuses_before_the_suite(self):
         self.record()
         (self.root / "VERSION.json").write_text('{"version": "1.1"}\n')
-        began = time.monotonic()
-        probs, result = self.done()
-        self.assertLess(time.monotonic() - began, 3.5)  # the whole suite sleeps 4 s
+        whole = self.record()["spec"]["command"]
+        with mock.patch.object(r, "run", wraps=r.run) as ran:
+            probs, result = self.done()
+        self.assertNotIn(whole, [c.args[1]["command"] for c in ran.call_args_list])  # the whole suite never ran
         self.assertEqual(probs, ["existing test regressed: tests.test_version.V.test_readme_names_the_version (failed)"])
         self.assertEqual(result["first"], ["tests.test_version"])
 

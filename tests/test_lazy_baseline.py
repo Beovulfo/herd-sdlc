@@ -304,6 +304,20 @@ class TestFirstFiles(Repo):
         self.assertEqual(probs, ["existing test regressed: tests.test_m.T.test_a (failed)"])
         self.assertNotIn("first", result)
 
+    def test_a_failure_only_from_another_module_in_the_same_process_does_not_refuse(self):
+        (self.root / "tests" / "test_leak.py").write_text(
+            "import unittest, mod\n# README.md\n\n\nclass A(unittest.TestCase):\n    def test_a(self):\n"
+            "        mod.FLAG = 1\n")
+        (self.root / "tests" / "test_sees.py").write_text(
+            "import unittest, mod\n# README.md, with more text so it sorts after the leak\n\n\n"
+            "class B(unittest.TestCase):\n    def test_b(self):\n        self.assertFalse(getattr(mod, 'FLAG', 0))\n")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", "leak")
+        self.head = git(self.root, "rev-parse", "HEAD")
+        self.record()
+        (self.root / "README.md").write_text("Version 1.0, edited\n")
+        self.assertEqual(r.check_first(self.root, self.record()), ([], None))  # each test file in its own process
+
     def test_which_files_run_first(self):
         spec = self.record()["spec"]
         self.assertEqual(r.first_files(self.root, spec, ["VERSION.json"]), ["tests.test_version"])
@@ -360,6 +374,34 @@ class TestReuse(Repo):
         git(self.root, "add", "-A")
         git(self.root, "commit", "-qm", "work")
         self.assertEqual(r.fingerprint(self.root), before)
+
+    def test_a_mode_change_or_a_submodule_counts(self):
+        (self.root / "run.sh").write_text("#!/bin/sh\n")
+        os.chmod(self.root / "run.sh", 0o755)
+        before = r.fingerprint(self.root)
+        os.chmod(self.root / "run.sh", 0o644)
+        self.assertNotEqual(r.fingerprint(self.root), before)
+        sub = self.root / "lib"
+        sub.mkdir()
+        for cmd in (["init", "-q"], ["config", "user.email", "t@example.com"], ["config", "user.name", "t"]):
+            git(sub, *cmd)
+        (sub / "val.py").write_text("V = 1\n")
+        git(sub, "add", "-A")
+        git(sub, "commit", "-qm", "s")
+        git(self.root, "add", "lib")  # a gitlink: its own changes are not in the lists, so no reuse at all
+        self.assertIsNone(r.fingerprint(self.root))
+
+    def test_a_project_in_a_subfolder_sees_its_unstaged_changes(self):
+        top = self.root / "mono"
+        (top / "pkg").mkdir(parents=True)
+        git(top, "init", "-q")
+        (top / "pkg" / "mod.py").write_text("A = 1\n")
+        git(top, "add", "-A")
+        before = r.fingerprint(top / "pkg")
+        (top / "pkg" / "mod.py").write_text("A = 2\n")
+        self.assertNotEqual(r.fingerprint(top / "pkg"), before)
+        (top / "pkg" / "new.py").write_text("")
+        self.assertNotEqual(r.fingerprint(top / "pkg"), before)
 
     def test_after_the_suite_the_added_test_files_do_not_run_again(self):
         with mock.patch.object(herd, "problems", return_value=[]) as rules:

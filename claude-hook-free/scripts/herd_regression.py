@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import tomllib
 import unittest
 import xml.etree.ElementTree as ET
@@ -160,37 +161,64 @@ def over_budget(record, budget):
 
 
 def fingerprint(root):
-    """What the suite sees: every file git would show (tracked and untracked, not ignored), outside Herd's own .herd
-    folder, with its content's blob id, hashed into one string; None when git cannot tell. A commit of the same files
-    keeps it, so `herd done` after `git commit` can reuse a passing suite run instead of repeating it."""
+    """What the suite sees: every file git would show under `root` (tracked and untracked, not ignored), outside
+    Herd's own .herd folder, with its mode and its content's blob id, hashed into one string; None when that cannot
+    be told for sure (no git, a submodule, a changed entry that is not a regular file). A commit of the same files
+    keeps it, so `herd done` after `git commit` can reuse a passing suite run instead of repeating it.
+    ponytail: ignored files are not in it, as they are not in the start commit's run either."""
     git = ["git", "--no-optional-locks"]
     try:
         index = subprocess.run(git + ["ls-files", "-s", "-z"], cwd=root, capture_output=True, timeout=60)
-        status = subprocess.run(git + ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"],
-                                cwd=root, capture_output=True, timeout=60)
-        if index.returncode or status.returncode:
+        # paths relative to root, like ls-files -s (git status would give them from the repository top)
+        changed = subprocess.run(git + ["ls-files", "-z", "--modified", "--deleted", "--others", "--exclude-standard"],
+                                 cwd=root, capture_output=True, timeout=60)
+        entries = None if index.returncode or changed.returncode else _index_entries(index.stdout)
+        if entries is None or not _worktree_entries(root, entries, {p for p in changed.stdout.split(b"\0") if p}):
             return None
-        blobs = {}
-        for entry in index.stdout.split(b"\0"):
-            if b"\t" in entry:
-                meta, path = entry.split(b"\t", 1)
-                blobs[path] = meta.split()[1]
-        changed = [e[3:] for e in status.stdout.split(b"\0") if len(e) > 3]
-        on_disk = [c for c in changed if (Path(root) / os.fsdecode(c)).is_file()]
-        for c in set(changed) - set(on_disk):
-            blobs.pop(c, None)  # deleted
-        if on_disk:
-            ids = subprocess.run(git + ["hash-object", "--stdin-paths"], cwd=root, capture_output=True, timeout=120,
-                                 input=b"\n".join(on_disk) + b"\n")
-            if ids.returncode or len(ids.stdout.split()) != len(on_disk):
-                return None
-            blobs.update(zip(on_disk, ids.stdout.split()))
     except (OSError, subprocess.TimeoutExpired):
         return None
     digest = hashlib.sha256()
-    for path in sorted(p for p in blobs if not p.startswith(b".herd/")):
-        digest.update(path + b"\0" + blobs[path] + b"\n")
+    for path in sorted(p for p in entries if not p.startswith(b".herd/")):
+        digest.update(path + b"\0" + entries[path] + b"\n")
     return digest.hexdigest()
+
+
+def _index_entries(listing):
+    """{path: mode and blob id} from `git ls-files -s -z`, or None when the index holds a submodule (its own changes
+    are in neither list)."""
+    entries = {}
+    for entry in listing.split(b"\0"):
+        if b"\t" in entry:
+            meta, path = entry.split(b"\t", 1)
+            mode, blob = meta.split()[:2]
+            if mode == b"160000":
+                return None
+            entries[path] = mode + b" " + blob
+    return entries
+
+
+def _worktree_entries(root, entries, changed):
+    """Put the changed paths' current mode and blob id into `entries` (a deleted one leaves); False when one is not a
+    regular file or git cannot hash them."""
+    hashed = []
+    for path in changed:
+        full = Path(root) / os.fsdecode(path)
+        if not os.path.lexists(full):
+            entries.pop(path, None)
+        elif full.is_symlink() or not full.is_file():
+            return False
+        else:
+            hashed.append(path)
+    if not hashed:
+        return True
+    ids = subprocess.run(["git", "--no-optional-locks", "hash-object", "--stdin-paths"], cwd=root, capture_output=True,
+                         timeout=120, input=b"\n".join(hashed) + b"\n")
+    if ids.returncode or len(ids.stdout.split()) != len(hashed):
+        return False
+    for path, blob in zip(hashed, ids.stdout.split()):
+        mode = b"100755" if os.access(Path(root) / os.fsdecode(path), os.X_OK) else b"100644"
+        entries[path] = mode + b" " + blob
+    return True
 
 
 def snapshot(root, head):
@@ -427,8 +455,15 @@ def check_first(root, record, timeout=None):
     picked = first_files(root, record["spec"], changed_since(root, commit)) if commit else []
     if not picked:
         return [], None
-    now = run(root, selected(record["spec"], picked), min(QUICK_BUDGET, timeout or QUICK_BUDGET))
-    if now.get("status") != "recorded" or all(v == "passed" for v in now["tests"].values()):
+    deadline, tests = time.monotonic() + min(QUICK_BUDGET, timeout or QUICK_BUDGET), {}
+    for name in picked:  # one process each, as the whole suite runs a module alone before its failure counts
+        left = deadline - time.monotonic()
+        one = run(root, selected(record["spec"], [name]), left) if left > 0 else {}
+        if one.get("status") != "recorded":
+            return [], None
+        tests.update(one["tests"])
+    now = {"status": "recorded", "tests": tests}
+    if all(v == "passed" for v in tests.values()):
         return [], None
     base = at_start(root, record, now["tests"], timeout, partial=True)
     if base.get("status") != "recorded":

@@ -60,9 +60,10 @@ Three things keep `herd done` from repeating work. Its evidence rules run before
 files, the slowest rule, so a refusal for a changed check comes at once; and those files do not run again after
 the suite, which already ran them. Before the whole suite, the suite's test files under 32 KB whose text names a
 changed docs or config file (`.md`, `.json`, `.toml`, `.yml`, `.txt` and similar, by file name; at most 8, smallest
-first, 30 s in all) run on their own, and a regression among them refuses at once; otherwise the whole suite decides
+first, 30 s in all, each in its own process as in the parallel suite) run on their own, and a regression among them refuses at once; otherwise the whole suite decides
 as before, so the verdict does not change. And a `herd done` on exactly the files that last passed the suite (by
-content, outside `.herd`, so a `git commit` of verified work keeps them) reuses that run instead of repeating it.
+content and mode, outside `.herd`, so a `git commit` of verified work keeps them) reuses that run instead of repeating it. Ignored files do not count (a local config the tests read), and a repository with a submodule
+never reuses a run.
 
 ## Evidence and limits
 

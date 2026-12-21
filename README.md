@@ -35,7 +35,18 @@ Herd is a plugin for [Claude Code](https://claude.com/claude-code) and [Codex](d
 You need Claude Code or Codex, Python 3.11 or newer as `python3`, and a git repository; `herd pr` also needs `gh`. Then ask: `/herd:run Add a --json flag to the export command. Output must be valid JSON with every row.`
 
 Add "and open a PR" to the request and Herd opens a pull request whose description is the evidence (needs `gh` and a GitHub remote); `[pr] open = true` in `herd.toml` makes it the default.
-On Codex, see [Codex](docs/codex.md). Without hooks: [hook-free editions](docs/hook-free.md). More: [Quickstart](https://github.com/Beovulfo/herd-sdlc/wiki/Quickstart).
+More: [Quickstart](https://github.com/Beovulfo/herd-sdlc/wiki/Quickstart).
+
+## Ways to run Herd
+
+| Way | Start it with | Good for |
+| --- | --- | --- |
+| Claude Code, interactive | `/herd:run <request>` | everyday work: you watch, and answer if Herd asks |
+| Codex, interactive | Herd's `run` skill from the `$` picker, then the request | the same in Codex ([install](docs/codex.md)) |
+| Unattended | `herd supervise --prompt "/herd:run <request>" -- claude -p {prompt} --output-format json` | long runs, CI, evals: limits, retries and hidden acceptance tests, judged from outside the session |
+| Hook-free | the same as above, without the guard hooks | places that do not allow plugin hooks ([editions](docs/hook-free.md)) |
+
+In every way, `herd done` decides when the work is finished. Unattended runs also work with `codex exec` ([options](docs/how-it-works.md#supervising-an-unattended-run)).
 
 ## How it works
 

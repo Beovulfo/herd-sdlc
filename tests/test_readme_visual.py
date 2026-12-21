@@ -18,7 +18,8 @@ BEFORE_WORDS = 1382  # `wc -w README.md` on main before the rewrite
 # then for the 0.23.1 rows and the shell-write guard row (0.23.2)
 # then for the docs route sentence (issue #227)
 # cut for new users: today's state, workflow, architecture, how we know it works; benchmark and settings moved
-LIMIT = 760
+# then for the ways to run Herd (interactive, unattended, hook-free)
+LIMIT = 850
 MOVED = "docs/how-it-works.md"
 # facts the old README carried that now live in docs/how-it-works.md
 MOVED_FACTS = ["--covered-by", "--expect", "--fresh", "herd done` refuses a design", "No second model reviews",

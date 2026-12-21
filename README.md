@@ -154,7 +154,8 @@ python3 evals/ce.py run --tier smoke --herd-tag HEAD   # 8 cases, about 2.5 USD:
 python3 evals/ce.py run --tier full --herd-tag HEAD    # all 37 cases, about 12 USD: each new version
 ```
 
-The gate fails on a resolve-rate drop against the newest stored results, a rise in false done or regressions, or any test tampering. Design and thresholds: [docs/evals.md](docs/evals.md).
+The gate fails on a resolve-rate drop against the newest stored results, a rise in false done or regressions, or any test tampering. On the smoke tier, minutes per run fell from about 18 (0.23.5) to 9 (0.24.11) and unfinished runs to 0; the gate passed on 0.24.10 and 0.24.11.
+The strategy (which check runs when, who pays, and how a failure is triaged as Herd's or the eval's), design and thresholds: [docs/evals.md](docs/evals.md).
 
 ## Benchmark
 

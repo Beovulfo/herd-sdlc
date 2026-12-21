@@ -39,14 +39,14 @@ More: [Quickstart](https://github.com/Beovulfo/herd-sdlc/wiki/Quickstart).
 
 ## Ways to run Herd
 
-| Way | Start it with | Good for |
-| --- | --- | --- |
-| Claude Code, interactive | `/herd:run <request>` | everyday work: you watch, and answer if Herd asks |
-| Codex, interactive | Herd's `run` skill from the `$` picker, then the request | the same in Codex ([install](docs/codex.md)) |
-| Unattended | `herd supervise --prompt "/herd:run <request>" -- claude -p {prompt} --output-format json` | long runs, CI, evals: limits, retries and hidden acceptance tests, judged from outside the session |
-| Hook-free | the same as above, without the guard hooks | places that do not allow plugin hooks ([editions](docs/hook-free.md)) |
+Pick how much you want to watch. Either way, `herd done` decides when the work is finished.
 
-In every way, `herd done` decides when the work is finished. Unattended runs also work with `codex exec` ([options](docs/how-it-works.md#supervising-an-unattended-run)).
+| Autonomy | Start it with | Where it fits |
+| --- | --- | --- |
+| You watch | `/herd:run <request>` in Claude Code, or Herd's `run` skill in Codex ([install](docs/codex.md)) | on your machine, or a cloud session you chat with. Herd asks only before an irreversible step or a real trade-off |
+| Nobody watches | `herd supervise --prompt "/herd:run <request>" -- claude -p {prompt} --output-format json` (or `codex exec`) | CI, scheduled or overnight runs, evals, locally or in the cloud. Adds limits, retries and hidden acceptance tests, judged from outside the session ([options](docs/how-it-works.md#supervising-an-unattended-run)) |
+
+Where plugin hooks are not allowed, the [hook-free editions](docs/hook-free.md) work both ways, without the guard.
 
 ## How it works
 
@@ -55,7 +55,7 @@ In every way, `herd done` decides when the work is finished. Unattended runs als
   <img src="assets/workflow.svg" alt="How a Herd task runs: criteria, plan attacks, red first, build, break it, herd verify, herd done; guard hooks around the agent; herd supervise around it all">
 </picture>
 
-1. **You write the goal and criteria.** Each criterion has a check: a shell command where exit 0 means pass. Your words are quoted verbatim and never weakened.
+1. **You write the goal and criteria.** `herd init` opens a task on its own branch. Each criterion has a check: a shell command where exit 0 means pass. Your words are quoted verbatim and never weakened.
 
 2. **The agent works in steps.** Checks must fail before any code. It plans 6 attacks on its own work, builds with tests first, then tries to break the result.
 

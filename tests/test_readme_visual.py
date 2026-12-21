@@ -18,8 +18,8 @@ BEFORE_WORDS = 1382  # `wc -w README.md` on main before the rewrite
 # then for the 0.23.1 rows and the shell-write guard row (0.23.2)
 # then for the docs route sentence (issue #227)
 # cut for new users: today's state, workflow, architecture, how we know it works; benchmark and settings moved
-# then for the ways to run Herd (interactive, unattended, hook-free)
-LIMIT = 850
+# then for the ways to run Herd, by autonomy (interactive, unattended, hook-free)
+LIMIT = 880
 MOVED = "docs/how-it-works.md"
 # facts the old README carried that now live in docs/how-it-works.md
 MOVED_FACTS = ["--covered-by", "--expect", "--fresh", "herd done` refuses a design", "No second model reviews",
@@ -132,7 +132,7 @@ class TestDiagram(unittest.TestCase):  # C2, redrawn as SVG with a dark variant
 
     def test_flow_has_every_step_and_the_harness(self):
         low = read("assets/workflow.svg").lower()
-        for word in ("goal", "criteria", "red first", "build", "attacks", "herd verify", "herd done", "guard",
+        for word in ("goal", "herd init", "criteria", "red first", "verify --red", "build", "attacks", "herd verify", "herd done", "guard",
                      "herd supervise", "hidden acceptance tests"):
             self.assertIn(word, low)
 

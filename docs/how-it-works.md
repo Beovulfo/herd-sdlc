@@ -47,7 +47,7 @@ passes there does not show the change, and at high risk `herd done` refuses it (
   <img src="../assets/workflow.svg" alt="How a Herd task runs: criteria, plan attacks, red first, build, break it, herd verify, herd done; guard hooks around the agent; herd supervise around it all">
 </picture>
 
-That is the standard route. Intake sets the risk floor and the branch (`herd/<slug>`, or `--branch`; opt-in: its own
+That is the standard route. Intake (`herd init`) sets the risk floor and the branch (`herd/<slug>`, or `--branch`; opt-in: its own
 worktree). A trivial change takes the quick route and a docs-only change the docs route: criteria with checks and red
 first, but no design and no attacks. A bug fix takes the [fix route](#the-fix-route). `herd pr` (opt-in) opens the
 pull request with the evidence.

@@ -66,39 +66,40 @@ class Svg:
 
 
 def workflow(suffix, t):
-    s = Svg(1000, 500, t, "How a Herd task runs")
+    s = Svg(1000, 512, t, "How a Herd task runs")
     s.card(20, 18, 300, 74, "You", ["write a goal and success criteria,", "each with a runnable check"])
-    s.card(680, 18, 300, 74, "Back to you", ["code, an evidence report and, if asked,", "a pull request. You review and merge."])
-    s.rect(20, 124, 960, 358, t["panel"], t["edge"], r=14, dash=True)
+    s.card(680, 18, 300, 74, "Back to you", ["code and an evidence report; with herd pr,", "a pull request. You review and merge."])
+    s.rect(20, 124, 960, 370, t["panel"], t["edge"], r=14, dash=True)
     s.text(150, 152, "herd supervise", 15, weight=700)
     s.text(268, 152, "optional, for unattended runs: it decides done from outside the session", 13, t["muted"])
     x = 56
     for c in ("time and cost limits", "retries from a resume brief", "hidden acceptance tests",
               "no-progress stop"):
-        x += s.chip(x, 446, c) + 8
-    s.rect(36, 172, 928, 262, t["card"], t["line"], r=12)
+        x += s.chip(x, 458, c) + 8
+    s.rect(36, 172, 928, 274, t["card"], t["line"], r=12)
     s.text(150, 200, "Coding agent", 15, weight=700)
     s.text(252, 200, "Claude Code or Codex, with the Herd plugin", 13, t["muted"])
-    steps = [("Criteria", "each with a check"), ("Plan attacks", "6 ways to break it"),
-             ("Red first", "checks fail first"), ("Build", "tests first"), ("Break it", "run the attacks"),
-             ("herd verify", "every check"), ("herd done", "suite, evidence")]
-    w, gap, x0, y0, h = 116, 12, 56, 222, 66
-    for i, (a, b) in enumerate(steps):
+    steps = [("herd init", "task, branch,", "risk floor"), ("Criteria", "each with", "a check"),
+             ("Plan attacks", "6 ways to", "break it"), ("Red first", "checks fail,", "verify --red"),
+             ("Build", "tests first", "then code"), ("Break it", "run attacks,", "herd note"),
+             ("herd verify", "every check", "passes"), ("herd done", "suite, rules,", "evidence")]
+    w, gap, x0, y0, h = 102, 10, 56, 222, 78
+    for i, (a, *b) in enumerate(steps):
         x = x0 + i * (w + gap)
         last = i == len(steps) - 1
-        s.card(x, y0, w, h, a, [b], t["done"] if last else t["step"], t["step_line"],
+        s.card(x, y0, w, h, a, b, t["done"] if last else t["step"], t["step_line"],
                t["done_text"] if last else t["step_text"], t["done_text"] if last else t["muted"], center=True)
         if i:
             s.path(f"M{x - gap + 1} {y0 + h / 2}H{x - 2}")
-    bx, vx = x0 + 3 * (w + gap) + w / 2, x0 + 5 * (w + gap) + w / 2
+    bx, vx = x0 + 4 * (w + gap) + w / 2, x0 + 6 * (w + gap) + w / 2
     s.path(f"M{vx} {y0 + h + 2}V{y0 + h + 30}H{bx}V{y0 + h + 4}", "failing: fix, then verify again",
            (bx + vx) / 2, y0 + h + 48)
-    s.rect(56, 362, 888, 52, t["guard"], t["guard_line"], r=10)
-    s.text(76, 384, "Guard hooks hold the agent to the steps", 14, t["guard_text"], 700)
-    s.text(76, 403, "no code before herd init, no edits to Herd's records or to your checks, no edits after done",
+    s.rect(56, 374, 888, 52, t["guard"], t["guard_line"], r=10)
+    s.text(76, 396, "Guard hooks hold the agent to the steps", 14, t["guard_text"], 700)
+    s.text(76, 415, "no code before herd init, no edits to Herd's records or to your checks, no edits after done",
            12, t["guard_text"])
     s.path(f"M{x0 + w / 2} 92V{y0 - 2}")
-    dx = x0 + 6 * (w + gap) + w / 2
+    dx = x0 + 7 * (w + gap) + w / 2
     s.path(f"M{dx} {y0 - 2}V94")
     s.write(f"workflow{suffix}.svg")
 

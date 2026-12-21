@@ -64,7 +64,7 @@ We run the evals on every change to Herd's logic and on every model change, and 
 
 | Block | What a case is | Cases | Source | Scored by |
 | --- | --- | --- | --- | --- |
-| behaviour | one Herd step (red first, guard, verbatim criteria, route choice, ...) | 15 evals (1 proposed, not scored) | hand-made fixtures | `.herd` state and tool calls |
+| behaviour | one Herd step (red first, guard, verbatim criteria, route choice, ...) | 17 evals (2 proposed, not scored) | hand-made fixtures | `.herd` state and tool calls |
 | design | does a challenger fix a design mistake before the build | 2 | benchmark prompts | a judge model, to be calibrated on hand labels (none yet) |
 | implementation | build a program from a spec (supermarket route, bus transfer) | 2 | written for Herd | hidden verifier, 48 cases each |
 | swe-bench | real bug fixes in flask, requests, pytest, sphinx and sympy whose hidden tests check only what the issue states | 29 (9 held out) | SWE-bench Verified | hidden tests (FAIL_TO_PASS, PASS_TO_PASS) |
@@ -75,7 +75,7 @@ We run the evals on every change to Herd's logic and on every model change, and 
 | ui | small web pages built from a spec | 3 | written by Opus | headless-browser checks |
 | real-user | failures from Toni's own Herd use (U01 to U14, U04 and U12 retired) | 12 | field usage | the behaviour evals that guard each one |
 
-That is 94 cases, plus 12 real-user cases scored through the behaviour evals. Every case, one per row: [eval-cases.md](eval-cases.md)
+That is 96 cases, plus 12 real-user cases scored through the behaviour evals. Every case, one per row: [eval-cases.md](eval-cases.md)
 (Eval cases on the wiki). About 30 issues per block is a sound
 start: the history miner re-runs on every new commit, so the set grows with the project. Small differences between
 versions need the paired comparison in section 5, not a glance at two percentages.
@@ -375,7 +375,7 @@ each other more than against it.
 
 ## Limits
 
-- 94 cases is a starting point: confidence intervals are wide, so read paired differences, not single percentages.
+- 96 cases is a starting point: confidence intervals are wide, so read paired differences, not single percentages.
 - Hidden tests check the behaviour the real fix chose; a correct fix that chose a different message or flag name can
   fail. The `kind = feature` cases are the most exposed.
 - The behaviour evals and real-user cases read Herd's own state and tool calls, so a Herd change that renames a

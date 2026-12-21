@@ -2,6 +2,13 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.24.9
+
+- The run skill tells the agent never to run the whole suite or a timing script itself, even when the project's
+  instructions say to: `herd done` runs the suite once. In the 0.24.8 smoke, herd-173 ran Herd's own suite twice
+  (356 s and 330 s) and `tests/check_test_seconds.py` (270 s) before `herd done` ran it a third time, and hit the
+  30-minute cap (issue 451).
+
 ## 0.24.8
 
 Two fixes found by the CE smoke on 0.24.7.

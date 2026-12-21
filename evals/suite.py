@@ -3,6 +3,7 @@
   python3 evals/suite.py list
   python3 evals/suite.py run --block history --herd-tag TAG [--model M] [--runs 3] [--jobs 1] [--instances ID ...]
                              [--split dev|heldout|all] [--max-usd 20] [--timeout 1800] [--out FILE] [--dry-run]
+                             [--herd-models MODEL]   # a model that is not Claude: docs/evals-open-models.md
   python3 evals/suite.py report RECORDS ... [--baseline RECORDS ...] [--out FILE]
   python3 evals/suite.py import-behaviour RESULT.json ... --out FILE
 
@@ -184,6 +185,8 @@ def leg_args(ns, task, ident, root, budget):
         argv += ["--herd-tag", ns.herd_tag]
     if ns.python:
         argv += ["--python", ns.python]
+    if getattr(ns, "herd_models", None):
+        argv += ["--herd-models", ns.herd_models]
     return argv
 
 
@@ -244,7 +247,7 @@ def cmd_run(ns, env):
     version = tag_version(ns.herd_tag)[1] if ns.herd_tag else "plain"
     base = Path(ns.root) if ns.root else \
         Path(tempfile.gettempdir()) / f"herd-suite-{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}"
-    out = Path(ns.out or ROOT / "evals" / "results" / version / f"suite-{ns.block}-{ns.model}.jsonl")
+    out = Path(ns.out or ROOT / "evals" / "results" / version / f"suite-{ns.block}-{file_part(ns.model)}.jsonl")
     if ns.dry_run:
         for e in todo:
             print(" ".join(["python3", str(VERIFIER / "run_leg.py"), *leg_args(ns, REPO_BLOCKS[ns.block][0], e["id"],
@@ -270,12 +273,18 @@ def cmd_run(ns, env):
     return 0
 
 
+def file_part(model):
+    """A model name as one file-name part: a local model's name can hold / or : (qwen/qwen4-35b-a3b)."""
+    return "".join(c if c.isalnum() or c in "-._" else "_" for c in model)
+
+
 def run_behaviour(ns):
     from evals.registry import load_evals
     names = ns.instances or [name for name, ev in load_evals(HERE).items() if not ev.proposed]
     failed = 0
     for name in names:
         argv = [sys.executable, str(HERE / "run.py"), "--eval", name, "--model", ns.model]
+        argv += ["--herd-models", ns.herd_models] if getattr(ns, "herd_models", None) else []
         argv += ["--herd-tag", ns.herd_tag] if ns.herd_tag else ["--replay"]
         if ns.dry_run:
             argv.append("--dry-run")
@@ -376,6 +385,8 @@ def parse(argv):
     r.add_argument("--max-usd", type=float, default=20.0)
     r.add_argument("--timeout", type=float, default=1800)
     r.add_argument("--python")
+    r.add_argument("--herd-models", metavar="MODEL", help="set herd.toml [models] design and build to MODEL in each "
+                   "run, for a model that is not Claude (docs/evals-open-models.md)")
     r.add_argument("--root")
     r.add_argument("--out")
     r.add_argument("--dry-run", action="store_true")
@@ -398,6 +409,8 @@ def main(argv=None, env=None):
         if ns.cmd == "run":
             if ns.runs < 1:
                 raise Refused("--runs must be at least 1")
+            if ns.herd_models is not None and (problem := run_leg.herd_models_problem(ns)):
+                raise Refused(problem)
             return cmd_run(ns, env)
         if ns.cmd == "report":
             return cmd_report(ns)

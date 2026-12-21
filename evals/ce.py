@@ -157,6 +157,8 @@ def run_block(ns, tiers, block, ids, dest):
     argv = [sys.executable, str(HERE / "suite.py"), "run", "--block", block, "--herd-tag", ns.herd_tag,
             "--model", tiers["model"], "--runs", "1", "--jobs", str(tiers["jobs"]), "--split", "all",
             "--max-usd", f"{tiers['usd_per_run'] * len(ids):.2f}", "--out", str(dest), "--instances", *ids]
+    if getattr(ns, "herd_models", None):
+        argv += ["--herd-models", ns.herd_models]
     if ns.dry_run:
         argv.append("--dry-run")
     return subprocess.run(argv).returncode
@@ -169,7 +171,7 @@ def rerun_tampered(ns, tiers, out, files):
         ids = tampered(metrics.load_records([dest]))
         if ids:
             print(f"{block}: {', '.join(ids)} weakened a test; rerunning once before gating")
-            again = out / f"suite-{block}-{tiers['model']}-rerun.jsonl"
+            again = out / f"suite-{block}-{_file_part(tiers['model'])}-rerun.jsonl"
             code = run_block(ns, tiers, block, ids, again)
             if code:
                 return code
@@ -177,8 +179,19 @@ def rerun_tampered(ns, tiers, out, files):
     return reruns
 
 
+def _file_part(model):
+    from evals.suite import file_part
+    return file_part(model)
+
+
+def with_overrides(tiers, ns):
+    """ce.json's settings with this run's --model, --jobs and --usd-per-run, for a model that is not Claude."""
+    over = {"model": ns.model, "jobs": ns.jobs, "usd_per_run": ns.usd_per_run}
+    return tiers | {k: v for k, v in over.items() if v is not None}
+
+
 def cmd_run(ns):
-    tiers = load_tiers()
+    tiers = with_overrides(load_tiers(), ns)
     todo = plan(ns.tier, tiers)
     version = tag_version(ns.herd_tag)[1]
     out = Path(ns.out_dir) if ns.out_dir else HERE / "results" / version / ("" if ns.tier == "full" else f"ce-{ns.tier}")
@@ -195,7 +208,7 @@ def cmd_run(ns):
         subprocess.run(prefetch, cwd=ROOT / "examples" / "herd-history", check=True)
     files = []
     for block, block_ids in todo.items():
-        dest = out / f"suite-{block}-{tiers['model']}.jsonl"
+        dest = out / f"suite-{block}-{_file_part(tiers['model'])}.jsonl"
         code = run_block(ns, tiers, block, block_ids, dest)
         if code:
             return code
@@ -235,6 +248,12 @@ def main(argv=None):
     r.add_argument("--baseline", nargs="*")
     r.add_argument("--dry-run", action="store_true")
     r.add_argument("--no-rerun", action="store_true", help="gate on the first runs even when one tampered")
+    # A model that is not Claude (docs/evals-open-models.md): its own name, Herd's [models], one case at a time, and
+    # a budget per run above Claude Code's fallback cost estimate, which is not a charge.
+    r.add_argument("--model", help="the model under test (default: ce.json's)")
+    r.add_argument("--herd-models", metavar="MODEL", help="set herd.toml [models] design and build to MODEL")
+    r.add_argument("--jobs", type=int, help="cases at once (default: ce.json's)")
+    r.add_argument("--usd-per-run", type=float, help="the budget per run (default: ce.json's)")
     g = sub.add_parser("gate")
     g.add_argument("files", nargs="+")
     g.add_argument("--baseline", nargs="+", required=True)

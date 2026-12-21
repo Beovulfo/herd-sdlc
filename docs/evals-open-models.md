@@ -78,6 +78,21 @@ the model worked in. Rescoring it is free:
   server started as `OLLAMA_CONTEXT_LENGTH=65536 ollama serve`.
 - Another case: `--eval red_first` or `--eval finish`. They do much more work per run. `python3 evals/run.py --list`
   shows every eval.
+- Every suite eval, one after another: `--eval all --runs 1`. Expect hours: a local server answers one run at a
+  time, and each run may take up to the 30-minute `--timeout`.
+
+## The bug track
+
+The bug track (mined Herd bugs and adversarial cases, scored by hidden tests) runs the same way:
+
+    python3 evals/open_model.py --ce smoke
+
+It runs the CE smoke tier, 8 cases, one at a time, and gates the result against the newest Claude records, so
+expect the verdict to compare the two models. Each case can take up to the 30-minute limit: plan for hours.
+`--dry-run` shows the plan. By hand: `evals/ce.py run` and `evals/suite.py run` take `--herd-models` (and
+`ce.py run` takes `--model`, `--jobs` and `--usd-per-run`), and `run_leg.py --herd-models` does the work: it
+rewrites `[models]` in the instance's own `herd.toml` and keeps its other tables. Keep the records out of
+`evals/results/` (the script writes to `--results`): CE takes its baseline from the newest records there.
 
 ## A measured run
 
@@ -85,13 +100,14 @@ the model worked in. Rescoring it is free:
 (64k context), `task_init` passed 1/1 in about 4 minutes: 12 turns, 10 tool calls, no tool errors. Reading Claude
 Code's first prompt (about 26.5k tokens) took about 70 s at about 375 tokens/s; writing ran at 35 to 44 tokens/s. A
 21 GB model that did not fit in GPU memory was far slower (about 2 tokens/s), too slow for the 30-minute limit: pick
-a quantization that fits.
+a quantization that fits. The same setup at 128k context then passed `red_first` and `finish` (1 run each, about 5
+minutes each, peak input about 45k tokens); in `finish`, `herd done` accepted the task.
 
 ## Limits
 
 - The cost in the result is Claude Code's fallback estimate for a model it does not know, not a real cost.
 - One run of one case says whether the plumbing works and gives a first look at the model's behaviour. It is not a
-  comparison with Claude: that needs the bug track (`evals/ce.py`), which is not set up for local models yet.
+  comparison with Claude: that needs the bug track (above), and more than one run per case.
 - What Herd needs for open models, and how this was checked without one: [spike S9](spikes/s9-open-models.md).
 
 Sources: [LM Studio, Claude Code](https://lmstudio.ai/docs/integrations/claude-code),

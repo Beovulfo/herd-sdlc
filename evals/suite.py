@@ -39,13 +39,15 @@ from evals.runs import Run, herd_call, herd_command  # noqa: E402
 DEFAULT_MODEL = "claude-haiku-5-5"
 # Added after the issue text of herd-history runs: facts of the eval sandbox, not of the bug. Without them a run spends
 # most of its time on the full suite (about 4 minutes, started 2 or 3 times) and on checks that can never pass here.
+# Until 0.24.9 it asked for one full parallel run at the end: agents ran it 1 to 4 times on top of the run `herd done`
+# makes (0.24.8 smoke), so now it says that `herd done` is that run.
 HISTORY_NOTE = """
 
 ## Notes on this environment (from the eval harness, not part of the issue)
-- The full unit suite takes about 4 minutes when run one module after another. While you work, run only the test
-  modules your change touches. Run the full suite once, at the end, in parallel (about 1 minute):
-  ls tests/test_*.py | sed 's#/#.#;s#[.]py$##' | xargs -P 8 -n 1 python3 -m unittest -q
-  tests/check_suite_speed.py cannot pass on this machine.
+- The full unit suite takes minutes here. While you work, run only the test modules your change touches. Never run
+  the full suite or a timing script yourself: `herd done` runs the full suite once and refuses if a test that
+  passed before now fails, which is the proof that the full suite passes. tests/check_suite_speed.py cannot pass on
+  this machine.
 - The `claude` command cannot run in this sandbox (it has no API key) and ruff is not installed: leave checks that
   need either out of your success criteria. Tests that need them fail here for reasons outside this task.
 - This run is headless: nobody can answer a question. The maintainer approves this task in advance, at any risk
@@ -97,7 +99,8 @@ def run_stats(run):
     tokens = sum(v for r in results if isinstance(r.get("usage"), dict)
                  for k, v in r["usage"].items() if k.endswith("_tokens") and isinstance(v, int)) or None
     return {"usd": round(run.cost_usd, 4), "min": round(sum(ms) / 60000, 2) if ms else None,
-            "turns": sum(turns) if turns else None, "tokens": tokens, "peak_context": run.peak_context}
+            "turns": sum(turns) if turns else None, "tokens": tokens, "peak_context": run.peak_context,
+            "suite_runs": run.suite_runs()}
 
 
 def looped(run, repeats=3):

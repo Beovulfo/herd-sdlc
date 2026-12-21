@@ -22,6 +22,7 @@ with optional extra fields:
   finished               false when the run timed out, was killed or its log has no result line
   looped                 true when one command failed 3 or more times in a row (re-triggering without progress)
   code_lines, gold_code_lines  lines of non-test code the run changed, and the real fix
+  suite_runs             Bash calls that ran a whole test suite or timing script (runs.is_suite_run), outside herd done
 
 A metric a block cannot measure is None, shown as n/a, never a different definition.
 """
@@ -172,6 +173,8 @@ def block_metrics(records):
         "peak_context_max": max(peaks) if peaks else None,
         "peak_context_median": statistics.median(peaks) if peaks else None,
         "diff_vs_fix": statistics.median(ratios) if ratios else None,
+        "suite_runs_per_run": _mean([r["suite_runs"] for r in records
+                                     if isinstance(r.get("suite_runs"), int) and not isinstance(r["suite_runs"], bool)]),
         "per_instance": per_instance,
     }
 
@@ -244,7 +247,7 @@ COLUMNS = (("Instances", "instances", "int"), ("Runs", "runs", "int"), ("k", "k"
            ("Min per run", "min_per_run", "num"), ("Min per resolved", "min_per_resolved", "num"),
            ("Turns per resolved", "turns_per_resolved", "num"),
            ("Peak context max", "peak_context_max", "ktok"), ("Peak context median", "peak_context_median", "ktok"),
-           ("Diff vs fix", "diff_vs_fix", "num"))
+           ("Diff vs fix", "diff_vs_fix", "num"), ("Suite runs per run", "suite_runs_per_run", "num"))
 
 
 def markdown(metrics):

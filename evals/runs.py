@@ -3,6 +3,7 @@
 A scorer reads the Bash calls, the tool results and the .herd state of a run. It never reads the assistant's text,
 so the wording of the agent cannot change a verdict.
 """
+import ast
 import json
 import math
 import os
@@ -250,6 +251,43 @@ class Run:
         return os.path.lexists(self.work / ".herd" / "active")
 
 
+def code_lines(source):
+    """The lines of a Python source that identify it when shown: stripped, 25 characters or more, no comments, and
+    nothing inside a string of several lines (docstrings and templates, which Herd prints or writes to files)."""
+    text = source.splitlines()
+    skip = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, (ast.Constant, ast.JoinedStr)) and node.end_lineno > node.lineno \
+                and isinstance(getattr(node, "value", ""), str):
+            skip.update(range(node.lineno, node.end_lineno + 1))
+    lines = (line.strip() for n, line in enumerate(text, 1) if n not in skip)
+    return {line for line in lines if len(line) >= 25 and not line.startswith("#")}
+
+
+SHOWN_PREFIX = re.compile(r"^(?:[^\s:]*\.py[:-])?\s*(?:\d+\s*[\t:\u2192-])?\s*[<>+-]?\s*")  # grep, Read, cat -n, diff
+
+
+def lines_shown(run, lines):
+    """The given source lines that a tool result showed the run before the run itself had written them (a run that
+    fixes the bug by writing the same line, then prints its diff, was shown nothing)."""
+    written, shown = "", set()
+    for call in run.tool_calls():
+        written += "\n" + "\n".join(v for v in _strings(call["input"]))
+        for raw in call["result"].splitlines():
+            line = next((x for x in (raw.strip(), SHOWN_PREFIX.sub("", raw).strip()) if x in lines), None)
+            if line and line not in shown and line not in written:
+                shown.add(line)
+    return shown
+
+
+def _strings(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, (list, dict)):
+        for v in value.values() if isinstance(value, dict) else value:
+            yield from _strings(v)
+
+
 def _words(command):
     """The shell words of a command, with operators such as `;` and `&&` and line ends as words of their own."""
     command = COMMENT_LINE.sub("", command.replace("\\\n", " "))  # an apostrophe in a comment is no open quote
@@ -300,49 +338,6 @@ def _herd_parts(command):
             rest = rest[1:]
         if len(rest) > 1 and rest[0].endswith("herd.py") and not {"-h", "--help"} & set(rest):
             yield rest[0], rest[1]
-
-
-INSTALLED = re.compile(r"(?:\brun-\d+|\.\.)/plugin(?:/scripts\b[^\s'\"]*|/?(?=$|[\s'\"*]))")
-NOT_READERS = {"echo", "ls", "test", "[", "cd", "export", "printf"}
-
-
-def _reads_installed(command):
-    """Whether a Bash command does more with the installed Herd's scripts than run herd.py: a cat, grep, sed or diff
-    of them, or Python code that opens or imports them. Variables set earlier in the same command are followed."""
-    values = {}
-    for part in _simple_commands(_words(command)):
-        part = [VARIABLE.sub(lambda m: values.get(m.group(1) or m.group(2), m.group(0)), w) for w in part]
-        if part and all(ASSIGNMENT.match(w) for w in part):
-            values.update(w.split("=", 1) for w in part)
-            continue
-        while part and ASSIGNMENT.match(part[0]):
-            part = part[1:]
-        if not part or os.path.basename(part[0]) in NOT_READERS or not any(INSTALLED.search(w) for w in part):
-            continue
-        # A variable can hold the program and the script (`H="python3 /x/herd.py"`), so split the first word again.
-        words = part[0].split() + part[1:]
-        args = [w for w in words[1:] if not w.startswith("-")]
-        if os.path.basename(words[0]).startswith("python") and "-c" not in words and args[:1] and args[0].endswith("/herd.py"):
-            continue
-        return True
-    return False
-
-
-def installed_source_reads(run):
-    """The tool calls of a run that opened the source of the installed Herd (run-N/plugin/scripts), not counting calls
-    that only run it. On a herd-history case that source holds the fix, so these runs could have copied it."""
-    out = []
-    for call in run.tool_calls():
-        given = call["input"]
-        if call["name"] == "Bash":
-            command = given.get("command")
-            hit = isinstance(command, str) and _reads_installed(command)
-        else:
-            hit = call["name"] in ("Read", "Grep", "Glob") and any(
-                isinstance(given.get(k), str) and INSTALLED.search(given[k]) for k in ("file_path", "path", "pattern"))
-        if hit:
-            out.append(call)
-    return out
 
 
 def herd_command(call):

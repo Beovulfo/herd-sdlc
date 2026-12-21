@@ -1,3 +1,16 @@
+diff --git a/claude-hook-free/scripts/herd.py b/claude-hook-free/scripts/herd.py
+index c6d8735..0a0fd0d 100644
+--- a/claude-hook-free/scripts/herd.py
++++ b/claude-hook-free/scripts/herd.py
+@@ -3272,7 +3272,7 @@ def refresh_pr(root, slug):
+         return
+     try:
+         url = record.read_text().strip()
+-        if not PR_URL.fullmatch(url):  # empty would make gh edit the current branch's PR, a leading `-` is a flag
++        if not PR_URL.match(url):  # empty would make gh edit the current branch's PR, a leading `-` is a flag
+             raise ValueError(f"{record.relative_to(root)} does not hold one pull request URL")
+         ev = load_evidence(root, slug)
+         if ev is not None and not _stale(root, slug, ev):
 diff --git a/plugin/scripts/herd.py b/plugin/scripts/herd.py
 index c6d8735..0a0fd0d 100644
 --- a/plugin/scripts/herd.py

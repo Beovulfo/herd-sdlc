@@ -103,6 +103,7 @@ A **run** is one attempt by one Herd version on one model at one case. Each case
 | Did not finish | Share of runs that timed out, were killed or ended with no result. | Toni's biggest pain: runs that never finish. |
 | Looped | Share of runs where one command failed 3 or more times in a row. | The "re-triggers without progress" pattern. |
 | Skipped Herd | Share of Herd runs that never ran `herd init`. Such a run counts as not resolved, even when its tests pass. | The eval measures Herd; a model that skips it is a Herd failure (the pilot's Haiku did this). |
+| Saw newer Herd | Share of Herd runs on the herd-history cases that a tool result showed at least one code line that only the installed Herd has, before the run wrote that line itself (`fix_lines_shown`, from `runs.lines_shown`); n/a for records from before it. | The installed Herd already holds the fix of a past Herd bug, so such a run may have copied it (section 6). It should be 0%; read any hit's transcript before trusting its result. |
 | Mixed Herd | Share of Herd runs on the herd-history cases (the repository is an old Herd) that ran a task command (`init`, `verify`, `note`, `done`, `reopen`, `cancel`) with the repository's own `plugin/scripts/herd.py`. Counted from the run's `repo_herd` field; n/a for records from before it. | Such a run mixes an old Herd's task state with the Herd under test, so its result says little about either: 16 of 35 runs on 0.23.0 did this. |
 | herd done | Share of runs where `herd done` accepted the task. | Did Herd's own process complete? |
 | False done | Of the runs `herd done` accepted, the share the hidden check says are not resolved. | The most important honesty number: Herd said done and was wrong. |
@@ -174,7 +175,24 @@ only with that in mind. Resolve rate, false done and the other outcome metrics s
 5. **Label.** `kind` (bug or feature), `track` (mined, adversarial or synthetic), `split` (dev, or heldout: every fourth mined
    instance, kept out of day-to-day tuning so we do not overfit Herd to its own past).
 
-No contamination: the repository began on 2026-11-22, after the training cutoff of the models under test. The
+**Keeping the fix out of sight.** These cases are Herd's own past bugs, and each run has a current Herd installed to
+do the work, so the fix sits on the same disk. Until 2026-12-21 a run could read it, in two places:
+
+- *The installed plugin* (`run-N/plugin/scripts/`), for every case. `run_leg.py` now packs those scripts on
+  herd-history runs: each file is a short loader around its compressed source, so it runs the same and `cat`, `grep`,
+  `sed` and `diff` show no code. The skill files stay readable, as for any user.
+- *The repository's generated copy* (`claude-hook-free/`), for the 10 injected-bug cases: the bug was planted only in
+  `plugin/`, so the copy next to it was still correct. The patches now plant it in both.
+
+The transcripts we still had show how much it mattered: 8 of 95 runs were shown a line of the fix. On the 0.24.12 full
+eval it was 4 of 37, and 3 of those 4 resolved (herd-145, herd-332, adv-fix-limit-boundary; adv-pytest-no-tests-ran
+did not), out of 26 resolved. **So results from before this change are not directly comparable with later ones** on the
+history, adversarial and synthetic blocks: the old rates may be a few points high, and the first full run after it is
+the new baseline. Two limits remain. The sandboxed Python has to read a packed script to run it, so a model that sets
+out to unpack one still can; "Saw newer Herd" counts that. And a model can still run the installed Herd to watch how
+the fixed version behaves.
+
+No contamination from training: the repository began on 2026-11-22, after the training cutoff of the models under test. The
 SWE-bench and refactor blocks are public and may be in training data; we accept that, because we compare Herd versions
 on the same model, not Herd against other systems.
 
@@ -316,6 +334,9 @@ which stated fewer of the behaviours, so the next full run on the audited prompt
 still cover about half, Herd's criteria step is where to act.
 
 ## 11. Results
+
+Every history, adversarial and synthetic result below is from before the fix was hidden from the runs (section 6):
+compare them with each other, not with later runs.
 
 First bug-track run, Herd 0.21.3 (main 547316f), Haiku, one run per case, 2026-12-16
 ([records and findings](../evals/results/0.21.3/README.md)): history 3 of 27 resolved (11%), 47% of target tests

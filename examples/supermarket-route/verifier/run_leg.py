@@ -19,6 +19,8 @@ with --herd-tag) then sets [models] design and build to MODEL in that herd.toml,
 that is not Claude (docs/evals-open-models.md).
   python3 run_leg.py --selftest
 
+With --task herd-history (past bugs of Herd) the installed plugin's scripts are packed, because they hold the fix (pack_plugin).
+
 A repository task whose cache holds a venv (TASK/_venv/ID or TASK/_venv, see the README) gives each run its own copy
 of that venv, first on PATH, with the package resolved from the run's work/ (install_venv). Its base interpreter is
 copied too when it sits under HOME.
@@ -596,7 +598,7 @@ def pack_plugin(plugin):
     """Replace each Python script of the installed plugin with one that holds its source compressed, so cat, grep, sed
     and diff show no code. A herd-history case is a past bug of Herd, and the installed Herd already has its fix.
     The sandboxed python3 must read the file to run it, so a run that sets out to unpack it still can; suite.py counts
-    those (source_reads)."""
+    the lines such a run was shown (fix_lines_shown)."""
     for script in sorted(Path(plugin).rglob("*.py")):
         data = base64.b64encode(zlib.compress(script.read_bytes(), 9)).decode()
         script.write_text(PACKED.format(data=data), encoding="utf-8")

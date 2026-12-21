@@ -1130,6 +1130,31 @@ class TestRepoVenvRefusal(VenvBase):
                     rl.find_venv(self.TASK, {"id": "demo"}, env)
 
 
+class TestPackedPlugin(RepoBase):
+    """A herd-history case is a past bug of Herd: the installed Herd holds the fix, so a run must not be shown it."""
+
+    def plugin(self, task):
+        run_dir = self.tmp / f"root-{task}" / "run-1"
+        ns = rl.parse(["--task", task, "--herd-tag", "HEAD"])
+        rl.create_run(run_dir.parent, 1, 1, ns, self.env)
+        return run_dir / "plugin"
+
+    def test_history_runs_get_scripts_that_run_and_show_no_code(self):
+        packed, plain = self.plugin("herd-history"), self.plugin("swe-verified")
+        for script in sorted((plain / "scripts").glob("*.py")):
+            with self.subTest(script.name):
+                shown = (packed / "scripts" / script.name).read_text()
+                self.assertNotIn("def ", shown)
+                self.assertEqual(set(shown.splitlines()) & set(script.read_text().splitlines()), set())
+        for args in (["--help"], ["rules", "--names"], ["triage", "fix a typo"]):
+            with self.subTest(args):
+                a, b = (subprocess.run([sys.executable, str(p / "scripts" / "herd.py"), *args], cwd=self.tmp,
+                                       capture_output=True, text=True) for p in (packed, plain))
+                self.assertEqual((a.returncode, a.stdout, a.stderr), (b.returncode, b.stdout, b.stderr))
+                self.assertTrue(a.stdout.strip())
+        self.assertEqual(*((p / "skills/run/SKILL.md").read_text() for p in (packed, plain)))
+
+
 class TestHerdToml(RepoBase):
     TOML = b'# a leg setting\r\n[models]\r\ndesign = "haiku"\r\n'
 

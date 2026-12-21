@@ -116,9 +116,8 @@ def build_command(ns, prompt, run_dir):
         cmd += ["--plugin-dir", str(run_dir / "plugin")]
     cmd += ["--setting-sources", "project", "--settings", str(run_dir / "settings.json"),
             "--permission-mode", "dontAsk", "--allowedTools", TOOLS,
-            "--max-budget-usd", f"{ns.budget:g}", "--output-format", "stream-json", "--verbose"]
-    if getattr(ns, "herd_models", None):
-        cmd.append("--strict-mcp-config")  # an open model: no claude.ai connectors, whose tools fill a small context
+            "--max-budget-usd", f"{ns.budget:g}", "--output-format", "stream-json", "--verbose",
+            "--strict-mcp-config"]  # no MCP servers: signed-in claude.ai connectors added about 160 tools to each run
     return cmd
 
 

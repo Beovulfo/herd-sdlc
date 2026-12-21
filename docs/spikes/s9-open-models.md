@@ -90,8 +90,8 @@ Still open, in order of need:
 6. `herd status` before `herd init` printed "Herd has not seen this session's model", so it asked for a designer
    subagent although the session already runs the named model. After init it recognises the model (checked with
    the scripted server). `herd done` accepted a quick-route task on Qwen4 (`finish`); a standard-route design is untested.
-7. Eval isolation: done for open models. A `--herd-models` run gets `--strict-mcp-config`, so the claude.ai
-   connectors add no tools to its context; Claude runs are unchanged.
+7. Eval isolation: done. Every eval run gets `--strict-mcp-config` (Toni, 2026-12-21), so the claude.ai connectors
+   (163 of 195 tools in one Qwen4 run) add nothing to its context, for Claude runs too.
 8. A clearer refusal. When the session's model is not Claude and `herd.toml` names a Claude tier, `herd init` could
    say so at once instead of `herd done` refusing at the end. Not built: it would be a plugin change (version bump)
    for an experiment.

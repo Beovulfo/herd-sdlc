@@ -116,7 +116,8 @@ def build_command(ns, prompt, run_dir):
         cmd += ["--plugin-dir", str(run_dir / "plugin")]
     cmd += ["--setting-sources", "project", "--settings", str(run_dir / "settings.json"),
             "--permission-mode", "dontAsk", "--allowedTools", TOOLS,
-            "--max-budget-usd", f"{ns.budget:g}", "--output-format", "stream-json", "--verbose"]
+            "--max-budget-usd", f"{ns.budget:g}", "--output-format", "stream-json", "--verbose",
+            "--strict-mcp-config"]  # no MCP servers: signed-in claude.ai connectors added about 160 tools to each run
     return cmd
 
 
@@ -560,16 +561,17 @@ def add_herd_toml(work, source, genv, amend):
 
 
 def with_models(text, model):
-    """herd.toml text with its [models] table replaced by design and build = model; other tables are kept."""
+    """herd.toml text with its [models] table replaced by design and build = model; other keys and tables are kept.
+    The new table goes last: a table header ends the top-level keys, so it must come after them."""
     kept, skipping = [], False
     for line in text.splitlines():
         header = line.strip()
-        if header.startswith("[") and not header.startswith("[["):
+        if header.startswith("["):  # any table or array-of-tables header ends the one before it
             skipping = header.split("#", 1)[0].strip() == "[models]"
         if not skipping:
             kept.append(line)
     rest = "\n".join(kept).strip()
-    return f"[models]\ndesign = {json.dumps(model)}\nbuild = {json.dumps(model)}\n" + (f"\n{rest}\n" if rest else "")
+    return (f"{rest}\n\n" if rest else "") + f"[models]\ndesign = {json.dumps(model)}\nbuild = {json.dumps(model)}\n"
 
 
 def set_models(work, model, genv):

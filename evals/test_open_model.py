@@ -76,17 +76,18 @@ class TestOpenModel(unittest.TestCase):
         orig = open_model.subprocess.run
         open_model.subprocess.run = lambda argv, env: seen.append((argv, env)) or subprocess.CompletedProcess(argv, 0)
         try:
-            code, _, err = self.call("--ce", "smoke", "--dry-run")
+            code, _, err = self.call("--ce", "smoke", "--timeout", "3600", "--dry-run")
         finally:
             open_model.subprocess.run = orig
         self.assertEqual(code, 0, err)
         (argv, env), = seen
         self.assertTrue(argv[1].endswith("ce.py"))
         for flag, value in (("--tier", "smoke"), ("--model", "qwen/qwen4-35b-a3b"), ("--herd-models", "qwen4-35b-a3b"),
-                            ("--jobs", "1")):
+                            ("--jobs", "1"), ("--timeout", "3600")):
             self.assertEqual(argv[argv.index(flag) + 1], value)
         self.assertIn("--dry-run", argv)
         self.assertEqual(env["ANTHROPIC_BASE_URL"], self.url)
+        self.assertEqual(env["CLAUDE_CODE_MAX_CONTEXT_TOKENS"], "131072")
 
     def test_suite_passes_herd_models_to_each_leg_and_refuses_it_without_herd(self):
         from evals import suite
@@ -122,6 +123,15 @@ class TestOpenModel(unittest.TestCase):
         for tier in ("HAIKU", "SONNET", "OPUS", "FABLE"):
             self.assertEqual(env[f"ANTHROPIC_DEFAULT_{tier}_MODEL"], "m")
         self.assertEqual(env["CLAUDE_CODE_SUBAGENT_MODEL"], "m")
+        self.assertEqual(env["CLAUDE_CODE_MAX_CONTEXT_TOKENS"], "131072")
+        self.assertEqual(open_model.model_env({}, "m", "u", "t", 65536)["CLAUDE_CODE_MAX_CONTEXT_TOKENS"], "65536")
+
+    def test_compaction_starts_at_three_quarters_of_the_context(self):
+        self.assertEqual(open_model.compact_env(131072), {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "100000"})  # its minimum
+        self.assertEqual(open_model.compact_env(262144), {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "196608"})
+        self.assertEqual(open_model.compact_env(65536), {"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "75"})
+        env = open_model.model_env({}, "m", "u", "t", 262144)
+        self.assertNotIn("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE", env)
 
     def test_the_herd_setting_is_the_last_path_part(self):
         self.assertEqual(open_model.herd_setting("qwen/qwen4-35b-a3b"), "qwen4-35b-a3b")

@@ -139,6 +139,11 @@ over the cases both share, with a 95% bootstrap interval. Agreed thresholds (202
 
 `python3 evals/suite.py report NEW.jsonl --baseline BASE.jsonl` prints the table and one verdict per block.
 
+From 2026-12-21 (after Herd 0.24.12's results) every run starts Claude Code with `--strict-mcp-config`, so the
+claude.ai connectors of the account that runs the evals no longer add tool definitions (about 160 tools in one run).
+Runs from then on use less context per turn: compare their tokens, peak context and cost with records from before
+only with that in mind. Resolve rate, false done and the other outcome metrics stay comparable.
+
 ## 6. How the history dataset is built
 
 > Best practice: use historical data; have experts label; avoid biased datasets.

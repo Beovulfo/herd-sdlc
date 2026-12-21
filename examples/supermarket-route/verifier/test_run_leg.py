@@ -1178,6 +1178,22 @@ class TestHerdToml(RepoBase):
         self.assertEqual(self.git(work, "rev-list", "--all", "--count"), "1")
         self.assertEqual(self.git(work, "status", "--porcelain"), "")
 
+    def test_herd_models_keeps_top_level_keys_out_of_models(self):
+        text = ('path_extensions = ["py"]\n\n[models]\ndesign = "sonnet"  # tier\nbuild = "haiku"\n\n'
+                '[[hooks]]\nname = "a"\n\n[floor]\nhigh = ["auth/**"]\n')
+        cfg = rl.tomllib.loads(rl.with_models(text, "qwen4"))
+        self.assertEqual(cfg, {"path_extensions": ["py"], "models": {"design": "qwen4", "build": "qwen4"},
+                               "hooks": [{"name": "a"}], "floor": {"high": ["auth/**"]}})
+        repo = rl.tomllib.loads(rl.with_models((Path(rl.__file__).parents[3] / "herd.toml").read_text(), "q"))
+        self.assertEqual(repo["models"], {"design": "q", "build": "q"})
+        self.assertIn("path_extensions", repo)
+        self.assertEqual(rl.tomllib.loads(rl.with_models("", "q")), {"models": {"design": "q", "build": "q"}})
+
+    def test_every_run_starts_without_mcp_servers(self):
+        base = ["--name", "x", "--runs", "1", "--model", "m", "--prompt", "p"]
+        for extra in ([], ["--herd-tag", "HEAD"], ["--herd-tag", "HEAD", "--herd-models", "q"]):
+            self.assertIn("--strict-mcp-config", rl.build_command(rl.parse(base + extra), "p", self.tmp), extra)
+
     def test_herd_models_refusals(self):
         self.assert_refused(self.leg("demo", "--herd-models", "qwen4"), "--herd-tag")
         self.assert_refused(self.leg("demo", "--herd-tag", "HEAD", "--herd-models", " "), "one model name")

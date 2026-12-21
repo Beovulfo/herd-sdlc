@@ -167,7 +167,7 @@ class TestRun(unittest.TestCase):
             with redirect_stdout(out):
                 code = ce.main(["run", "--tier", "smoke", "--herd-tag", "HEAD", "--dry-run", "--model",
                                 "qwen/qwen4-35b-a3b", "--herd-models", "qwen4-35b-a3b", "--jobs", "1",
-                                "--usd-per-run", "50"])
+                                "--usd-per-run", "50", "--timeout", "3600"])
         finally:
             ce.subprocess.run = orig
         self.assertEqual(code, 0)
@@ -177,6 +177,7 @@ class TestRun(unittest.TestCase):
             self.assertEqual(argv[argv.index("--model") + 1], "qwen/qwen4-35b-a3b")
             self.assertEqual(argv[argv.index("--herd-models") + 1], "qwen4-35b-a3b")
             self.assertEqual(argv[argv.index("--jobs") + 1], "1")
+            self.assertEqual(argv[argv.index("--timeout") + 1], "3600")
             self.assertTrue(argv[argv.index("--out") + 1].endswith("-qwen_qwen4-35b-a3b.jsonl"))
 
 

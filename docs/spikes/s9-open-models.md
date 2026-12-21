@@ -27,6 +27,32 @@ Date: 2026-12-21. Claude Code 2.1.353, Herd 0.24.12. Experimental branch, not me
   Both tasks took the quick route, so the designer and builder subagents, the attacks and the standard route have
   not run on an open model yet.
 
+- 2026-12-21: first CE smoke cases on Qwen4 (128k context, 30-minute cap): the first 4 finished all unresolved
+  (FAIL_TO_PASS 0, PASS_TO_PASS all kept, no false done), each cut at the cap with no fix written. Not a score:
+  (1) `--herd-models` wrote `[models]` at the top of `herd.toml`, which pulled this repository's top-level
+  `path_extensions` into the table, and Herd refused the file ("unknown [models] key"), costing up to 24 minutes per
+  case (fixed: the table now goes last, with a test on this repository's `herd.toml`); (2) Qwen4 thought for an
+  estimated 68k to 85k tokens per case at about 41 tokens/s; (3) three cases hit the 131k context. Two Claude runs
+  shared the Mac for part of it. Rerun planned with the fix and `--timeout 3600`.
+
+- 2026-12-21: Toni's setup for the rerun: as close to the Sonnet setup as possible, no MCP connectors, no thinking cap.
+  Thinking stays as the model's default (on); Claude Code's own side requests (titles, summaries) are not Herd steps.
+  Switching thinking off per Herd step would need a proxy between Claude Code and the server: not done.
+
+- 2026-12-21: `herd-178` on Qwen4 3-bit (UD-Q3_K_XL, MTP decoding, 29 tools, no connectors): not resolved. It
+  filled the 131k context in 18 minutes (58 turns) and ended on an API error before any code change; Haiku resolves
+  this case in 8.7 minutes. Findings: (1) Claude Code assumed a larger window than the server's for the unknown model and never compacted:
+  `open_model.py` now sets `CLAUDE_CODE_MAX_CONTEXT_TOKENS` (`--context`, default 131072). (2) Eval validity: the
+  Herd plugin under test already contains the fix of a past Herd bug, and Qwen4 found it there; any model can, so
+  history-case scores may run high. (3) The guard refused one `herd init` whose quoted request text looked like a
+  file write (about 1.5 minutes lost). (4) 81% of the time was generation, mostly thinking (about 47k tokens).
+  Prompt caching reused 98% of prompt tokens (4.31M of 4.40M).
+- 2026-12-21: the first request of a run is about 31.8k tokens (system prompt, 29 tools, Herd skill): 24% of a
+  131k window. On a model id it does not know, Claude Code compacts only at the window it is told, so the next turn
+  can overflow it. `open_model.py` now moves compaction to about 3/4 of the window (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`,
+  at least its minimum 100k, so 100k for 131k; `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=75` for a window of 100k or less). Qwen4's native context is 1M; only 11 of its 41
+  layers keep a per-token cache (2 KV heads of 256), so about 5.5 GB at 256k in f16.
+
 ## How it runs
 
 Claude Code talks to any server that speaks the Anthropic Messages API when `ANTHROPIC_BASE_URL` points at it.
@@ -78,8 +104,8 @@ Still open, in order of need:
 6. `herd status` before `herd init` printed "Herd has not seen this session's model", so it asked for a designer
    subagent although the session already runs the named model. After init it recognises the model (checked with
    the scripted server). `herd done` accepted a quick-route task on Qwen4 (`finish`); a standard-route design is untested.
-7. Eval isolation. The run's Claude Code listed the user's claude.ai connectors at startup (it called none).
-   `--strict-mcp-config` in the run command would leave them out; it would change every eval run, so it is not done here.
+7. Eval isolation: done. Every eval run gets `--strict-mcp-config` (Toni, 2026-12-21), so the claude.ai connectors
+   (163 of 195 tools in one Qwen4 run) add nothing to its context, for Claude runs too.
 8. A clearer refusal. When the session's model is not Claude and `herd.toml` names a Claude tier, `herd init` could
    say so at once instead of `herd done` refusing at the end. Not built: it would be a plugin change (version bump)
    for an experiment.

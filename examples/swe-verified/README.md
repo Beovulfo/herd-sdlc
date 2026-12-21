@@ -39,7 +39,8 @@ The cases added on 2026-12-21 pass three checks:
    their tests call httpbin.org.
 
 `pytest-dev__pytest-5840` was removed: both judges score it 4, and its hidden tests check the type of an internal
-cache key that only the upstream design produces (see `../SUITE.md`). Its past runs stay in `results/`. The older
+cache key that only the upstream design produces (see `../SUITE.md`). Its past runs stay in `results/`, and its
+prompt stays as a request of the routing suite (`tests/routing_eval.json`). The older
 cases scored 2 ("reasonably specified": the test adds only conventions a careful reader would infer) stay.
 
 Held-out split (`split` in `instances.json`): `heldout` cases are kept for release comparisons and never used to

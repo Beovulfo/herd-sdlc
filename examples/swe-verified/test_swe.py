@@ -240,9 +240,9 @@ class TestInstances(Fixture):
         self.assertEqual({iid.split("__")[0] for iid in held}, {"pytest-dev", "sphinx-doc", "sympy"})
 
     def test_pytest_5840_stays_out(self):
-        """Its hidden tests check the type of an internal cache key that the issue never names (examples/SUITE.md)."""
+        """Its hidden tests check the type of an internal cache key that the issue never names (examples/SUITE.md).
+        Its prompt stays, as a request of the M5 routing suite (tests/routing_eval.json)."""
         self.assertNotIn("pytest-dev__pytest-5840", ENTRIES)
-        self.assertFalse((HERE / "prompts" / "pytest-dev__pytest-5840.md").exists())
 
     def test_readme_lists_every_instance_in_the_selection_table(self):
         table = (HERE / "README.md").read_text().split("## Selection", 1)[1].split("\n## ", 1)[0]

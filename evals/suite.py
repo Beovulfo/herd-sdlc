@@ -35,7 +35,7 @@ for _path in (ROOT, VERIFIER):
 import run_leg  # noqa: E402
 from evals import metrics  # noqa: E402
 from evals.run import kill_all, tag_version, wait_all  # noqa: E402
-from evals.runs import Run, herd_call, herd_command  # noqa: E402
+from evals.runs import Run, herd_call, herd_command, installed_source_reads  # noqa: E402
 
 DEFAULT_MODEL = "claude-haiku-5-5"
 # Added after the issue text of herd-history runs: facts of the eval sandbox, not of the bug. Without them a run spends
@@ -222,6 +222,7 @@ def run_instance(ns, block, entry, base, budget, version, env):
                "herd_done": herd_done(run) if ns.herd_tag else None, **run_stats(run), "root": str(root)}
         if ns.herd_tag and task == "herd-history":
             rec["repo_herd"] = repo_herd(run)
+            rec["source_reads"] = len(installed_source_reads(run))
         if rec["min"] is None:
             rec["min"] = round((time.monotonic() - start) / 60, 2)
         rec.update(verify(block, run_dir / "work", entry["id"], ns.timeout))

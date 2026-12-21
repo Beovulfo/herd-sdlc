@@ -302,6 +302,49 @@ def _herd_parts(command):
             yield rest[0], rest[1]
 
 
+INSTALLED = re.compile(r"(?:\brun-\d+|\.\.)/plugin(?:/scripts\b[^\s'\"]*|/?(?=$|[\s'\"*]))")
+NOT_READERS = {"echo", "ls", "test", "[", "cd", "export", "printf"}
+
+
+def _reads_installed(command):
+    """Whether a Bash command does more with the installed Herd's scripts than run herd.py: a cat, grep, sed or diff
+    of them, or Python code that opens or imports them. Variables set earlier in the same command are followed."""
+    values = {}
+    for part in _simple_commands(_words(command)):
+        part = [VARIABLE.sub(lambda m: values.get(m.group(1) or m.group(2), m.group(0)), w) for w in part]
+        if part and all(ASSIGNMENT.match(w) for w in part):
+            values.update(w.split("=", 1) for w in part)
+            continue
+        while part and ASSIGNMENT.match(part[0]):
+            part = part[1:]
+        if not part or os.path.basename(part[0]) in NOT_READERS or not any(INSTALLED.search(w) for w in part):
+            continue
+        # A variable can hold the program and the script (`H="python3 /x/herd.py"`), so split the first word again.
+        words = part[0].split() + part[1:]
+        args = [w for w in words[1:] if not w.startswith("-")]
+        if os.path.basename(words[0]).startswith("python") and "-c" not in words and args[:1] and args[0].endswith("/herd.py"):
+            continue
+        return True
+    return False
+
+
+def installed_source_reads(run):
+    """The tool calls of a run that opened the source of the installed Herd (run-N/plugin/scripts), not counting calls
+    that only run it. On a herd-history case that source holds the fix, so these runs could have copied it."""
+    out = []
+    for call in run.tool_calls():
+        given = call["input"]
+        if call["name"] == "Bash":
+            command = given.get("command")
+            hit = isinstance(command, str) and _reads_installed(command)
+        else:
+            hit = call["name"] in ("Read", "Grep", "Glob") and any(
+                isinstance(given.get(k), str) and INSTALLED.search(given[k]) for k in ("file_path", "path", "pattern"))
+        if hit:
+            out.append(call)
+    return out
+
+
 def herd_command(call):
     """The herd subcommand a Bash call runs (`python3 .../herd.py init` gives "init"), or None. See _herd_parts."""
     found = herd_call(call)

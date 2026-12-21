@@ -1,6 +1,7 @@
 """The README is short, visual and loses no fact (issue #115). Facts are read from the files, not typed again."""
 import re
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -16,14 +17,16 @@ BEFORE_WORDS = 1382  # `wc -w README.md` on main before the rewrite
 # then for the 0.23.0 rows of the bug-track table
 # then for the 0.23.1 rows and the shell-write guard row (0.23.2)
 # then for the docs route sentence (issue #227)
-LIMIT = 1878
+# cut for new users: today's state, workflow, architecture, how we know it works; benchmark and settings moved
+# then for the ways to run Herd, by autonomy (interactive, unattended, hook-free)
+LIMIT = 880
 MOVED = "docs/how-it-works.md"
 # facts the old README carried that now live in docs/how-it-works.md
 MOVED_FACTS = ["--covered-by", "--expect", "--fresh", "herd done` refuses a design", "No second model reviews",
                "matches any model id that contains it", "The values are read at `herd init`",
                "[worktree] required = true", "[pr] open = true", "Untrusted input is refused",
                "`herd pr` (opt-in)", "never merges", "The 0.3.1 round", "[models]", "design = \"sonnet\"",
-               "build = \"haiku\""]
+               "build = \"haiku\"", "| `[floor]`", "6 runs", "39.3 of 40", "38.0", "## Benchmark", "### Use cases"]
 # links the old README offered: each must still be there, or be in how-it-works
 KEPT_LINKS = ["wiki/Quickstart", "wiki/Settings", "wiki/How-Herd-works", "wiki/Example", "wiki/Attacks",
               "wiki/Hooks-and-guard", "wiki/Commands", "wiki/Benchmark", "wiki/Design-and-roadmap",
@@ -75,24 +78,15 @@ class TestFirstScreen(unittest.TestCase):  # issue #201
         for s in ("goal", "success criteria", "autopilot", "evidence", "pull request if you ask"):
             self.assertIn(s, self.lines[0])
 
-    def test_headline_matches_benchmark_source(self):
-        source = read("examples/supermarket-route/BENCHMARK.md").split("| Measure (strict")[1].split("\n\n")[0]
-        rows = {}
-        for line in source.splitlines()[2:]:
-            name, *values = [c.strip() for c in line.strip("|").split("|")]
-            rows[name] = values
-        names = [c.strip() for c in source.splitlines()[0].strip(" |").split("|")][1:]
-        arms = [names.index(n) for n in ("Herd 0.18.0 (Sonnet design + Haiku build, 3 runs)",
-                                         "Sonnet, no plugin (6)", "Opus, no plugin (3)")]
-        correct = ["/".join(rows["Runs with every store valid"][i].split(" of ")) for i in arms]
-        cost = [rows["Cost per run"][i].split()[0] for i in arms]
+    def test_headline_matches_the_latest_smoke_row(self):
+        """The second line states today's gate result, read from the CE smoke table of docs/evals.md."""
+        rows = [c for c in (r.strip().strip("|").split("|") for r in read("docs/evals.md").splitlines()
+                            if re.match(r"\| \d+\.\d+\.\d+ \| \d+ of \d+ \|", r))]
+        version, resolved = rows[-1][0].strip(), rows[-1][1].strip()
         line = self.lines[1]
-        for s in ("Herd 0.18.0 (Sonnet designs, Haiku builds)", f"fully correct in {correct[0]} runs at {cost[0]} per run",
-                  f"Bare Sonnet, same prompt, no plugin: {correct[1]} at {cost[1]}",
-                  f"Bare Opus: {correct[2]} at {cost[2]}", 'href="#benchmark"'):
-            self.assertIn(s, line)
-        self.assertEqual(re.findall(r"\$\d+\.\d+", line), cost)
-        self.assertEqual(len(re.findall(r"(?m)^## Benchmark$", read("README.md"))), 1)
+        self.assertIn(f"Herd {version} resolved {resolved}.", line)
+        self.assertIn('href="#how-we-know-it-works"', line)
+        self.assertIn(f"Herd {version} resolved {resolved},", read("README.md"))
 
     def test_quickstart_says_how_to_get_a_pull_request(self):
         quick = read("README.md").split("## Quickstart")[1].split("\n## ")[0]
@@ -120,32 +114,32 @@ class TestSize(unittest.TestCase):  # C1
         self.assertEqual([x for x in KEPT_LINKS if x not in readme and x not in read(MOVED)], [])
 
 
-class TestDiagram(unittest.TestCase):  # C2
-    def setUp(self):
-        found = re.findall(r"```mermaid\n(.*?)```", read("README.md"), re.S)
-        self.assertEqual(len(found), 2)  # the run flow, then the architecture diagram (0.23.0)
-        self.diagram = found[0]
+class TestDiagram(unittest.TestCase):  # C2, redrawn as SVG with a dark variant
+    NAMES = ("workflow", "architecture")
 
-    def test_flow_has_every_step(self):
-        self.assertRegex(self.diagram, r"^\s*(flowchart|graph) ")
-        low = self.diagram.lower()
-        for word in ("goal", "criteria", "red", "build", "attack", "verify", "evidence"):
+    def test_each_diagram_has_a_light_and_a_dark_picture(self):
+        readme = read("README.md")
+        for name in self.NAMES:
+            self.assertIn(f'srcset="assets/{name}-dark.svg"', readme)
+            self.assertIn(f'<img src="assets/{name}.svg"', readme)
+
+    def test_svgs_are_what_the_generator_writes(self):
+        names = [f"{d}{v}.svg" for d in self.NAMES for v in ("", "-dark")]
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(["python3", str(ROOT / "assets" / "make_diagrams.py"), tmp], check=True)
+            for n in names:
+                self.assertEqual((Path(tmp) / n).read_bytes(), (ROOT / "assets" / n).read_bytes(), n)
+
+    def test_flow_has_every_step_and_the_harness(self):
+        low = read("assets/workflow.svg").lower()
+        for word in ("goal", "herd init", "criteria", "red first", "verify --red", "build", "attacks", "herd verify", "herd done", "guard",
+                     "herd supervise", "hidden acceptance tests"):
             self.assertIn(word, low)
 
-    def test_theme_neutral_and_well_formed(self):
-        self.assertNotRegex(self.diagram, r"fill:|stroke:|color:|%%\{init")  # hard colors break dark mode
-        for a, b in ("[]", "()", "{}"):
-            self.assertEqual(self.diagram.count(a), self.diagram.count(b))
-        self.assertGreaterEqual(self.diagram.count("-->"), 6)
-
     def test_diagram_is_visual_first(self):
-        """Within the first 45 lines (visitor decides in 30 seconds)."""
+        """The workflow is within the first 60 lines (visitor decides in 30 seconds)."""
         lines = read("README.md").splitlines()
-        self.assertLess(lines.index("```mermaid"), 45)
-
-    def test_diagram_sits_above_the_benchmark(self):
-        readme = read("README.md")
-        self.assertLess(readme.index("```mermaid"), readme.index("## Benchmark"))
+        self.assertLess(next(i for i, x in enumerate(lines) if "assets/workflow" in x), 60)
 
 
 class TestSafe(unittest.TestCase):  # C3
@@ -186,12 +180,12 @@ class TestReadable(unittest.TestCase):  # C5
         self.assertEqual(order, sorted(order))
 
     def test_use_cases_is_a_two_row_table(self):
-        sec = re.search(r"^## Use cases\n(.*?)(?=^## |\Z)", read("README.md"), re.M | re.S).group(1)
+        sec = re.search(r"^### Use cases\n(.*?)(?=^#+ |\Z)", read(MOVED), re.M | re.S).group(1)
         rows = [x for x in sec.splitlines() if x.startswith("|")]
         self.assertEqual(len(rows), 2 + 2)  # header, rule, two public cases (#161)
 
     def test_benchmark_has_two_small_tables(self):  # latest and earlier (#197)
-        sec = re.search(r"^## Benchmark\n(.*?)(?=^## |\Z)", read("README.md"), re.M | re.S).group(1)
+        sec = re.search(r"^## Benchmark\n(.*?)(?=^## |\Z)", read(MOVED), re.M | re.S).group(1)
         self.assertEqual(len([x for x in sec.splitlines() if x.startswith("| Measure")]), 2)
 
 
@@ -222,8 +216,8 @@ class TestLinks(unittest.TestCase):  # bad-input and collision
             self.assertEqual(len(heads), len(set(heads)), name)
 
     def test_one_floor_row_and_one_requirements_line(self):
+        self.assertEqual(len([x for x in read(MOVED).splitlines() if x.startswith("| `[floor]`")]), 1)
         readme = read("README.md")
-        self.assertEqual(len([x for x in readme.splitlines() if x.startswith("| `[floor]`")]), 1)
         self.assertEqual(len([x for x in readme.splitlines() if "Python 3.11" in x and "git repository" in x]), 1)
 
 
@@ -240,9 +234,9 @@ class TestNumbers(unittest.TestCase):  # recount
         self.assertEqual(missing, [])
 
     def test_attack_and_run_counts_still_stated(self):
-        t = read("README.md")
-        for s in ("6 attacks", "6 runs", "39.3 of 40", "38.0"):
-            self.assertIn(s, t)
+        self.assertIn("6 attacks", read("README.md"))
+        for s in ("6 runs", "39.3 of 40", "38.0"):
+            self.assertIn(s, read(MOVED))
 
 
 class TestRefusalClaims(unittest.TestCase):  # refusal: claims the docs make about what Herd refuses

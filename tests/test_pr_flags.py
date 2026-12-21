@@ -507,7 +507,7 @@ class TestDocs(unittest.TestCase):
         self.assertIn("herd pr --draft", herd.GUARD_WHY["git push"])
 
     def test_readme_and_run_skill_list_both_flags(self):
-        for name in ("README.md", "plugin/skills/run/pr.md"):
+        for name in ("docs/how-it-works.md", "plugin/skills/run/pr.md"):  # README is for new users (PR 465)
             text = (ROOT / name).read_text()
             self.assertIn("--draft", text, name)
             self.assertIn("--milestone", text, name)
@@ -516,7 +516,7 @@ class TestDocs(unittest.TestCase):
         self.assertRegex((ROOT / "plugin/skills/run/pr.md").read_text(), r"`Closes #N` after[^.]*footer[^.]*kept")
 
     def test_docs_say_verify_refreshes_the_description(self):
-        for name in ("README.md", "plugin/skills/run/pr.md", "docs/how-it-works.md"):
+        for name in ("plugin/skills/run/pr.md", "docs/how-it-works.md"):
             self.assertRegex((ROOT / name).read_text(), r"`herd verify`[^.]*(rewrites|refreshes)[^.]*description", name)
 
 

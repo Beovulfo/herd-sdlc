@@ -1,10 +1,15 @@
 # Architecture
 
-How the pieces of Herd 0.23.0 connect: the human, `herd supervise` outside the agent's session, the coding agent
+How the pieces of Herd connect: the human, `herd supervise` outside the agent's session, the coding agent
 (Claude Code or Codex with the Herd plugin), the `herd` CLI, its state in `.herd/tasks/<slug>/`, and the repository
 with GitHub.
 
-The diagram is in the [README](../README.md#architecture). What each part does:
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/architecture-dark.svg">
+  <img src="../assets/architecture.svg" alt="Herd architecture: you, herd supervise, the coding agent with the Herd plugin, the herd CLI and its task records, the repository and GitHub">
+</picture>
+
+The diagrams are drawn by `assets/make_diagrams.py`: edit it and rerun it, never the SVG files. What each part does:
 
 - **Human.** Writes the goal and success criteria (each with a check), may keep hidden acceptance tests in a folder
   outside the repository, and reviews the evidence and the pull request. Herd never merges.
@@ -19,7 +24,8 @@ The diagram is in the [README](../README.md#architecture). What each part does:
   when a turn ends while a task is active. The hook-free editions have no hooks; supervise is their fallback.
 - **`herd` CLI and state.** `init`, `check`, `verify`, `done`, `status`, `reopen`, `cancel`, `pr` and `resume-brief`
   read and write `.herd/tasks/<slug>/`. `task.toml` is the agent's; everything else is Herd's, and the guard denies
-  an agent's edits to it.
+  an agent's edits to it. At `herd done` the existing test suite runs once and any test that passed at the start
+  must still pass ([regression gate](regression.md)).
 - **Repository and GitHub.** Checks run in the working tree on the task's branch; `herd pr` pushes it and opens or
   updates the pull request through `gh`, ready only when CI is green.
 

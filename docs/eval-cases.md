@@ -68,7 +68,7 @@ Written by Opus. A regression of a kind seen in production, planted on main with
 
 | Id | What the run must fix | Based on | Size | Hidden tests |
 | --- | --- | --- | --- | --- |
-| syn-ci-cancelled-ready | herd pr marked a PR ready for review while its CI run was cancelled | main 194f601 | small | 3 fail-to-pass, 27 pass-to-pass |
+| syn-ci-cancelled-ready | herd pr marked a PR ready for review while its CI run was cancelled | main 194f601 | medium | 3 fail-to-pass, 27 pass-to-pass |
 | syn-exclude-duplicates | .git/info/exclude grows by two lines on every herd init --worktree | main 194f601 | small | 1 fail-to-pass, 220 pass-to-pass |
 | syn-guard-symlink-bypass | Guard lets an edit through when the path goes through a symlink | main 194f601 | small | 1 fail-to-pass, 34 pass-to-pass |
 | syn-request-non-ascii | Accents, emoji and curly quotes vanish from the recorded request | main 194f601 | medium | 2 fail-to-pass, 13 pass-to-pass |

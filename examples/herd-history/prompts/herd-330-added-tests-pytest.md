@@ -30,7 +30,8 @@ a private research project task of PR #106 passes `herd done` with Herd 0.19.3 w
   not exit 0 (not on PATH, a missing wrapper program such as
   `no-such-program run pytest`, a Python without the pytest module, or a runner that exits 1 for everything): the
   file is warned, not refused. With the unittest runner, a file that fails only because `pytest` cannot be imported is
-  warned; any other missing module still refuses.
+  warned, whatever the import error's message says (a pytest that is not installed, or one
+  blocked with `sys.modules['pytest'] = None`); any other missing module still refuses.
 - A bad `[test]` setting in herd.toml (the file does not parse, `test` is not a table, no `command`, a command that is
   not a string or is blank, a repeated key) gives exactly one problem line starting `herd.toml:` and runs nothing,
   but only when there are added test files.

@@ -20,8 +20,12 @@ Date: 2026-12-21. Claude Code 2.1.353, Herd 0.24.12. Experimental branch, not me
 - 2026-12-21: bug-track switch added: `--herd-models` in `run_leg.py`, `suite.py run` and `ce.py run` (with
   `--model`, `--jobs`, `--usd-per-run`), and `evals/open_model.py --ce smoke`. Model names with `/` or `:` are
   made safe in record file names.
-- 2026-12-21: two heavier cases on Qwen4-35B-A3B (llama-server, 128k context), 1 run each: `red_first`, then `finish`
-  (the first to reach `herd done`). Result: pending.
+- 2026-12-21: two heavier cases on Qwen4-35B-A3B (llama-server, 128k context), 1 run each: both passed.
+  `red_first` in 5 min (19 turns, peak input 44.4k tokens): "a failing herd verify ran before any code edit".
+  `finish` in 4.9 min (21 turns, peak 44.6k): `herd done` printed "done: evidence is fresh and passing (1 of 1
+  criteria proven)", the first `herd done` accepted on an open model. No context overflow, timeout or tool error.
+  Both tasks took the quick route, so the designer and builder subagents, the attacks and the standard route have
+  not run on an open model yet.
 
 ## How it runs
 
@@ -66,16 +70,17 @@ Still open, in order of need:
 1. A real run on a machine with the memory for the model (about 22 GB for `qwen/qwen4-35b-a3b` in LM Studio), starting with
    `task_init`, then `red_first` and `finish`. Nothing here says whether Qwen4 follows the run skill.
 2. The bug track on an open model: done (`--ce smoke`), not run yet.
-3. Context. Haiku runs on Herd 0.23.0 peaked at 189k tokens (issue #401). Ollama's default window is 4k to 32k below
+3. The standard route (design, second look, attacks) on an open model: untested; the next case to try.
+4. Context. Haiku runs on Herd 0.23.0 peaked at 189k tokens (issue #401). Ollama's default window is 4k to 32k below
    48 GB of memory, LM Studio's is set per load, and both ask for more for Claude Code; the quick start loads 64k. Bug-track runs will need more; measure the peak per case.
-4. Cost and speed. The reported cost is a fallback estimate, and Ollama has no prompt caching, so every turn
+5. Cost and speed. The reported cost is a fallback estimate, and Ollama has no prompt caching, so every turn
    re-reads the whole prompt. Compare open-model runs on wall time and turns, not on cost.
-5. `herd status` before `herd init` printed "Herd has not seen this session's model", so it asked for a designer
+6. `herd status` before `herd init` printed "Herd has not seen this session's model", so it asked for a designer
    subagent although the session already runs the named model. After init it recognises the model (checked with
-   the scripted server). Whether `herd done` accepts a real open-model design is untested: `task_init` stops before it.
-6. Eval isolation. The run's Claude Code listed the user's claude.ai connectors at startup (it called none).
+   the scripted server). `herd done` accepted a quick-route task on Qwen4 (`finish`); a standard-route design is untested.
+7. Eval isolation. The run's Claude Code listed the user's claude.ai connectors at startup (it called none).
    `--strict-mcp-config` in the run command would leave them out; it would change every eval run, so it is not done here.
-7. A clearer refusal. When the session's model is not Claude and `herd.toml` names a Claude tier, `herd init` could
+8. A clearer refusal. When the session's model is not Claude and `herd.toml` names a Claude tier, `herd init` could
    say so at once instead of `herd done` refusing at the end. Not built: it would be a plugin change (version bump)
    for an experiment.
 

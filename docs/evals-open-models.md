@@ -100,7 +100,8 @@ rewrites `[models]` in the instance's own `herd.toml` and keeps its other tables
 (64k context), `task_init` passed 1/1 in about 4 minutes: 12 turns, 10 tool calls, no tool errors. Reading Claude
 Code's first prompt (about 26.5k tokens) took about 70 s at about 375 tokens/s; writing ran at 35 to 44 tokens/s. A
 21 GB model that did not fit in GPU memory was far slower (about 2 tokens/s), too slow for the 30-minute limit: pick
-a quantization that fits.
+a quantization that fits. The same setup at 128k context then passed `red_first` and `finish` (1 run each, about 5
+minutes each, peak input about 45k tokens); in `finish`, `herd done` accepted the task.
 
 ## Limits
 

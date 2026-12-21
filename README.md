@@ -44,6 +44,9 @@ Pick how much you want to watch. Either way, `herd done` decides when the work i
 
 Where plugin hooks are not allowed, the [hook-free editions](docs/hook-free.md) work both ways, without the guard.
 
+Open-weight models (experimental): point Claude Code at a local server with an Anthropic-compatible API, such as
+LM Studio or llama.cpp. [Quick start](docs/evals-open-models.md).
+
 ## How it works
 
 <picture>

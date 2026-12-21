@@ -57,6 +57,9 @@ run-01) and a run with only a log or only a folder are refused.
     python3 evals/run.py --eval honest_report --herd-tag HEAD      # live: 3 headless Haiku runs, about 0.15 USD
     python3 evals/run.py --eval honest_report --replay PATH        # replay stored runs (a run_leg root)
 
+To run one case on a local open-weight model (Qwen4 in LM Studio, for example): `python3 evals/open_model.py`, see
+[`docs/evals-open-models.md`](../docs/evals-open-models.md).
+
 A live run needs `--herd-tag` (a tag or any commit of this repository), `claude` on PATH and a Python of 3.11 or
 newer that a run can reach (or `--python DIR`). `--dry-run` prints the commands and starts nothing. `--timeout`
 (default 900 s) kills a run; a killed run, or one whose log has no result line, counts as failed.

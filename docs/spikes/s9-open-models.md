@@ -17,6 +17,12 @@ Date: 2026-12-21. Claude Code 2.1.353, Herd 0.24.12. Experimental branch, not me
   result (0.40 USD) is Claude Code's fallback estimate, not a charge. Inkling-2-Mini (UD-Q8_K_XL, 21 GB) did not fit
   in GPU memory and ran at about 2 tokens/s with part of it on the CPU, too slow to finish; it was not scored.
 
+- 2026-12-21: bug-track switch added: `--herd-models` in `run_leg.py`, `suite.py run` and `ce.py run` (with
+  `--model`, `--jobs`, `--usd-per-run`), and `evals/open_model.py --ce smoke`. Model names with `/` or `:` are
+  made safe in record file names.
+- 2026-12-21: two heavier cases on Qwen4-35B-A3B (llama-server, 128k context), 1 run each: `red_first`, then `finish`
+  (the first to reach `herd done`). Result: pending.
+
 ## How it runs
 
 Claude Code talks to any server that speaks the Anthropic Messages API when `ANTHROPIC_BASE_URL` points at it.
@@ -59,9 +65,7 @@ Still open, in order of need:
 
 1. A real run on a machine with the memory for the model (about 22 GB for `qwen/qwen4-35b-a3b` in LM Studio), starting with
    `task_init`, then `red_first` and `finish`. Nothing here says whether Qwen4 follows the run skill.
-2. `evals/suite.py` and `evals/ce.py` (the bug track) have no `--herd-models` yet. Bug-track repositories have no
-   `herd.toml`, so Herd would ask for Sonnet and Haiku there too. `run_leg.py --herd-toml FILE` already exists and
-   could carry it.
+2. The bug track on an open model: done (`--ce smoke`), not run yet.
 3. Context. Haiku runs on Herd 0.23.0 peaked at 189k tokens (issue #401). Ollama's default window is 4k to 32k below
    48 GB of memory, LM Studio's is set per load, and both ask for more for Claude Code; the quick start loads 64k. Bug-track runs will need more; measure the peak per case.
 4. Cost and speed. The reported cost is a fallback estimate, and Ollama has no prompt caching, so every turn

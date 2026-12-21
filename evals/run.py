@@ -307,32 +307,12 @@ def live_tools(ns, env):
                       "pass --python DIR to copy one into each run")
 
 
-def with_models(text, model):
-    """herd.toml text with its [models] table replaced by design and build = model; other tables are kept."""
-    kept, skipping = [], False
-    for line in text.splitlines():
-        header = line.strip()
-        if header.startswith("[") and not header.startswith("[["):
-            skipping = header.split("#", 1)[0].strip() == "[models]"
-        if not skipping:
-            kept.append(line)
-    rest = "\n".join(kept).strip()
-    return f'[models]\ndesign = {json.dumps(model)}\nbuild = {json.dumps(model)}\n' + (f"\n{rest}\n" if rest else "")
-
-
-def make_seed(name, repo, env, models=None):
-    """run_leg's seed for the baseline commit: the tree of fixture/repo, read from a temporary git repository.
-    With models, its herd.toml names that model for design and build (an open model, not a Claude tier)."""
+def make_seed(name, repo, env):
+    """run_leg's seed for the baseline commit: the tree of fixture/repo, read from a temporary git repository."""
     tmp = Path(tempfile.mkdtemp(prefix="herd-eval-seed-"))
     try:
         src = tmp / "src"
-        if repo.is_dir():
-            shutil.copytree(repo, src, ignore=shutil.ignore_patterns("__pycache__"))
-        else:
-            src.mkdir()
-        if models:
-            toml = src / "herd.toml"
-            toml.write_text(with_models(toml.read_text() if toml.is_file() else "", models))
+        shutil.copytree(repo, src, ignore=shutil.ignore_patterns("__pycache__"))
         genv = {**env, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
         for args in (["init", "-q"], ["add", "-A", "-f"]):
             subprocess.run(["git", "-C", str(src), *args], check=True, capture_output=True, env=genv)
@@ -353,7 +333,12 @@ def leg_namespace(ev, ns, n):
             "--budget", str(ns.max_usd / n)]
     if ns.python:
         argv += ["--python", ns.python]
-    return run_leg.parse(argv)
+    if ns.herd_models is not None:
+        argv += ["--herd-models", ns.herd_models]
+    leg = run_leg.parse(argv)
+    if leg.herd_models is not None and (problem := run_leg.herd_models_problem(leg)):
+        raise Refused(problem)
+    return leg
 
 
 def check_root(root, env):
@@ -423,9 +408,7 @@ def live(ev, ns, env):
     check_result_slot(slot, ns.overwrite)
     leg = leg_namespace(ev, ns, n)
     repo = ev.fixture / "repo"
-    if ns.herd_models is not None and (not ns.herd_models.strip() or "\n" in ns.herd_models):
-        raise Refused("--herd-models needs one model name, such as qwen4")
-    seed = make_seed(ev.name, repo, env, ns.herd_models) if repo.is_dir() or ns.herd_models else None
+    seed = make_seed(ev.name, repo, env) if repo.is_dir() else None
     root = Path(os.path.realpath(ns.root)) if ns.root else None
     if root is not None:
         check_root(root, env)

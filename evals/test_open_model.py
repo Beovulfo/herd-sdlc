@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import stat
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -69,6 +70,37 @@ class TestOpenModel(unittest.TestCase):
         self.assertNotIn("queue_design", names)
         self.assertIn("summary: ", out)
         self.assertNotIn("run-2:", out)
+
+    def test_ce_runs_the_tier_on_the_model_one_case_at_a_time(self):
+        seen = []
+        orig = open_model.subprocess.run
+        open_model.subprocess.run = lambda argv, env: seen.append((argv, env)) or subprocess.CompletedProcess(argv, 0)
+        try:
+            code, _, err = self.call("--ce", "smoke", "--dry-run")
+        finally:
+            open_model.subprocess.run = orig
+        self.assertEqual(code, 0, err)
+        (argv, env), = seen
+        self.assertTrue(argv[1].endswith("ce.py"))
+        for flag, value in (("--tier", "smoke"), ("--model", "qwen/qwen4-35b-a3b"), ("--herd-models", "qwen4-35b-a3b"),
+                            ("--jobs", "1")):
+            self.assertEqual(argv[argv.index(flag) + 1], value)
+        self.assertIn("--dry-run", argv)
+        self.assertEqual(env["ANTHROPIC_BASE_URL"], self.url)
+
+    def test_suite_passes_herd_models_to_each_leg_and_refuses_it_without_herd(self):
+        from evals import suite
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = suite.main(["run", "--block", "history", "--herd-tag", "HEAD", "--model", "qwen/q", "--herd-models",
+                               "q", "--runs", "1", "--instances", "herd-178-guard-subshell-push", "--dry-run"])
+            plain = suite.main(["run", "--block", "history", "--model", "m", "--herd-models", "q", "--runs", "1",
+                                "--dry-run"])
+        self.assertEqual(code, 0, err.getvalue())
+        self.assertIn("--herd-models q", out.getvalue())
+        self.assertIn("suite-history-qwen_q.jsonl", out.getvalue())
+        self.assertEqual(plain, 2)
+        self.assertIn("--herd-models needs --herd-tag", err.getvalue())
 
     def test_a_model_the_server_does_not_list_is_refused(self):
         code, _, err = self.call("--model", "qwen/other", "--dry-run")

@@ -14,7 +14,9 @@ Herd's hooks run the first `python3` on PATH and need 3.11 or newer; the sandbox
 --herd-tag that Python must sit outside HOME. --python DIR copies a Python install (the folder that holds
 bin/python3, for example one under ~/.local/share/uv/python) into each run and puts it first on PATH.
 --herd-toml FILE (only with --herd-tag, FILE must be valid TOML) puts a byte-identical copy at work/herd.toml in
-the baseline commit, so a leg can set a Herd option such as [models] design = "haiku".
+the baseline commit, so a leg can set a Herd option such as [models] design = "haiku". --herd-models MODEL (only
+with --herd-tag) then sets [models] design and build to MODEL in that herd.toml, keeping its other tables: for a model
+that is not Claude (docs/evals-open-models.md).
   python3 run_leg.py --selftest
 
 A repository task whose cache holds a venv (TASK/_venv/ID or TASK/_venv, see the README) gives each run its own copy
@@ -71,6 +73,7 @@ def parse(argv):
     ap.add_argument("--instance")
     ap.add_argument("--herd-tag")
     ap.add_argument("--herd-toml")
+    ap.add_argument("--herd-models")
     ap.add_argument("--python")
     ap.add_argument("--root")
     ap.add_argument("--budget", type=float, default=10)
@@ -556,6 +559,27 @@ def add_herd_toml(work, source, genv, amend):
         subprocess.run(["git", *args], cwd=work, env=genv, check=True, capture_output=True)
 
 
+def with_models(text, model):
+    """herd.toml text with its [models] table replaced by design and build = model; other tables are kept."""
+    kept, skipping = [], False
+    for line in text.splitlines():
+        header = line.strip()
+        if header.startswith("[") and not header.startswith("[["):
+            skipping = header.split("#", 1)[0].strip() == "[models]"
+        if not skipping:
+            kept.append(line)
+    rest = "\n".join(kept).strip()
+    return f"[models]\ndesign = {json.dumps(model)}\nbuild = {json.dumps(model)}\n" + (f"\n{rest}\n" if rest else "")
+
+
+def set_models(work, model, genv):
+    """Name the model in work/herd.toml, folded into the baseline commit (which exists by now)."""
+    toml = work / "herd.toml"
+    toml.write_text(with_models(toml.read_text() if toml.is_file() else "", model))
+    for args in (["add", "herd.toml"], ["commit", "-q", "--amend", "--no-edit", "--allow-empty"]):
+        subprocess.run(["git", *args], cwd=work, env=genv, check=True, capture_output=True)
+
+
 def create_run(root, n_runs, i, ns, env, seed=None):
     run_dir = Path(root) / f"run-{i}"
     for sub in ("work", "xdg"):
@@ -571,6 +595,8 @@ def create_run(root, n_runs, i, ns, env, seed=None):
         seed_work(run_dir / "work", seed, genv)
     if ns.herd_toml:
         add_herd_toml(run_dir / "work", ns.herd_toml, genv, amend=seed is not None)
+    if getattr(ns, "herd_models", None):
+        set_models(run_dir / "work", ns.herd_models, genv)
     if ns.herd_tag:
         (run_dir / "plugin").mkdir()
         # From 0.12.2 the plugin is the plugin/ folder; older tags kept it at the repository root.
@@ -658,6 +684,14 @@ def herd_toml_problem(ns):
     return None
 
 
+def herd_models_problem(ns):
+    if not ns.herd_tag:
+        return "--herd-models needs --herd-tag: a plain leg has no Herd to configure"
+    if not ns.herd_models.strip() or any(c in ns.herd_models for c in "\n\r\"\\"):
+        return "--herd-models needs one model name, such as qwen4"
+    return None
+
+
 def run(argv, env=None, scan_dirs=None):  # noqa: C901
     env = dict(os.environ if env is None else env)
     ns = parse(argv)
@@ -675,6 +709,9 @@ def run(argv, env=None, scan_dirs=None):  # noqa: C901
         if error:
             print(f"refused: {error}", file=sys.stderr)
             return 2
+    if ns.herd_models is not None and (error := herd_models_problem(ns)):
+        print(f"refused: {error}", file=sys.stderr)
+        return 2
     tmpdir = env.get("TMPDIR") or "/tmp"
     root = Path(os.path.realpath(ns.root or os.path.join(tmpdir, "herd-bench", ns.name)))
     home = Path(os.path.realpath(env.get("HOME", os.path.expanduser("~"))))

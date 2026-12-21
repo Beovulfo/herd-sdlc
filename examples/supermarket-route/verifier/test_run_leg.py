@@ -1160,6 +1160,29 @@ class TestHerdToml(RepoBase):
         self.assertEqual(self.first_commit_files(work), ["herd.toml"])
         self.assertEqual(self.git(work, "status", "--porcelain"), "")
 
+    def test_herd_models_names_the_model_and_keeps_the_other_tables(self):
+        self.toml.write_text('[models]\ndesign = "sonnet"\nbuild = "haiku"\n\n[floor]\nhigh = ["auth/**"]\n')
+        code, out = self.leg("demo", "--herd-tag", "HEAD", "--herd-toml", str(self.toml), "--herd-models", "qwen4")
+        self.assertEqual(code, 0, out)
+        work = self.work(1)
+        cfg = rl.tomllib.loads((work / "herd.toml").read_text())
+        self.assertEqual(cfg, {"models": {"design": "qwen4", "build": "qwen4"}, "floor": {"high": ["auth/**"]}})
+        self.assertEqual(self.git(work, "rev-list", "--all", "--count"), "1")
+        self.assertEqual(self.git(work, "log", "--format=%s"), "baseline")
+        self.assertEqual(self.git(work, "status", "--porcelain"), "")
+        code, out = run_main(["--name", "plain", "--runs", "1", "--model", "m", "--prompt", str(self.prompt), "--dry-run",
+                              "--herd-tag", "HEAD", "--herd-models", "qwen4"], self.env, [str(self.tmpdir)])
+        self.assertEqual(code, 0, out)
+        work = self.work(1, "plain")
+        self.assertEqual(rl.tomllib.loads((work / "herd.toml").read_text()), {"models": {"design": "qwen4", "build": "qwen4"}})
+        self.assertEqual(self.git(work, "rev-list", "--all", "--count"), "1")
+        self.assertEqual(self.git(work, "status", "--porcelain"), "")
+
+    def test_herd_models_refusals(self):
+        self.assert_refused(self.leg("demo", "--herd-models", "qwen4"), "--herd-tag")
+        self.assert_refused(self.leg("demo", "--herd-tag", "HEAD", "--herd-models", " "), "one model name")
+        self.assert_refused(self.leg("demo", "--herd-tag", "HEAD", "--herd-models", 'a"b'), "one model name")
+
     def test_default_has_no_toml(self):
         self.assertEqual(self.leg()[0], 0)
         self.assertFalse((self.work() / "herd.toml").exists())

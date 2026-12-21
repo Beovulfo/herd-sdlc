@@ -176,7 +176,7 @@ class TestReadable(unittest.TestCase):  # C5
 
     def test_top_order(self):
         t = read("README.md")
-        order = [t.index(x) for x in ("assets/logo.svg", "shields.io", "assets/demo.gif", "/plugin install")]
+        order = [t.index(x) for x in ("assets/logo.svg", "shields.io", "/plugin install")]  # the demo GIF was dropped
         self.assertEqual(order, sorted(order))
 
     def test_use_cases_is_a_two_row_table(self):

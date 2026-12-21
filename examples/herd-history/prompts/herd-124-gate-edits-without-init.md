@@ -37,3 +37,4 @@ The block reason says to run `herd init <slug> "<goal>"` (or `herd cancel` with 
   `NotebookEdit` (a `Read` is not). A session whose log shows a Bash call running `herd.py init` is not blocked.
 - Content items that are not objects (a string, a number, null) are skipped, never a crash. A missing log, or a hook
   input whose `transcript_path` is absent, not a string, or holds a NUL or a lone surrogate, is allowed silently.
+- A Bash call running `herd.py init` in one of the session's subagent logs (`<log folder>/<log name without .jsonl>/subagents/*.jsonl`) counts too: that session is not blocked.

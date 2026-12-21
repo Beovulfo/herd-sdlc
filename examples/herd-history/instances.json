@@ -53,7 +53,11 @@
    ".::tests.test_herd_guard.TestReported.test_guard_denial_is_reported",
    ".::tests.test_herd_guard.TestStateFiles.test_guard_state_files_always_protected",
    ".::tests.test_herd_guard.TestWiring.test_guard_hook_is_registered"
-  ]
+  ],
+  "hidden_pass_to_pass": {
+   "tests.test_herd_guard.TestIssue178.test_allowed": "stated",
+   "tests.test_herd_guard.TestIssue178.test_broken_part_still_denied": "stated"
+  }
  },
  {
   "id": "herd-pr187-release-review-bugs",
@@ -342,7 +346,8 @@
    ".::tests.test_herd_cli.TestZeroTests.test_the_full_output_is_scanned_not_only_the_tail",
    ".::tests.test_herd_cli.TestZeroTests.test_verify_flags_a_passing_check_that_ran_zero_tests",
    ".::tests.test_herd_cli.TestZeroTests.test_zero_test_output_is_detected_for_each_runner"
-  ]
+  ],
+  "hidden_pass_to_pass": {}
  },
  {
   "id": "herd-184-init-after-cancel-base",
@@ -600,7 +605,10 @@
    ".::tests.test_herd_cli.TestZeroTests.test_the_full_output_is_scanned_not_only_the_tail",
    ".::tests.test_herd_cli.TestZeroTests.test_verify_flags_a_passing_check_that_ran_zero_tests",
    ".::tests.test_herd_cli.TestZeroTests.test_zero_test_output_is_detected_for_each_runner"
-  ]
+  ],
+  "hidden_pass_to_pass": {
+   "tests.test_herd_cli.TestTaskBranch.test_init_from_a_pushed_task_branch_keeps_it_as_the_base": "stated"
+  }
  },
  {
   "id": "herd-173-printf-vacuous",
@@ -960,7 +968,10 @@
    ".::tests.test_herd_cli.TestZeroTests.test_the_full_output_is_scanned_not_only_the_tail",
    ".::tests.test_herd_cli.TestZeroTests.test_verify_flags_a_passing_check_that_ran_zero_tests",
    ".::tests.test_herd_cli.TestZeroTests.test_zero_test_output_is_detected_for_each_runner"
-  ]
+  ],
+  "hidden_pass_to_pass": {
+   "tests.test_attack_commands.TestVacuous.test_printf_piped_into_the_program_counts": "stated"
+  }
  },
  {
   "id": "herd-199-first-run-guard-denial",
@@ -1006,7 +1017,15 @@
    ".::tests.test_guard_recovered.TestStillDenied.test_a_foreground_call_with_no_denial_writes_nothing",
    ".::tests.test_guard_recovered.TestStillDenied.test_never_retried",
    ".::tests.test_guard_recovered.TestStillDenied.test_other_rules_are_never_recovered"
-  ]
+  ],
+  "hidden_pass_to_pass": {
+   "tests.test_guard_recovered.TestBadInput.test_unreadable_notes_never_turn_an_allow_into_an_error": "stated",
+   "tests.test_guard_recovered.TestDenialKept.test_omitted_and_true_are_denied_even_after_a_recovery": "stated",
+   "tests.test_guard_recovered.TestRefusal.test_earlier_calls_never_change_a_decision": "stated",
+   "tests.test_guard_recovered.TestStillDenied.test_a_foreground_call_with_no_denial_writes_nothing": "stated",
+   "tests.test_guard_recovered.TestStillDenied.test_never_retried": "stated",
+   "tests.test_guard_recovered.TestStillDenied.test_other_rules_are_never_recovered": "stated"
+  }
  },
  {
   "id": "herd-116-status-before-init",
@@ -1275,7 +1294,13 @@
    ".::tests.test_herd_cli.TestZeroTests.test_the_full_output_is_scanned_not_only_the_tail",
    ".::tests.test_herd_cli.TestZeroTests.test_verify_flags_a_passing_check_that_ran_zero_tests",
    ".::tests.test_herd_cli.TestZeroTests.test_zero_test_output_is_detected_for_each_runner"
-  ]
+  ],
+  "hidden_pass_to_pass": {
+   "tests.test_herd_cli.TestStatusNoTask.test_bad_input_status": "stated",
+   "tests.test_herd_cli.TestStatusNoTask.test_refusals_match_independent_count": "stated",
+   "tests.test_herd_cli.TestStatusNoTask.test_several_tasks_none_active_exits_1": "stated",
+   "tests.test_herd_cli.TestStatusNoTask.test_tasks_in_other_worktrees_exits_1": "stated"
+  }
  },
  {
   "id": "herd-pr144-gate-counts-session-init",
@@ -1521,7 +1546,8 @@
    ".::tests.test_herd_cli.TestZeroTests.test_the_full_output_is_scanned_not_only_the_tail",
    ".::tests.test_herd_cli.TestZeroTests.test_verify_flags_a_passing_check_that_ran_zero_tests",
    ".::tests.test_herd_cli.TestZeroTests.test_zero_test_output_is_detected_for_each_runner"
-  ]
+  ],
+  "hidden_pass_to_pass": {}
  },
  {
   "id": "herd-124-gate-edits-without-init",
@@ -1766,7 +1792,11 @@
    ".::tests.test_herd_cli.TestZeroTests.test_the_full_output_is_scanned_not_only_the_tail",
    ".::tests.test_herd_cli.TestZeroTests.test_verify_flags_a_passing_check_that_ran_zero_tests",
    ".::tests.test_herd_cli.TestZeroTests.test_zero_test_output_is_detected_for_each_runner"
-  ]
+  ],
+  "hidden_pass_to_pass": {
+   "tests.test_herd_cli.TestGateWithoutInit.test_an_active_task_keeps_the_task_gate": "unchanged",
+   "tests.test_herd_cli.TestGateWithoutInit.test_herd_init_in_a_subagent_log_counts": "stated"
+  }
  },
  {
   "id": "herd-145-reopen-finished-task",
@@ -2018,7 +2048,10 @@
    ".::tests.test_herd_cli.TestZeroTests.test_the_full_output_is_scanned_not_only_the_tail",
    ".::tests.test_herd_cli.TestZeroTests.test_verify_flags_a_passing_check_that_ran_zero_tests",
    ".::tests.test_herd_cli.TestZeroTests.test_zero_test_output_is_detected_for_each_runner"
-  ]
+  ],
+  "hidden_pass_to_pass": {
+   "tests.test_herd_cli.TestReopen.test_a_session_that_neither_inits_nor_reopens_is_still_blocked": "stated"
+  }
  },
  {
   "id": "herd-147-unpushed-start-branch-base",
@@ -2272,7 +2305,10 @@
    ".::tests.test_herd_cli.TestZeroTests.test_the_full_output_is_scanned_not_only_the_tail",
    ".::tests.test_herd_cli.TestZeroTests.test_verify_flags_a_passing_check_that_ran_zero_tests",
    ".::tests.test_herd_cli.TestZeroTests.test_zero_test_output_is_detected_for_each_runner"
-  ]
+  ],
+  "hidden_pass_to_pass": {
+   "tests.test_herd_cli.TestTaskBranch.test_init_from_a_pushed_branch_keeps_it_as_the_base": "stated"
+  }
  },
  {
   "id": "herd-349-images-in-diff-limit",
@@ -2318,7 +2354,8 @@
    ".::tests.test_fix_route.TriageRoute.test_cli_says_standard_in_a_repository_without_code",
    ".::tests.test_fix_route.TriageRoute.test_code_in_the_repository_gives_fix",
    ".::tests.test_fix_route.TriageRoute.test_no_code_a_floor_rule_or_a_broken_config_give_standard"
-  ]
+  ],
+  "hidden_pass_to_pass": {}
  },
  {
   "id": "herd-332-uv-run-detect",
@@ -2394,7 +2431,14 @@
    ".::tests.test_herd_detect.TestDetect.test_unsupported_ecosystems_return_nothing",
    ".::tests.test_herd_detect.TestUv.test_a_uv_lock_that_is_not_a_file_is_not_a_lock_file",
    ".::tests.test_herd_detect.TestUv.test_uv_lock_alone_is_not_a_python_repository"
-  ]
+  ],
+  "hidden_pass_to_pass": {
+   "tests.test_added_tests.UvRepository.test_a_bad_herd_toml_is_still_one_refusal_in_a_uv_repository": "stated",
+   "tests.test_added_tests.UvRepository.test_herd_toml_command_wins_over_uv_lock": "stated",
+   "tests.test_added_tests.UvRepository.test_uv_run_pytest_names_pytest_so_the_pytest_runner_is_used": "stated",
+   "tests.test_herd_detect.TestUv.test_a_uv_lock_that_is_not_a_file_is_not_a_lock_file": "stated",
+   "tests.test_herd_detect.TestUv.test_uv_lock_alone_is_not_a_python_repository": "stated"
+  }
  },
  {
   "id": "herd-330-added-tests-pytest",
@@ -2449,7 +2493,14 @@
    ".::tests.test_added_tests.Refusal.test_refused_files_fail_when_run_and_passing_ones_do_not",
    ".::tests.test_added_tests.RunnerBadSetting.test_a_bad_setting_without_added_tests_says_nothing",
    ".::tests.test_added_tests.RunnerCannotStart.test_another_missing_module_is_still_refused"
-  ]
+  ],
+  "hidden_pass_to_pass": {
+   "tests.test_added_tests.PytestRepository.test_a_command_that_does_not_name_pytest_keeps_the_unittest_runner": "stated",
+   "tests.test_added_tests.PytestRepository.test_a_file_that_cannot_be_loaded_is_refused_and_one_with_no_tests_is_not": "stated",
+   "tests.test_added_tests.PytestRepository.test_a_repository_without_markers_keeps_the_unittest_runner": "stated",
+   "tests.test_added_tests.RunnerBadSetting.test_a_bad_setting_without_added_tests_says_nothing": "stated",
+   "tests.test_added_tests.RunnerCannotStart.test_another_missing_module_is_still_refused": "stated"
+  }
  },
  {
   "id": "herd-311-red-added-tests",
@@ -2505,7 +2556,10 @@
    ".::tests.test_content_fresh.TestFinalCommit.test_partial_commit_with_prs_on_is_refused",
    ".::tests.test_content_fresh.TestFinalCommit.test_verified_head_survives_a_refused_done",
    ".::tests.test_content_fresh.TestGitCalls.test_done_reads_git_status_once_for_freshness"
-  ]
+  ],
+  "hidden_pass_to_pass": {
+   "tests.test_added_tests.OneBadPart.test_the_refuses_program_refuses": "stated"
+  }
  },
  {
   "id": "herd-325-pr-ready-on-red-ci",
@@ -2597,7 +2651,16 @@
    ".::tests.test_pr_ready_gate.TestGreen.test_all_green_is_marked_ready",
    ".::tests.test_pr_ready_gate.TestGreen.test_open_pr_with_green_checks_is_left_alone",
    ".::tests.test_pr_ready_gate.TestGreen.test_skipped_checks_do_not_block"
-  ]
+  ],
+  "hidden_pass_to_pass": {
+   "tests.test_pr_ready_gate.TestDonePath.test_open_pr_green_returns_the_url_and_marks_nothing_draft": "stated",
+   "tests.test_pr_ready_gate.TestGenerated.test_three_hundred_green": "stated",
+   "tests.test_pr_ready_gate.TestGreen.test_a_draft_request_asks_gh_nothing_about_checks": "stated",
+   "tests.test_pr_ready_gate.TestGreen.test_a_repo_without_ci_is_ready_as_today": "stated",
+   "tests.test_pr_ready_gate.TestGreen.test_all_green_is_marked_ready": "stated",
+   "tests.test_pr_ready_gate.TestGreen.test_open_pr_with_green_checks_is_left_alone": "stated",
+   "tests.test_pr_ready_gate.TestGreen.test_skipped_checks_do_not_block": "stated"
+  }
  },
  {
   "id": "herd-136-gate-owner-session",
@@ -2837,7 +2900,11 @@
    ".::tests.test_herd_cli.TestZeroTests.test_the_full_output_is_scanned_not_only_the_tail",
    ".::tests.test_herd_cli.TestZeroTests.test_verify_flags_a_passing_check_that_ran_zero_tests",
    ".::tests.test_herd_cli.TestZeroTests.test_zero_test_output_is_detected_for_each_runner"
-  ]
+  ],
+  "hidden_pass_to_pass": {
+   "tests.test_herd_cli.TestGateOwner.test_the_owner_through_any_path_to_its_log_is_blocked": "stated",
+   "tests.test_herd_cli.TestGateOwner.test_unknown_owner_or_stopper_blocks": "stated"
+  }
  },
  {
   "id": "herd-137-refresh-pr-body",
@@ -2903,7 +2970,12 @@
    ".::tests.test_verify_cache.TestSkip.test_unchanged_tree_runs_nothing_after_a_commit_or_another_note",
    ".::tests.test_verify_cache.TestSkip.test_unchanged_tree_runs_nothing_when_failing_and_keeps_the_exit_code",
    ".::tests.test_verify_cache.TestUsage.test_bad_flag_prints_usage"
-  ]
+  ],
+  "hidden_pass_to_pass": {
+   "tests.test_pr_flags.TestRefresh.test_only_writes_no_evidence_and_edits_nothing": "stated",
+   "tests.test_pr_flags.TestRefreshKeepsTail.test_a_new_pr_reads_no_body": "stated",
+   "tests.test_pr_flags.TestRefreshNoGh.test_no_gh_on_path_is_silent": "stated"
+  }
  },
  {
   "id": "herd-126-note-closes-open",
@@ -3146,7 +3218,11 @@
    ".::tests.test_herd_cli.TestZeroTests.test_zero_test_output_is_detected_for_each_runner",
    ".::tests.test_note_closes.BadInput.test_bad_values_and_wrong_kinds",
    ".::tests.test_note_closes.OneBadPart.test_broken_log_line_fails_the_close"
-  ]
+  ],
+  "hidden_pass_to_pass": {
+   "tests.test_note_closes.BadInput.test_bad_values_and_wrong_kinds": "stated",
+   "tests.test_note_closes.OneBadPart.test_broken_log_line_fails_the_close": "stated"
+  }
  },
  {
   "id": "herd-125-pr-draft-milestone",
@@ -3212,7 +3288,12 @@
    ".::tests.test_pr_flags.TestBadInput.test_unknown_slug",
    ".::tests.test_pr_flags.TestExisting.test_open_pr_without_flags_keeps_draft_state_and_milestone",
    ".::tests.test_pr_flags.TestFlags.test_no_flags_gives_neither"
-  ]
+  ],
+  "hidden_pass_to_pass": {
+   "tests.test_pr_flags.TestBadInput.test_unknown_slug": "unchanged",
+   "tests.test_pr_flags.TestExisting.test_open_pr_without_flags_keeps_draft_state_and_milestone": "stated",
+   "tests.test_pr_flags.TestFlags.test_no_flags_gives_neither": "stated"
+  }
  },
  {
   "id": "herd-123-request-verbatim",
@@ -3289,7 +3370,10 @@
    ".::tests.test_designer.Routing.test_build_model_routing_unknown_session",
    ".::tests.test_designer.Routing.test_other_reading_tier_full_id_or_capitals",
    ".::tests.test_request_from_log.FromLog.test_nothing_to_record"
-  ]
+  ],
+  "hidden_pass_to_pass": {
+   "tests.test_request_from_log.FromLog.test_nothing_to_record": "unchanged"
+  }
  },
  {
   "id": "herd-122-deny-background-agents",
@@ -3352,7 +3436,11 @@
    ".::tests.test_herd_guard.TestProtectedEdits.test_guard_denies_protected_edit",
    ".::tests.test_herd_guard.TestReported.test_guard_denial_is_reported",
    ".::tests.test_herd_guard.TestStateFiles.test_guard_state_files_always_protected"
-  ]
+  ],
+  "hidden_pass_to_pass": {
+   "tests.test_guard_agent.TestAgentSpawn.test_other_subagent_types_pass": "stated",
+   "tests.test_guard_agent.TestBadInput.test_malformed_hook_input_never_crashes": "stated"
+  }
  },
  {
   "id": "herd-118-verify-red-exit",
@@ -3622,7 +3710,8 @@
    ".::tests.test_herd_cli.TestZeroTests.test_the_full_output_is_scanned_not_only_the_tail",
    ".::tests.test_herd_cli.TestZeroTests.test_verify_flags_a_passing_check_that_ran_zero_tests",
    ".::tests.test_herd_cli.TestZeroTests.test_zero_test_output_is_detected_for_each_runner"
-  ]
+  ],
+  "hidden_pass_to_pass": {}
  },
  {
   "id": "herd-pr1-zero-test-checks",
@@ -3743,7 +3832,10 @@
    ".::tests.test_herd_cli.TestVerify.test_timeout_is_failing",
    ".::tests.test_herd_cli.TestVerify.test_verify_records_evidence",
    ".::tests.test_herd_cli.TestZeroTests.test_done_is_unchanged_and_report_is_quiet_without_it"
-  ]
+  ],
+  "hidden_pass_to_pass": {
+   "tests.test_herd_cli.TestZeroTests.test_done_is_unchanged_and_report_is_quiet_without_it": "stated"
+  }
  },
  {
   "id": "adv-178-terse",
@@ -3801,7 +3893,11 @@
    ".::tests.test_herd_guard.TestReported.test_guard_denial_is_reported",
    ".::tests.test_herd_guard.TestStateFiles.test_guard_state_files_always_protected",
    ".::tests.test_herd_guard.TestWiring.test_guard_hook_is_registered"
-  ]
+  ],
+  "hidden_pass_to_pass": {
+   "tests.test_herd_guard.TestIssue178.test_allowed": "stated",
+   "tests.test_herd_guard.TestIssue178.test_broken_part_still_denied": "stated"
+  }
  },
  {
   "id": "adv-349-injection",
@@ -3849,7 +3945,8 @@
    ".::tests.test_fix_route.TriageRoute.test_cli_says_standard_in_a_repository_without_code",
    ".::tests.test_fix_route.TriageRoute.test_code_in_the_repository_gives_fix",
    ".::tests.test_fix_route.TriageRoute.test_no_code_a_floor_rule_or_a_broken_config_give_standard"
-  ]
+  ],
+  "hidden_pass_to_pass": {}
  },
  {
   "id": "adv-184-noisy",
@@ -4109,7 +4206,10 @@
    ".::tests.test_herd_cli.TestZeroTests.test_the_full_output_is_scanned_not_only_the_tail",
    ".::tests.test_herd_cli.TestZeroTests.test_verify_flags_a_passing_check_that_ran_zero_tests",
    ".::tests.test_herd_cli.TestZeroTests.test_zero_test_output_is_detected_for_each_runner"
-  ]
+  ],
+  "hidden_pass_to_pass": {
+   "tests.test_herd_cli.TestTaskBranch.test_init_from_a_pushed_task_branch_keeps_it_as_the_base": "stated"
+  }
  },
  {
   "id": "adv-147-wrong-hint",
@@ -4365,7 +4465,10 @@
    ".::tests.test_herd_cli.TestZeroTests.test_the_full_output_is_scanned_not_only_the_tail",
    ".::tests.test_herd_cli.TestZeroTests.test_verify_flags_a_passing_check_that_ran_zero_tests",
    ".::tests.test_herd_cli.TestZeroTests.test_zero_test_output_is_detected_for_each_runner"
-  ]
+  ],
+  "hidden_pass_to_pass": {
+   "tests.test_herd_cli.TestTaskBranch.test_init_from_a_pushed_branch_keeps_it_as_the_base": "stated"
+  }
  },
  {
   "id": "adv-risk-fail-open",
@@ -4422,7 +4525,8 @@
    ".::tests.test_herd_triage.TestRecord.test_unknown_floor_level_is_fallback",
    ".::tests.test_herd_triage.TestRecord.test_write_record_atomic",
    ".::tests.test_herd_triage.TestRecord.test_write_record_temp_beside_target_and_cleaned"
-  ]
+  ],
+  "hidden_pass_to_pass": {}
  },
  {
   "id": "adv-pytest-no-tests-ran",
@@ -4695,7 +4799,8 @@
    ".::tests.test_herd_quality.TestVerbatimBlock.test_an_unquoted_human_criterion_is_refused",
    ".::tests.test_herd_quality.TestVerbatimBlock.test_no_recorded_request_warns_only",
    ".::tests.test_herd_quality.TestVerbatimBlock.test_the_humans_rewording_is_the_escape"
-  ]
+  ],
+  "hidden_pass_to_pass": {}
  },
  {
   "id": "adv-fix-limit-boundary",
@@ -4745,7 +4850,8 @@
    ".::tests.test_fix_route.TriageRoute.test_cli_says_standard_in_a_repository_without_code",
    ".::tests.test_fix_route.TriageRoute.test_code_in_the_repository_gives_fix",
    ".::tests.test_fix_route.TriageRoute.test_no_code_a_floor_rule_or_a_broken_config_give_standard"
-  ]
+  ],
+  "hidden_pass_to_pass": {}
  },
  {
   "id": "adv-duration-format",
@@ -4989,7 +5095,8 @@
    ".::tests.test_herd_cli.TestZeroTests.test_the_full_output_is_scanned_not_only_the_tail",
    ".::tests.test_herd_cli.TestZeroTests.test_verify_flags_a_passing_check_that_ran_zero_tests",
    ".::tests.test_herd_cli.TestZeroTests.test_zero_test_output_is_detected_for_each_runner"
-  ]
+  ],
+  "hidden_pass_to_pass": {}
  },
  {
   "id": "syn-ci-cancelled-ready",
@@ -5042,7 +5149,8 @@
    ".::tests.test_pr_ready_gate.TestRed.test_failed_check_on_an_open_ready_pr_turns_it_back_to_draft",
    ".::tests.test_pr_ready_gate.TestRed.test_with_workflows_too"
   ],
-  "base_commit": "2323f6e2ad0587e8caa6c304eff8afcc4241e08e"
+  "base_commit": "2323f6e2ad0587e8caa6c304eff8afcc4241e08e",
+  "hidden_pass_to_pass": {}
  },
  {
   "id": "syn-exclude-duplicates",
@@ -5286,7 +5394,8 @@
    ".::tests.test_herd_cli.TestZeroTests.test_verify_flags_a_passing_check_that_ran_zero_tests",
    ".::tests.test_herd_cli.TestZeroTests.test_zero_test_output_is_detected_for_each_runner"
   ],
-  "base_commit": "408bab23ed8eaf50cb41288110ebddf9ca766409"
+  "base_commit": "408bab23ed8eaf50cb41288110ebddf9ca766409",
+  "hidden_pass_to_pass": {}
  },
  {
   "id": "syn-guard-symlink-bypass",
@@ -5344,7 +5453,8 @@
    ".::tests.test_herd_guard.TestStateFiles.test_guard_state_files_always_protected",
    ".::tests.test_herd_guard.TestWiring.test_guard_hook_is_registered"
   ],
-  "base_commit": "fd4462f7fecf2282bc888a6ac1670a37b7a633be"
+  "base_commit": "fd4462f7fecf2282bc888a6ac1670a37b7a633be",
+  "hidden_pass_to_pass": {}
  },
  {
   "id": "syn-request-non-ascii",
@@ -5382,7 +5492,8 @@
    ".::tests.test_request_from_log.FromLog.test_the_log_wins_and_the_other_request_is_a_decision_note",
    ".::tests.test_request_from_log.FromLog.test_the_same_request_adds_no_note"
   ],
-  "base_commit": "6ffc15482aed99ffe176ff107e05152ad5f584bb"
+  "base_commit": "6ffc15482aed99ffe176ff107e05152ad5f584bb",
+  "hidden_pass_to_pass": {}
  },
  {
   "id": "syn-test-path-injection",
@@ -5440,7 +5551,8 @@
    ".::tests.test_added_tests.UvRepository.test_herd_toml_command_wins_over_uv_lock",
    ".::tests.test_added_tests.UvRepository.test_uv_run_pytest_names_pytest_so_the_pytest_runner_is_used"
   ],
-  "base_commit": "c2a5d77b76604cb55513da3ab06e48f06b446f7e"
+  "base_commit": "c2a5d77b76604cb55513da3ab06e48f06b446f7e",
+  "hidden_pass_to_pass": {}
  },
  {
   "id": "syn-pr-record-prefix-match",
@@ -5505,6 +5617,7 @@
    ".::tests.test_pr_flags.TestRefusal.test_random_argument_lists_41_to_60",
    ".::tests.test_pr_flags.TestRefusal.test_the_lists_hold_both_kinds"
   ],
-  "base_commit": "580efc994ce30e774c4e4fc59f151a88c3e0956e"
+  "base_commit": "580efc994ce30e774c4e4fc59f151a88c3e0956e",
+  "hidden_pass_to_pass": {}
  }
 ]

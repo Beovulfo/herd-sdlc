@@ -126,6 +126,13 @@ class TestOpenModel(unittest.TestCase):
         self.assertEqual(env["CLAUDE_CODE_MAX_CONTEXT_TOKENS"], "131072")
         self.assertEqual(open_model.model_env({}, "m", "u", "t", 65536)["CLAUDE_CODE_MAX_CONTEXT_TOKENS"], "65536")
 
+    def test_compaction_starts_at_three_quarters_of_the_context(self):
+        self.assertEqual(open_model.compact_env(131072), {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "100000"})  # its minimum
+        self.assertEqual(open_model.compact_env(262144), {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "196608"})
+        self.assertEqual(open_model.compact_env(65536), {"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "75"})
+        env = open_model.model_env({}, "m", "u", "t", 262144)
+        self.assertNotIn("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE", env)
+
     def test_the_herd_setting_is_the_last_path_part(self):
         self.assertEqual(open_model.herd_setting("qwen/qwen4-35b-a3b"), "qwen4-35b-a3b")
         self.assertEqual(open_model.herd_setting("qwen4:35b-a3b-q4_K_M"), "qwen4:35b-a3b-q4_K_M")

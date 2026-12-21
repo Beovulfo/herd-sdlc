@@ -109,6 +109,27 @@ Code's first prompt (about 26.5k tokens) took about 70 s at about 375 tokens/s; 
 a quantization that fits. The same setup at 128k context then passed `red_first` and `finish` (1 run each, about 5
 minutes each, peak input about 45k tokens); in `finish`, `herd done` accepted the task.
 
+## Known issues
+
+Status on 2026-12-21: the setup works end to end, but no real bug (bug track) has been fixed on Qwen4 yet. The
+work is on hold; [spike S9](spikes/s9-open-models.md) has every run.
+
+- **Context window.** Claude Code does not know a local model's window and assumes one larger than the server's,
+  so it never compacts and the run ends on an API error at the server's limit (it happened at 131,071 tokens).
+  `open_model.py` tells it the window (`--context`, default 131072) and compacts at about 3/4 of it. A run starts at
+  about 32k tokens (system prompt, tools, Herd skill), about a quarter of 131k. Compaction then works: in one run it
+  compacted 4 times at about 99k, down to about 18k, and never hit the limit.
+- **Speed.** A 3-bit Qwen4 on a 32 GB M1 Max takes far longer than Claude: one bug that Haiku fixes in about 9
+  minutes was not fixed in 55 (it had reached failing tests, no fix). Most of the time is generation, mostly
+  thinking, and each compaction takes 2 to 3 minutes. Give bug cases a cap well over 60 minutes (`--timeout`).
+- **Memory.** At 131k context `llama-server` used about 23 GB and the Mac swapped. A larger context is possible
+  (Qwen4's native window is 1M and only 11 of its 41 layers keep a per-token cache), but on 32 GB it needs a
+  quantised key cache (`--cache-type-k q8_0`) and a smaller prompt cache (`--cache-ram 2048`); not tested yet.
+- **Tools.** Every eval run starts without MCP servers (`--strict-mcp-config`), so the prompt holds 29 tools, not
+  the 195 a claude.ai login can add.
+- **Guard.** Escaped backticks inside a quoted `herd init --request` are read as a file write and refused
+  (issue 475): avoid backticks in the request text.
+
 ## Limits
 
 - The cost in the result is Claude Code's fallback estimate for a model it does not know, not a real cost.

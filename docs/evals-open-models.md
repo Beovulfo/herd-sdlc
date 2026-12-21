@@ -78,6 +78,8 @@ the model worked in. Rescoring it is free:
   server started as `OLLAMA_CONTEXT_LENGTH=65536 ollama serve`.
 - Another case: `--eval red_first` or `--eval finish`. They do much more work per run. `python3 evals/run.py --list`
   shows every eval.
+- Every suite eval, one after another: `--eval all --runs 1`. Expect hours: a local server answers one run at a
+  time, and each run may take up to the 30-minute `--timeout`.
 
 ## A measured run
 

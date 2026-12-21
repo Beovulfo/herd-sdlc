@@ -60,6 +60,16 @@ class TestOpenModel(unittest.TestCase):
         self.assertIn("dry run: nothing started", out)
         self.assertFalse((self.tmp / "results").exists())
 
+    def test_all_runs_every_suite_eval_but_the_proposed_ones(self):
+        code, out, err = self.call("--eval", "all", "--runs", "1", "--dry-run")
+        self.assertEqual(code, 0, err)
+        names = [line[3:] for line in out.splitlines() if line.startswith("== ")]
+        self.assertEqual(names, open_model.suite_evals())
+        self.assertIn("task_init", names)
+        self.assertNotIn("queue_design", names)
+        self.assertIn("summary: ", out)
+        self.assertNotIn("run-2:", out)
+
     def test_a_model_the_server_does_not_list_is_refused(self):
         code, _, err = self.call("--model", "qwen/other", "--dry-run")
         self.assertEqual(code, 2)

@@ -2,7 +2,8 @@
 """Run one behaviour eval with Herd on a local open-weight model (experiment, docs/evals-open-models.md).
 
   python3 evals/open_model.py                      # task_init on qwen/qwen4-35b-a3b in LM Studio at localhost:1234
-  python3 evals/open_model.py --model M --base-url URL --eval NAME [--dry-run]
+  python3 evals/open_model.py --model M --base-url URL --eval NAME [--runs N] [--dry-run]
+  python3 evals/open_model.py --eval all --runs 1   # every suite eval (not PROPOSED), one after another
 
 Claude Code stays the harness: only its model changes. The server must speak the Anthropic Messages API
 (LM Studio, Ollama). This checks that the server lists the model, sets Claude Code's environment for it, and runs
@@ -21,7 +22,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
-from evals import run  # noqa: E402
+from evals import registry, run  # noqa: E402
 
 TIERS = ("HAIKU", "SONNET", "OPUS", "FABLE")
 
@@ -31,7 +32,9 @@ def parse(argv):
     ap.add_argument("--model", default="qwen/qwen4-35b-a3b", help="the model name the server lists")
     ap.add_argument("--base-url", default="http://localhost:1234", help="LM Studio: 1234, Ollama: 11434")
     ap.add_argument("--token", default="lmstudio", help="the server's API token, if it asks for one")
-    ap.add_argument("--eval", dest="name", default="task_init")
+    ap.add_argument("--eval", dest="name", default="task_init", help="an eval name, or all (the suite's evals)")
+    ap.add_argument("--runs", type=int, metavar="N", help="runs per eval (default: the eval's RUNS); a local server "
+                    "answers one request at a time, so runs of one eval wait for each other")
     ap.add_argument("--herd-tag", default="HEAD")
     ap.add_argument("--results", default=os.path.join(tempfile.gettempdir(), "herd-open-models"))
     ap.add_argument("--timeout", default="1800", help="seconds per run; a local model is slow")
@@ -75,10 +78,25 @@ def main(argv=None, env=None):
         print(f"refused: {ns.base_url} does not list {ns.model}. It lists: {', '.join(models) or 'nothing'}. "
               "Load or download it, or pass --model with one of those names.", file=sys.stderr)
         return 2
-    argv = ["--eval", ns.name, "--herd-tag", ns.herd_tag, "--model", ns.model, "--herd-models", herd_setting(ns.model),
-            "--results", ns.results, "--timeout", ns.timeout, "--max-usd", "10"]  # the cost is a fallback estimate
+    names = suite_evals() if ns.name == "all" else [ns.name]
     print(f"model: {ns.model} at {ns.base_url}; Herd [models] design and build = {herd_setting(ns.model)!r}", flush=True)
-    return run.main(argv + (["--dry-run"] if ns.dry_run else []), env=model_env(env, ns.model, ns.base_url, ns.token))
+    codes = {}
+    for name in names:
+        argv = ["--eval", name, "--herd-tag", ns.herd_tag, "--model", ns.model, "--herd-models",
+                herd_setting(ns.model), "--results", ns.results, "--timeout", ns.timeout,
+                "--max-usd", "10"]  # the cost is a fallback estimate, not a charge
+        argv += (["--runs", str(ns.runs)] if ns.runs else []) + (["--dry-run"] if ns.dry_run else [])
+        if len(names) > 1:
+            print(f"== {name}", flush=True)
+        codes[name] = run.main(argv, env=model_env(env, ns.model, ns.base_url, ns.token))
+    if len(names) > 1:  # exit 0: ran (pass counts above), 2: refused
+        print("summary: " + ", ".join(f"{n} exit {c}" for n, c in codes.items()), flush=True)
+    return max(codes.values())
+
+
+def suite_evals():
+    """The evals a suite run counts: every eval folder except PROPOSED ones, in name order."""
+    return [name for name, ev in registry.load_evals(HERE).items() if not ev.proposed]
 
 
 if __name__ == "__main__":

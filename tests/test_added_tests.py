@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from tests.added_runner_case import run, warned
@@ -231,6 +232,69 @@ class Readings(unittest.TestCase):
 
     def test_an_old_failing_test_the_task_did_not_touch_is_not_run(self):
         self.assertEqual(problems({"tests/test_old.py": FAIL}, {"tests/test_new.py": PASS}), [])
+
+
+class ProjectPython(unittest.TestCase):
+    """0.24.12 eval, sympy-13551: the added file ran with Herd's own Python, which lacked the project's packages."""
+
+    def test_the_project_venv_runs_the_added_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            exe = root / ".venv/bin/python"
+            exe.parent.mkdir(parents=True)
+            marker = root / "ran"
+            exe.write_text(f'#!/bin/sh\ntouch "{marker}"\nexec "{sys.executable}" "$@"\n')
+            exe.chmod(0o755)
+            self.assertEqual(herd.project_python(root), str(exe))
+            _write(root, "tests/test_new.py", PASS)
+            self.assertIsNone(herd._unittest_one(root, "tests/test_new.py"))
+            self.assertTrue(marker.exists())
+
+    def test_without_a_venv_the_path_python_is_used(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with unittest.mock.patch.object(herd.shutil, "which", side_effect=lambda n: "/p/" + n):
+                self.assertEqual(herd.project_python(tmp), "/p/python3")
+            with unittest.mock.patch.object(herd.shutil, "which", return_value=None):
+                self.assertEqual(herd.project_python(tmp), sys.executable)
+
+
+class LeftToTheSuite(unittest.TestCase):
+    """0.24.12 eval, requests-5414: a changed test file that fails here for reasons the start commit shares (no
+    network) refused a correct task. With a regression suite, an existing file's failure is the suite's to judge."""
+
+    def test_an_existing_failing_file_is_deferred_and_a_new_one_is_not(self):
+        defer = []
+        lines = problems({"tests/test_old.py": PASS}, {"tests/test_old.py": FAIL, "tests/test_new.py": FAIL},
+                         defer=defer)
+        self.assertEqual(named(lines), ["tests/test_new.py"])
+        self.assertEqual([f for f, _ in defer], ["tests/test_old.py"])
+
+    def test_without_a_suite_nothing_is_deferred(self):
+        self.assertEqual(named(problems({"tests/test_old.py": PASS}, {"tests/test_old.py": FAIL})),
+                         ["tests/test_old.py"])
+
+    def test_the_suite_must_have_run_the_file(self):
+        unit, junit = {"tests.test_old.T.test_x": "passed"}, {"tests.test_old.T::test_x": "failed"}
+        for tests in (unit, junit):
+            self.assertTrue(herd.suite_ran_file("tests/test_old.py", tests))
+        self.assertFalse(herd.suite_ran_file("tests/test_old.py", {"tests.test_older.T.test_x": "passed"}))
+        self.assertFalse(herd.suite_ran_file("tests/test_old.py", {}))
+
+    def test_done_refuses_a_deferred_file_the_suite_did_not_run(self):
+        line = "added test file tests/test_old.py fails (x)"
+
+        def fake(root, slug, added_tests=True, defer=None):
+            if defer is not None:
+                defer.append(("tests/test_old.py", line))
+            return []
+        for tests, want in (({"tests.test_old.T.test_x": "failed"}, []), ({"other.T.t": "passed"}, [line])):
+            with unittest.mock.patch.multiple(herd, problems=fake, cancelled=lambda r, s: None,
+                                              suite_guards=lambda r, s: True, pr_wanted=lambda r: False,
+                                              regression_baseline=lambda r, s: {"status": "lazy"},
+                                              _suite_problems=lambda *a: ([], {"status": "recorded", "tests": tests}),
+                                              git_state=lambda *a, **k: None):
+                with tempfile.TemporaryDirectory() as tmp:
+                    self.assertEqual(herd.done_problems(tmp, "t1"), want)
 
 
 if __name__ == "__main__":

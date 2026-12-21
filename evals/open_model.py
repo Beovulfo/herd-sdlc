@@ -40,6 +40,8 @@ def parse(argv):
     ap.add_argument("--herd-tag", default="HEAD")
     ap.add_argument("--results", default=os.path.join(tempfile.gettempdir(), "herd-open-models"))
     ap.add_argument("--timeout", default="1800", help="seconds per run; a local model is slow")
+    ap.add_argument("--context", type=int, default=131072, metavar="TOKENS",
+                    help="the context the server was loaded with; Claude Code compacts at 3/4 of it (default 131072)")
     ap.add_argument("--ce", metavar="TIER", help="run a bug-track tier of evals/ce.py (smoke or full) instead of --eval; "
                     "records go to --results, gated against the newest Claude records")
     ap.add_argument("--dry-run", action="store_true", help="check the server, print the command, start nothing")
@@ -60,9 +62,21 @@ def listed_models(base_url, token, timeout=10):
     return [m["id"] for m in data.get("data", []) if isinstance(m, dict) and isinstance(m.get("id"), str)]
 
 
-def model_env(env, model, base_url, token):
-    """Claude Code's environment for the model: every request and every model tier goes to it."""
+def compact_env(context):
+    """Compact at about 3/4 of the context. CLAUDE_CODE_AUTO_COMPACT_WINDOW takes 100000 or more; for a context
+    that small the percentage of the window is lowered instead (one or the other: they would multiply)."""
+    if context > 100000:
+        return {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": str(max(100000, context * 3 // 4))}
+    return {"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "75"}
+
+
+def model_env(env, model, base_url, token, context=131072):
+    """Claude Code's environment for the model: every request and every model tier goes to it. Claude Code does not
+    know a local model's window (it assumes one larger than the server's), so it is told the server's, or it never
+    compacts. On a model id it does not know it compacts only at that window, so the next turn can overflow it:
+    compaction is moved to 3/4 of it."""
     out = {**env, "ANTHROPIC_BASE_URL": base_url.rstrip("/"), "ANTHROPIC_AUTH_TOKEN": token,
+           "CLAUDE_CODE_MAX_CONTEXT_TOKENS": str(context), **compact_env(context),
            "ANTHROPIC_API_KEY": "", "CLAUDE_CODE_SUBAGENT_MODEL": model,
            "CLAUDE_CODE_ATTRIBUTION_HEADER": "0"}  # LM Studio: a header that changes per request defeats its cache
     out.update({f"ANTHROPIC_DEFAULT_{t}_MODEL": model for t in TIERS})
@@ -94,7 +108,7 @@ def main(argv=None, env=None):
         argv += (["--runs", str(ns.runs)] if ns.runs else []) + (["--dry-run"] if ns.dry_run else [])
         if len(names) > 1:
             print(f"== {name}", flush=True)
-        codes[name] = run.main(argv, env=model_env(env, ns.model, ns.base_url, ns.token))
+        codes[name] = run.main(argv, env=model_env(env, ns.model, ns.base_url, ns.token, ns.context))
     if len(names) > 1:  # exit 0: ran (pass counts above), 2: refused
         print("summary: " + ", ".join(f"{n} exit {c}" for n, c in codes.items()), flush=True)
     return max(codes.values())
@@ -109,7 +123,7 @@ def run_ce(ns, env):
     print(f"model: {ns.model} at {ns.base_url}; bug-track tier {ns.ce}. The USD figures below are budgets for Claude "
           "Code's fallback estimate; a local model is not charged.", flush=True)
     return subprocess.run(argv + (["--dry-run"] if ns.dry_run else []),
-                          env=model_env(env, ns.model, ns.base_url, ns.token)).returncode
+                          env=model_env(env, ns.model, ns.base_url, ns.token, ns.context)).returncode
 
 
 def suite_evals():

@@ -32,7 +32,8 @@ From the repository root:
 
     python3 evals/open_model.py
 
-That is all. It checks that LM Studio lists the model, points Claude Code at it, and runs the eval. Expect several
+That is all (add `--context 65536` here when you loaded 64k: the script tells Claude Code the window, 131072 by
+default, or it assumes a larger window and never compacts; it compacts at 3/4 of the window). It checks that LM Studio lists the model, points Claude Code at it, and runs the eval. Expect several
 minutes. Add `--dry-run` first to see the exact `claude` command without starting anything.
 
 The last lines give the verdict and where the result is:
@@ -54,6 +55,8 @@ the model worked in. Rescoring it is free:
     export ANTHROPIC_AUTH_TOKEN=lmstudio
     export ANTHROPIC_API_KEY=""
     export CLAUDE_CODE_ATTRIBUTION_HEADER=0            # lets LM Studio reuse its cache between turns
+    export CLAUDE_CODE_MAX_CONTEXT_TOKENS=65536        # the context you loaded
+    export CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=75          # compact at 3/4 of it, not at the limit
     export CLAUDE_CODE_SUBAGENT_MODEL=qwen/qwen4-35b-a3b
     export ANTHROPIC_DEFAULT_HAIKU_MODEL=qwen/qwen4-35b-a3b   # and the same for SONNET, OPUS and FABLE
     python3 evals/run.py --eval task_init --herd-tag HEAD \
@@ -105,6 +108,27 @@ Code's first prompt (about 26.5k tokens) took about 70 s at about 375 tokens/s; 
 21 GB model that did not fit in GPU memory was far slower (about 2 tokens/s), too slow for the 30-minute limit: pick
 a quantization that fits. The same setup at 128k context then passed `red_first` and `finish` (1 run each, about 5
 minutes each, peak input about 45k tokens); in `finish`, `herd done` accepted the task.
+
+## Known issues
+
+Status on 2026-12-21: the setup works end to end, but no real bug (bug track) has been fixed on Qwen4 yet. The
+work is on hold; [spike S9](spikes/s9-open-models.md) has every run.
+
+- **Context window.** Claude Code does not know a local model's window and assumes one larger than the server's,
+  so it never compacts and the run ends on an API error at the server's limit (it happened at 131,071 tokens).
+  `open_model.py` tells it the window (`--context`, default 131072) and compacts at about 3/4 of it. A run starts at
+  about 32k tokens (system prompt, tools, Herd skill), about a quarter of 131k. Compaction then works: in one run it
+  compacted 4 times at about 99k, down to about 18k, and never hit the limit.
+- **Speed.** A 3-bit Qwen4 on a 32 GB M1 Max takes far longer than Claude: one bug that Haiku fixes in about 9
+  minutes was not fixed in 55 (it had reached failing tests, no fix). Most of the time is generation, mostly
+  thinking, and each compaction takes 2 to 3 minutes. Give bug cases a cap well over 60 minutes (`--timeout`).
+- **Memory.** At 131k context `llama-server` used about 23 GB and the Mac swapped. A larger context is possible
+  (Qwen4's native window is 1M and only 11 of its 41 layers keep a per-token cache), but on 32 GB it needs a
+  quantised key cache (`--cache-type-k q8_0`) and a smaller prompt cache (`--cache-ram 2048`); not tested yet.
+- **Tools.** Every eval run starts without MCP servers (`--strict-mcp-config`), so the prompt holds 29 tools, not
+  the 195 a claude.ai login can add.
+- **Guard.** Escaped backticks inside a quoted `herd init --request` are read as a file write and refused
+  (issue 475): avoid backticks in the request text.
 
 ## Limits
 

@@ -45,7 +45,7 @@ Pick how much you want to watch. Either way, `herd done` decides when the work i
 Where plugin hooks are not allowed, the [hook-free editions](docs/hook-free.md) work both ways, without the guard.
 
 Open-weight models (experimental): point Claude Code at a local server with an Anthropic-compatible API, such as
-LM Studio or llama.cpp. [Quick start](docs/evals-open-models.md).
+LM Studio or llama.cpp. [Quick start and known issues](docs/evals-open-models.md#known-issues).
 
 ## How it works
 
@@ -88,7 +88,7 @@ The strategy, metrics and every result: [evals](docs/evals.md). Herd against bar
 
 ## Status
 
-Version 0.24.12 ([changelog](CHANGELOG.md)). CI tests Python 3.11, 3.12 and 3.13.
+Version 0.24.14 ([changelog](CHANGELOG.md)). CI tests Python 3.11, 3.12 and 3.13.
 Not yet done: a three-run eval baseline, many live runs across project types, and issue-to-pull-request automation on GitHub.
 Checks run as shell commands with your permissions: read a task file as you read code. Settings: [herd.toml](docs/how-it-works.md#settings).
 

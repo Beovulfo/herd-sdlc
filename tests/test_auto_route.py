@@ -185,7 +185,7 @@ class Reopen(Auto):
                       self.cli("status").stdout)
 
     def test_an_unknown_size_is_lifted_too(self):
-        self.assertIn("reopen --standard t1", " ".join(herd._fix_problems("t1", {"fix_size": None})))
+        self.assertIn("reopen --standard t1", " ".join(herd._fix_problems(self.root, "t1", {"fix_size": None})))
 
     def test_plain_reopen_keeps_the_fix_route(self):
         self.init()

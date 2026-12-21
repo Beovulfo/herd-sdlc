@@ -2,6 +2,39 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.24.14
+
+Rule group `request-spec`. In the 0.24.12 eval, 3 of 5 false dones left a behaviour the issue stated with no criterion,
+and `herd done` passed. On the 15 bug-track cases that 0.24.12 got wrong (one Haiku run each), false done was 3 on
+0.24.13 and 1 with this rule, for about the same cost (8.84 against 9.51 USD); the rule never refused at `herd done`.
+
+- `herd done` refuses when a sentence listed under a `Behaviour`, `Exact output` or `Requirements` heading of the
+  request is quoted by no criterion (rule `request-spec-missing`; any source counts, and a `human-change` note drops
+  it), or when two such items are quoted only by criteria that run the same checks (rule `request-spec-shared`).
+  `herd verify` and `herd check` warn first.
+
+## 0.24.13
+
+`herd done` stops refusing correct fixes, from the traces of the 0.24.12 full eval, where it refused 16 of the 28
+resolved SWE-bench runs and 9 resolved bug-track runs.
+
+- Fix route: a regression suite at `herd done` (a recorded or lazy baseline) is the guard of the existing behaviour,
+  so no check has to pass at the first verify. Without a suite, the first verify refuses when no check passes and
+  writes nothing, so the task can still add the guard. Before, `herd done` refused with "no check passed at the first
+  verify" after red.json was frozen, and nothing could clear it: 13 of the 16 SWE-bench refusals, each with a module
+  guard that failed only because the module already held the new failing test.
+- An added or changed test file runs with the project's Python (`.venv`, `venv`, else `python3` on PATH), not with
+  Herd's own (sympy-13551: no mpmath).
+- With a regression suite, a changed test file that existed at the start and fails is judged by the suite, which
+  compares each test with the start commit (requests-5414: tests that need the network failed there too). `herd done`
+  still refuses it when the suite did not run that file.
+- A `skip` or `xfail` inside a multi-line string of a Python test file (a test that writes a test file) is not a
+  skip added to the existing tests (pytest-7490, pytest-7236, pytest-10081).
+- The fix route skill says that herd.toml `[models]` can name a designer model, which `herd done` then requires;
+  four bug-track runs stopped there because the skill said every step runs on Haiku.
+- Eval: adv-178-terse and herd-199 now state the behaviour their hidden tests check (process substitution and the
+  other wrapped pushes; the `Agent: recovered` note), as was done for herd-184.
+
 ## 0.24.12
 
 Fixes from the 0.24.11 smoke, where `herd done` passed in 6 of 8 runs.

@@ -40,6 +40,9 @@ used only for release comparisons, never while changing Herd).
    check (added for the eval)" section, or the case is dropped ([AUDIT.md](AUDIT.md) has the rules).
 3. Check: `python3 history_verify.py --check` scores the fix commit (must be resolved) and the base (must be
    unresolved, with no FAIL_TO_PASS test passing) for every instance.
+4. Hidden tests: `python3 hidden_tests.py` lists the PASS_TO_PASS tests the starting code does not define (added by
+   the fix, invisible to the agent and to Herd's regression check). Read each against the prompt, state what it
+   checks in the prompt when it is not, and record it in the case's `hidden_pass_to_pass` (`stated` or `unchanged`).
 
 An injected bug: write a spec (`id`, `file`, `old`, `new`, `modules`, `prompt`, `attack`) and run
 `python3 inject.py SPEC.json` (add `--track synthetic` for a plain production-style report). It refuses a bug that no test sees, and a base that is not green.

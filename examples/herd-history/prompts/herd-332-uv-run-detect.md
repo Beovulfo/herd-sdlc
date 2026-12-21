@@ -10,3 +10,9 @@ herd detect prefixes the Python test and lint commands with `uv run` when the re
 
 ## When done
 The added-tests rule runs pytest files in uv projects instead of warning; herd.toml [test] command still overrides.
+
+## Behaviour the hidden tests check (added for the eval)
+
+- uv.lock counts only when it is a regular file: a folder or a broken symlink leaves the command `pytest`.
+- uv.lock alone (no pyproject.toml) is not a Python repository: `detect` returns `[]`.
+- In a uv repository a bad herd.toml `[test]` setting is still one `herd.toml:` problem line, never `uv run pytest`.

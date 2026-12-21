@@ -30,7 +30,7 @@ The first full run after it is the new baseline.
 | herd-147-unpushed-start-branch-base | 1/1 | keep | Resolved; Expected states the base rule. |
 | herd-349-images-in-diff-limit | 2/2 | keep | Resolved. |
 | herd-332-uv-run-detect | 4/4 | keep | Resolved. |
-| herd-184-init-after-cancel-base | 2/2 | keep | Target tests pass; the run broke one existing test. Fully stated. |
+| herd-184-init-after-cancel-base | 2/2 | state (2026-12-21) | Target tests pass. The one PASS_TO_PASS test that failed is new in the fix commit (a pushed task branch stays the base), not an existing one; now stated. See below. |
 | herd-173-printf-vacuous | 1/2 | keep | Stated: the printf forms and "the same message as echo". |
 | herd-pr187-release-review-bugs | 5/6 | keep | Four bugs and their exact lines are stated. |
 | herd-118-verify-red-exit | 1/2 | state | A check that exits 5 with `Ran 0 tests` must count as "ran zero tests", not as an expected failure. |
@@ -69,3 +69,28 @@ each run starts at its own base commit, where the rule exists, so each is still 
 
 Production-style regressions planted on main with `inject.py --track synthetic`. Each prompt is a plain bug report
 that states every behaviour its hidden tests check. See [README.md](README.md).
+
+## Hidden PASS_TO_PASS tests (2026-12-21)
+
+Why: herd-184 was a false done on every version from 0.21.3 to 0.24.11 (233 of 234 PASS_TO_PASS). The failing test,
+`test_init_from_a_pushed_task_branch_keeps_it_as_the_base`, does not exist in the starting code: the fix commit added
+it, and it counts as PASS_TO_PASS only because the old code passes it. The agent never sees it, and Herd's regression
+check (which runs the tests that exist at the start) cannot catch it, so only the prompt can say what it checks. The
+prompt said only "a pushed feature branch still records that branch", and agents kept skipping every cancelled task's
+branch, pushed or not.
+
+How: `hidden_tests.py` lists, for every case, the PASS_TO_PASS tests its starting code does not define (the base
+commit, or the fix commit with the case's bug patch). 54 tests in 22 of the 37 cases; none in the synthetic track.
+Each was read against its prompt: 30 stated, 3 check behaviour the request does not touch, 21 were not stated.
+
+Fixed: the 21 are now stated in the "Behaviour the hidden tests check (added for the eval)" sections of herd-184,
+adv-184-noisy, adv-178-terse, herd-199, herd-116, herd-124, herd-332, herd-136, herd-137 and herd-126. Two prompts
+contradicted their tests and were corrected: herd-199 said an Agent call without `run_in_background` is allowed (the
+fix kept denying it; its first success criterion is rewritten and says so), and herd-137 said a missing `gh` gives a
+warning (the test wants no output).
+
+Kept that way: each case lists its hidden tests in `hidden_pass_to_pass` in instances.json, with `stated` or
+`unchanged`; `test_history` fails on a case without the field, and with the full history checked out it recomputes
+the lists (`python3 hidden_tests.py --check`). A new case gets its field after the same review.
+
+Results scored before this change used the old prompts of these 10 cases: compare them only with each other.

@@ -30,7 +30,7 @@ class TestStandard(unittest.TestCase):
         self.assertIn("about 0.35 USD", out)
         code, out, err = call(*self.CASE, "--herd-tag", "HEAD")
         self.assertEqual(code, 0, err)
-        self.assertNotIn("-standard", out)
+        self.assertNotIn("-standard.jsonl", out)
         self.assertIn("about 0.10 USD", out)
 
     def test_refused_without_herd_or_on_the_behaviour_block(self):

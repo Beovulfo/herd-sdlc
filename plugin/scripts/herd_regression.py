@@ -526,15 +526,22 @@ def check_lazy(root, record, timeout=None):
 REGRESSED = re.compile(r"existing test regressed: (.+) \(failed\)")
 
 
+def file_of(key, cwd):
+    """The test file at `cwd` a JUnit key comes from (`tests.test_x.TestA::test_b` is in tests/test_x.py), or None."""
+    parts = key.split("::", 1)[0].split(".")
+    names = ("/".join(parts[:n]) + ".py" for n in range(len(parts), 0, -1))
+    return next((f for f in names if (Path(cwd) / f).is_file()), None)
+
+
 def rerun(cwd, spec, keys, timeout=None, env=None):
     """{key: outcome} of only the tests `keys` at `cwd`. When pytest cannot list the suite there, the test files the
-    keys come from run by name. {} when it cannot tell."""
+    keys come from run by name, found from the keys: one denied file can stop every listing (`cert.pem`, sphinx-8595
+    on the first 0.24.19 build). {} when it cannot tell."""
     ids = collect(cwd, spec, timeout, env)
     if ids is not None:
         names = [ids[k] for k in keys if k in ids]
     elif spec.get("select") == "pytest":
-        files = listed_files(cwd, spec, timeout, env)
-        names = sorted(f for f in files if any(k.startswith((mangle(f) + "::", mangle(f) + ".")) for k in keys))
+        names = sorted({f for f in (file_of(k, cwd) for k in keys) if f})
         names = names and ["--continue-on-collection-errors", *names]
     else:
         names = []
@@ -544,7 +551,9 @@ def rerun(cwd, spec, keys, timeout=None, env=None):
 
 def finish(root, commit, cwd):
     """Put the task's changes on `cwd`, the temporary checkout of `commit` that matches `root`: every file git shows as
-    changed since `commit` in the whole repository. False when git cannot tell them all or one cannot be read."""
+    changed since `commit` in the whole repository. False when git cannot tell them all or one cannot be read. A file the
+    sandbox hides altogether looks deleted to git and to Herd, so it is left out: a test that needs it fails in the
+    checkout too, and its refusal stays."""
     where = subprocess.run(["git", "rev-parse", "--show-toplevel", "--show-prefix"], cwd=root, capture_output=True, text=True)
     top, prefix = (where.stdout.split("\n") + ["", ""])[:2]
     if where.returncode or fingerprint(root) is None:  # a submodule or a hidden edit (skip-worktree)

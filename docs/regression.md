@@ -67,7 +67,8 @@ The start commit runs in a temporary folder and the finished code in the project
 test reads (`.htpasswd`). So a test that passed at start and fails now runs again in a temporary checkout of the start
 commit with the task's changes on it, then once more in the project's folder. Only when it passes there and still fails
 here is it not counted, and the report names it. A real regression fails in both and refuses. Git has to tell every
-changed file, so a submodule or a file that cannot be read keeps the refusal. The checkout has no ignored files, so a
+changed file, so a submodule or a changed file that cannot be read keeps the refusal. A file the sandbox hides
+altogether looks deleted, so the checkout goes without it: a test that needs it fails there too and still refuses. The checkout has no ignored files, so a
 regression that comes only from an ignored file the agent wrote is named in the report, not refused. A baseline taken at
 `herd init` ran in the project's own folder and gets no such second look.
 

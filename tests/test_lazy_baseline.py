@@ -226,6 +226,15 @@ class TestLazyPytest(Repo):
     def test_only_in_this_folder_by_file(self):
         self.assertEqual(self.only_here("A = 1\nB = 1\nOLD = 5\n"), ["tests.test_n::test_n"])
 
+    def test_only_in_this_folder_when_a_denied_file_stops_every_listing(self):  # sphinx-8595: `cert.pem`
+        with mock.patch.object(r, "collect", return_value=None), mock.patch.object(r, "listed_files", return_value=set()):
+            self.assertEqual(self.only_here("A = 1\nB = 1\nOLD = 5\n"), ["tests.test_n::test_n"])
+
+    def test_the_file_of_a_test_id(self):
+        for key, want in (("tests.test_m::test_a", "tests/test_m.py"), ("tests.test_m.T::test_a[x.y::z]", "tests/test_m.py"),
+                          ("tests.gone::test_a", None), ("mod::mod.f", "mod.py")):
+            self.assertEqual(r.file_of(key, self.root), want, key)
+
     def test_a_real_regression_by_file_is_kept(self):
         self.assertEqual(self.only_here("A = 2\nB = 1\nOLD = 5\n"), [])
 

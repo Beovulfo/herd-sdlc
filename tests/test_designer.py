@@ -404,11 +404,11 @@ class Plugin(unittest.TestCase):
     def test_hook_records_is_wired(self):
         hooks = json.loads((self.ROOT / "hooks/hooks.json").read_text())["hooks"]
         entry = hooks["SubagentStop"][0]
-        self.assertEqual(entry["matcher"], "^herd:herd-designer$")
+        self.assertEqual(entry["matcher"], "^herd:herd-(designer|judge)$")
         self.assertIn("design-hook", entry["hooks"][0]["command"])
 
     def test_build_model_routing_agents_exist(self):
-        for name in ("herd-designer", "herd-builder"):
+        for name in ("herd-designer", "herd-builder", "herd-judge"):
             self.assertIn(f"name: {name}\n", (self.ROOT / "agents" / f"{name}.md").read_text())
 
 

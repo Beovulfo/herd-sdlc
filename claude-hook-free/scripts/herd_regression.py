@@ -6,6 +6,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -520,6 +521,76 @@ def check_lazy(root, record, timeout=None):
         return ["regression baseline unavailable: " + describe(base)], dict(current, baseline=base)
     # A test missing from a partial base passes now, so diff reads a partial base as it reads a whole one.
     return diff(base["tests"], current["tests"]), dict(current, baseline={"how": base.get("how"), "tests": base["tests"]})
+
+
+REGRESSED = re.compile(r"existing test regressed: (.+) \(failed\)")
+
+
+def file_of(key, cwd):
+    """The test file at `cwd` a JUnit key comes from (the longest dotted start of it that is a file), or None."""
+    parts = key.split("::", 1)[0].split(".")
+    names = ("/".join(parts[:n]) + ".py" for n in range(len(parts), 0, -1))
+    return next((f for f in names if (Path(cwd) / f).is_file()), None)
+
+
+def rerun(cwd, spec, keys, timeout=None, env=None):
+    """{key: outcome} of only the tests `keys` at `cwd`. When pytest cannot list the suite there, the test files the
+    keys come from run by name, found from the keys: one denied file can stop every listing (`cert.pem`, sphinx-8595
+    on the first 0.24.19 build). {} when it cannot tell."""
+    ids = collect(cwd, spec, timeout, env)
+    if ids is not None:
+        names = [ids[k] for k in keys if k in ids]
+    elif spec.get("select") == "pytest":
+        names = sorted({f for f in (file_of(k, cwd) for k in keys) if f})
+        names = names and ["--continue-on-collection-errors", *names]
+    else:
+        names = []
+    got = run(cwd, selected(spec, names), timeout, env=env) if names else {}
+    return {k: got["tests"][k] for k in keys if k in got["tests"]} if got.get("status") == "recorded" else {}
+
+
+def finish(root, commit, cwd):
+    """Put the task's changes on `cwd`, the temporary checkout of `commit` that matches `root`: every file git shows as
+    changed since `commit` in the whole repository. False when git cannot tell them all or one cannot be read. A file the
+    sandbox hides altogether looks deleted to git and to Herd, so it is left out: a test that needs it fails in the
+    checkout too, and its refusal stays."""
+    where = subprocess.run(["git", "rev-parse", "--show-toplevel", "--show-prefix"], cwd=root, capture_output=True, text=True)
+    top, prefix = (where.stdout.split("\n") + ["", ""])[:2]
+    if where.returncode or fingerprint(root) is None:  # a submodule or a hidden edit (skip-worktree)
+        return False
+    dest = Path(cwd).joinpath(*[".."] * len(Path(prefix).parts)).resolve()
+    changed = [f for f in changed_since(top, commit) if not f.startswith(prefix + ".herd/")]
+    try:
+        for f in changed:
+            old, new = dest / f, Path(top) / f
+            if old.is_symlink() or old.exists():
+                old.unlink()
+            if os.path.lexists(new):
+                old.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(new, old, follow_symlinks=False)
+    except OSError:
+        return False
+    return bool(changed)  # none: a regression with no change is not explained
+
+
+def only_in_this_folder(root, record, probs, timeout=None):
+    """The tests among the refusals `probs` that fail because of where they run, not because of the change. The start
+    commit runs in a temporary folder and the finished code in the project's, where a sandbox may deny a file the test
+    reads (`.htpasswd`, sphinx-8595 on 0.24.17). So each regressed test runs again in a temporary checkout of the start
+    commit with the task's changes on it, and then once more here. Only a test that passes there and still fails here is
+    dropped: a real regression fails there too, and one that passes here now is flaky, which excuses nothing.
+    ponytail: ignored files are not in the checkout, as they are not in the start commit's run either."""
+    spec, commit = record["spec"], record.get("commit")
+    keys = [m.group(1) for m in map(REGRESSED.fullmatch, probs) if m]
+    if not keys or len(keys) > SELECT_MAX or not commit:
+        return []
+    with worktree(root, commit) as cwd:
+        if cwd is None or not finish(root, commit, cwd):
+            return []
+        there = rerun(cwd, spec, keys, timeout, start_env(cwd))
+    passed = [k for k in keys if there.get(k) == "passed"]
+    here = rerun(root, spec, passed, timeout) if passed else {}
+    return [k for k in passed if here.get(k) == "failed"]
 
 
 ERROR_FILE = re.compile(r"^ERROR (\S+\.py)(?: - |$)")  # pytest's short summary: a file it could not load

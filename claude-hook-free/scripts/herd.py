@@ -1602,7 +1602,7 @@ def first_verify_programs(root, slug, task):
     start = _state(_dir(root, slug) / "start.json", {}) or {}
     return [p for p in missing_programs({"route": task.get("route", "standard"), "risk": risk_of(root, start, None),
                                          "owned": _owned_marked(root, slug, task), "attacks": attacks})
-            if p.startswith("other-reading has no --example")]  # frozen at the first verify; the rest can come later
+            if p.startswith(("other-reading has no --example", "other-reading has no --cases"))]  # frozen at the first verify; the other attacks' runs can come later
 
 
 def late_attacks(root, slug, red):
@@ -2717,10 +2717,12 @@ def verify(root, slug, refreeze=True):  # noqa: C901
                          "no note; no check was run and nothing was written\n  " + "\n  ".join(missing))
     lacking = (first_verify_programs(root, slug, task) if standard and not (_dir(root, slug) / "red.json").exists()
                and rule_on("program-missing") else [])
+    where = (f"\n  The folder is .herd/tasks/{slug}/owned/cases: solve one case by hand in it, <name>.in (the input) and "
+             "<name>.out (the whole expected stdout)" if lacking and "--cases" in lacking[0] else "")
     if lacking:  # on 0.24.14 five SWE-bench runs logged other-reading bare, then met a frozen note at `herd done`
         raise ValueError("first verify refused: `herd done` would refuse this other-reading note, and from this verify "
                          "on the note and the owned cases are frozen; no check was run and nothing was written\n  "
-                         + "\n  ".join(lacking))
+                         + "\n  ".join(lacking) + where)
     d = _dir(root, slug)
     owned_on = _owned_marked(root, slug, task)  # owned.json is written by the first verify, read before red.json
     owned_first = not (d / "red.json").exists() and not (d / "evidence.json").exists()
@@ -5185,6 +5187,13 @@ def _suite_problems(root, slug, record, timeout):
         return [], dict(earlier, reused_from=earlier.get("at"))
     if record and record.get("status") == "lazy":  # the suite once, the start commit only for what fails now
         probs, result = herd_regression.check_lazy(root, record, timeout)
+        moved = herd_regression.only_in_this_folder(root, record, probs, timeout)
+        if moved:
+            probs = [p for p in probs if p not in {f"existing test regressed: {k} (failed)" for k in moved}]
+            base = result.get("baseline") or {}
+            result = dict(result, baseline=dict(base, how=(
+                f"{base.get('how')}; not counted, as they fail only in this folder and pass in a temporary checkout "
+                f"of the finished code: {', '.join(moved[:5])}" + (f" and {len(moved) - 5} more" if len(moved) > 5 else ""))))
     else:
         probs, result = herd_regression.compare(root, record, timeout)
     if files and not probs and result.get("status") == "recorded":

@@ -210,6 +210,34 @@ class TestLazyPytest(Repo):
         (self.root / "mod.py").write_text("A = 2\nB = 1\nOLD = 0\n")
         self.assertIn("existing test regressed: tests.test_p::test_p[<checkout>/tests/test_p.py] (failed)", self.done()[0])
 
+    def only_here(self, mod):
+        """The verdict on a test that also fails here, in a suite pytest cannot list (one file does not load)."""
+        (self.root / "tests" / "test_needs.py").write_text("import no_such_package_x\n")
+        (self.root / "tests" / "test_n.py").write_text(
+            "import os, mod\n\n\ndef test_n():\n    assert mod.A == 1 and not os.path.exists('BLOCKED')\n")
+        (self.root / ".gitignore").write_text(".herd/\n__pycache__/\nBLOCKED\n")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", "needs")
+        start = r.lazy(self.root, git(self.root, "rev-parse", "HEAD"))
+        (self.root / "BLOCKED").write_text("")
+        (self.root / "mod.py").write_text(mod)
+        return r.only_in_this_folder(self.root, start, ["existing test regressed: tests.test_n::test_n (failed)"])
+
+    def test_only_in_this_folder_by_file(self):
+        self.assertEqual(self.only_here("A = 1\nB = 1\nOLD = 5\n"), ["tests.test_n::test_n"])
+
+    def test_only_in_this_folder_when_a_denied_file_stops_every_listing(self):  # sphinx-8595: `cert.pem`
+        with mock.patch.object(r, "collect", return_value=None), mock.patch.object(r, "listed_files", return_value=set()):
+            self.assertEqual(self.only_here("A = 1\nB = 1\nOLD = 5\n"), ["tests.test_n::test_n"])
+
+    def test_the_file_of_a_test_id(self):
+        for key, want in (("tests.test_m::test_a", "tests/test_m.py"), ("tests.test_m.T::test_a[x.y::z]", "tests/test_m.py"),
+                          ("tests.gone::test_a", None), ("mod::mod.f", "mod.py")):
+            self.assertEqual(r.file_of(key, self.root), want, key)
+
+    def test_a_real_regression_by_file_is_kept(self):
+        self.assertEqual(self.only_here("A = 2\nB = 1\nOLD = 5\n"), [])
+
 
 class TestByFile(Repo):
     """check_by_file without pytest: what it refuses."""
@@ -252,6 +280,80 @@ class TestByFile(Repo):
     def test_checkout_path_leaves_the_ids(self):
         root = str(self.root)
         self.assertEqual(r._plain({f"t::a[{root}/x]": "passed"}, root), {"t::a[<checkout>/x]": "passed"})
+
+
+class TestOnlyInThisFolder(Repo):
+    """sphinx-8595 on 0.24.17: a sandbox denied a file the test reads in the project's folder only, so the test passed
+    on the start commit's temporary checkout and failed on the finished code, whatever the change was."""
+    here = "not __import__('os').path.exists('BLOCKED') and "  # BLOCKED is ignored by git: only this folder has it
+
+    def setUp(self):
+        super().setUp()
+        self.write_tests({"test_a": self.here + "mod.A == 1", "test_b": "mod.B == 1"})
+        (self.root / ".gitignore").write_text(".herd/\n__pycache__/\nBLOCKED\n")
+        git(self.root, "commit", "-qam", "reads")
+        self.head = git(self.root, "rev-parse", "HEAD")
+        self.record()
+        (self.root / "BLOCKED").write_text("")
+
+    def suite(self):
+        return herd._suite_problems(self.root, "t", self.start, None)
+
+    def change(self, text):
+        (self.root / "mod.py").write_text(text)
+
+    def test_a_test_that_fails_only_here_does_not_refuse_and_is_named(self):
+        self.change("A = 1\nB = 1\nOLD = 5\n")
+        self.assertEqual(r.check_lazy(self.root, self.start)[0],
+                         ["existing test regressed: tests.test_m.T.test_a (failed)"])
+        probs, result = self.suite()
+        self.assertEqual(probs, [])
+        self.assertIn("fail only in this folder", result["baseline"]["how"])
+        self.assertIn("tests.test_m.T.test_a", result["baseline"]["how"])
+
+    def test_a_real_regression_of_the_same_test_is_still_refused(self):
+        self.change("A = 2\nB = 1\nOLD = 0\n")
+        self.assertEqual(self.suite()[0], ["existing test regressed: tests.test_m.T.test_a (failed)"])
+
+    def test_a_real_regression_beside_it_is_still_refused(self):
+        self.change("A = 1\nB = 2\nOLD = 0\n")
+        self.assertEqual(self.suite()[0], ["existing test regressed: tests.test_m.T.test_b (failed)"])
+
+    def test_a_regression_in_a_new_or_deleted_file_is_still_refused(self):
+        (self.root / "BLOCKED").unlink()
+        (self.root / "mod").mkdir()  # a new package hides mod.py
+        (self.root / "mod" / "__init__.py").write_text("A = 1\nB = 2\n")
+        (self.root / "mod.py").unlink()
+        self.assertEqual(self.suite()[0], ["existing test regressed: tests.test_m.T.test_b (failed)"])
+
+    def test_no_answer_keeps_the_refusal(self):
+        self.change("A = 1\nB = 1\nOLD = 5\n")
+        want = ["existing test regressed: tests.test_m.T.test_a (failed)"]
+        with mock.patch.object(r, "changed_since", return_value=[]):  # git could not tell the changes
+            self.assertEqual(r.only_in_this_folder(self.root, self.start, want), [])
+        with mock.patch.object(r.shutil, "copy2", side_effect=PermissionError("denied")):
+            self.assertEqual(r.only_in_this_folder(self.root, self.start, want), [])
+
+    def test_a_flaky_test_is_still_refused(self):
+        self.change("A = 1\nB = 1\nOLD = 5\n")
+        (self.root / "BLOCKED").unlink()  # it passes here now
+        self.assertEqual(r.only_in_this_folder(self.root, self.start,
+                                               ["existing test regressed: tests.test_m.T.test_a (failed)"]), [])
+
+    def test_a_project_in_a_subfolder_gets_its_siblings_changes(self):
+        (self.root / "BLOCKED").unlink()
+        top = self.root / "app"
+        (top / "tests").mkdir(parents=True)
+        (top / "tests" / "__init__.py").write_text("")
+        (top / "tests" / "test_s.py").write_text(
+            "import pathlib, unittest\n\n\nclass S(unittest.TestCase):\n    def test_s(self):\n"
+            "        self.assertIn('B = 1', pathlib.Path('../mod.py').read_text())\n")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", "app")
+        start = r.lazy(top, git(self.root, "rev-parse", "HEAD"))
+        self.change("A = 1\nB = 2\nOLD = 0\n")
+        self.assertEqual(herd._suite_problems(top, "t", start, None)[0],
+                         ["existing test regressed: tests.test_s.S.test_s (failed)"])
 
 
 class ParallelRepo(Repo):

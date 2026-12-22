@@ -96,6 +96,8 @@ class TestRefuse(Refusal):
 
 
 class TestRecordsRed(Refusal):
+    owned = False  # 0.15.0: --expect at medium or high risk (G5 needs cases): the marker is removed
+
     def red(self):
         red = json.loads(self.path("red.json").read_text())
         return red["failed"], red["total"]
@@ -127,6 +129,8 @@ class TestRecordsRed(Refusal):
 
 
 class TestUnchanged(Refusal):
+    owned = False  # 0.15.0: --expect at medium or high risk (G5 needs cases): the marker is removed
+
     def test_quick_route_needs_no_attacks(self):
         self.start(QUICK)
         p = self.cli("verify")

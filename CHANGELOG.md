@@ -2,6 +2,21 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.24.19
+
+The two refusals seen on sphinx-8595 in the 0.24.17 rerun. No live run of that case has been accepted yet: the first fix
+is shown on a stored run (`evals/results/0.24.19`).
+
+- `herd done` runs the start commit in a temporary folder and the finished code in the project's folder. A test that
+  reads a file the sandbox denies only in the project's folder (`.htpasswd`) then looked like a regression, whatever
+  the change was. A regressed test now runs again in a temporary checkout of the start commit with the task's changes
+  on it, and once more in the project's folder. Only a test that passes there and still fails here is not counted, and
+  the report names it. A real regression fails in both and is refused as before; so is a flaky test, and every case
+  where Herd cannot tell (git fails, a changed file cannot be read).
+- At medium and high risk the first `herd verify` refuses an other-reading note with no `--cases`, and says which
+  folder to write. It used to pass, and `herd done` asked for the folder later, when the guard no longer lets the
+  agent create it.
+
 ## 0.24.18
 
 On the standard route, `herd done` refused 3 of 12 correct fixes because the builder had corrected a wrong test the

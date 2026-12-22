@@ -23,6 +23,9 @@ printf '%s\\n' "$@" > "$run_dir/argv.txt"
 echo $$ > "$run_dir/pid.txt"
 case "$FAKE_CLAUDE" in
   sleep) sleep 30 ;;
+  apierror)
+    echo '{"type": "system", "subtype": "init", "model": "claude-haiku-5-5"}'
+    echo '{"type": "result", "subtype": "success", "is_error": true, "terminal_reason": "api_error", "result": "API Error: 500"}' ;;
   noresult) echo '{"type": "system", "subtype": "init", "model": "claude-haiku-5-5"}' ;;
   *)
     mkdir -p .herd/tasks/hello
@@ -168,7 +171,15 @@ class TestLiveRuns(LiveCase):
         code, _, err = self.live("--runs", "1")
         self.assertEqual(code, 0, err)
         run = json.loads((self.results / head_version() / "task_init.json").read_text())["runs"][0]
-        self.assertEqual((run["passed"], run["finished"], run["subtype"]), (False, False, None))
+        self.assertEqual((run["passed"], run["finished"], run["ended"], run["subtype"]), (False, False, "cut off", None))
+
+    def test_a_run_ended_by_a_server_error_says_so(self):
+        self.env["FAKE_CLAUDE"] = "apierror"
+        code, out, err = self.live("--runs", "1")
+        self.assertEqual(code, 0, err)
+        self.assertIn("(the run ended on an error, not by the model: api_error: API Error: 500)", out)
+        run = json.loads((self.results / head_version() / "task_init.json").read_text())["runs"][0]
+        self.assertEqual((run["passed"], run["finished"], run["ended"]), (False, True, "error"))
 
     def test_dry_run_prints_the_commands_and_writes_nothing(self):
         code, out, err = self.live("--runs", "2", "--dry-run")

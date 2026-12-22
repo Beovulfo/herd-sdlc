@@ -210,8 +210,9 @@ class TestLazyPytest(Repo):
         (self.root / "mod.py").write_text("A = 2\nB = 1\nOLD = 0\n")
         self.assertIn("existing test regressed: tests.test_p::test_p[<checkout>/tests/test_p.py] (failed)", self.done()[0])
 
-    def test_a_test_that_fails_only_here_when_pytest_cannot_list_the_suite(self):
-        (self.root / "tests" / "test_needs.py").write_text("import no_such_package_x\n\n\ndef test_x():\n    pass\n")
+    def only_here(self, mod):
+        """The verdict on a test that also fails here, in a suite pytest cannot list (one file does not load)."""
+        (self.root / "tests" / "test_needs.py").write_text("import no_such_package_x\n")
         (self.root / "tests" / "test_n.py").write_text(
             "import os, mod\n\n\ndef test_n():\n    assert mod.A == 1 and not os.path.exists('BLOCKED')\n")
         (self.root / ".gitignore").write_text(".herd/\n__pycache__/\nBLOCKED\n")
@@ -219,11 +220,14 @@ class TestLazyPytest(Repo):
         git(self.root, "commit", "-qm", "needs")
         start = r.lazy(self.root, git(self.root, "rev-parse", "HEAD"))
         (self.root / "BLOCKED").write_text("")
-        (self.root / "mod.py").write_text("A = 1\nB = 1\nOLD = 5\n")
-        self.assertEqual(herd._suite_problems(self.root, "t", start, None)[0], [])
-        (self.root / "mod.py").write_text("A = 2\nB = 1\nOLD = 5\n")
-        self.assertIn("existing test regressed: tests.test_n::test_n (failed)",
-                      herd._suite_problems(self.root, "t", start, None)[0])
+        (self.root / "mod.py").write_text(mod)
+        return r.only_in_this_folder(self.root, start, ["existing test regressed: tests.test_n::test_n (failed)"])
+
+    def test_only_in_this_folder_by_file(self):
+        self.assertEqual(self.only_here("A = 1\nB = 1\nOLD = 5\n"), ["tests.test_n::test_n"])
+
+    def test_a_real_regression_by_file_is_kept(self):
+        self.assertEqual(self.only_here("A = 2\nB = 1\nOLD = 5\n"), [])
 
 
 class TestByFile(Repo):

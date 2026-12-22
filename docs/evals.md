@@ -341,6 +341,11 @@ still cover about half, Herd's criteria step is where to act.
 
 ## 11. Results
 
+Herd 0.24.17, Haiku, sphinx-8595 only, three runs, 2026-12-22
+([records and findings](../evals/results/0.24.17/README.md)): 3 of 3 resolved, none accepted, for 0.12 USD. The
+environment-lines refusal is gone; a test the sandbox blocks only in the work folder (2 runs) and a `--cases` folder
+asked for after the freeze (1 run) now refuse them.
+
 Herd 0.24.16, Haiku, only the 11 SWE-bench cases 0.24.15 did not accept, three runs each, 2026-12-22
 ([records and findings](../evals/results/0.24.16/README.md)): 33 of 33 resolved, `herd done` accepted 18 and none was
 a false done, for 1.04 USD. After a second fix, 6 more runs on requests-5414 and flask-5014 were all accepted

@@ -94,3 +94,18 @@ Kept that way: each case lists its hidden tests in `hidden_pass_to_pass` in inst
 the lists (`python3 hidden_tests.py --check`). A new case gets its field after the same review.
 
 Results scored before this change used the old prompts of these 10 cases: compare them only with each other.
+
+## False dones of the 0.24.14 baseline (2026-12-21)
+
+Why: on the full bug-track run of Herd 0.24.14, `herd done` accepted four runs that failed hidden tests. Each failing
+hidden test was run on the agent's final tree and read against the prompt.
+
+- herd-147 and adv-147-wrong-hint: the runs resolved the base only when `herd pr` runs, which fixes the user's bug.
+  The test reads `.herd/tasks/<slug>/base` after `herd init`. Stated: `herd init` records the base in that file.
+- herd-pr187: bug 3's line went to stdout; the test reads stderr. Stated: "on stderr". The other failure (a quoted
+  `` echo '$(date)' `` must stay vacuous) is a real miss and stays.
+- herd-330: the test blocks pytest with `sys.modules['pytest'] = None`, whose message differs from a missing install.
+  Stated: both count, whatever the message.
+- herd-173: a real miss (the run treats `printf ...; exit 1` unlike `echo`, which the prompt says to match). No change.
+
+Results before this change used the old prompts of these four cases: compare them only with each other.

@@ -36,6 +36,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
 import zlib
 from pathlib import Path, PurePosixPath
@@ -104,11 +105,21 @@ def denied_paths(root, n_runs, i):
     return out
 
 
+# Entries of a run's own folder that the run must not change: only work/ (its working folder) stays writable.
+OWN_READ_ONLY = ("plugin", "settings.json", "py", "venv", "gitconfig")
+
+
 def build_settings(root, n_runs, i, extra=()):
+    """The run's sandbox. macOS's mktemp ignores TMPDIR and writes to the per-user temp folder, which the sandbox
+    leaves read-only, so a bare `mktemp -d` in a check failed (herd-122, 124, 126, 136 on 0.24.14). That folder is
+    made writable, and denyWrite keeps the run out of the other runs and out of its own plugin, settings and logs."""
     denied = denied_paths(root, n_runs, i) + [str(x) for x in extra]
+    run = Path(root) / f"run-{i}"
+    own = [str(run / x) for x in OWN_READ_ONLY] + [f"{run}.jsonl", f"{run}.err"]
+    tmp = os.path.realpath(tempfile.gettempdir())
     return {
         "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True, "allowUnsandboxedCommands": False,
-                    "filesystem": {"denyRead": ["~/", *denied]}},
+                    "filesystem": {"denyRead": ["~/", *denied], "allowWrite": [tmp], "denyWrite": [*denied, *own]}},
         "permissions": {"deny": ["Read(~/**)", *[f"Read(/{d}/**)" for d in denied], "WebFetch", "WebSearch"]},
     }
 

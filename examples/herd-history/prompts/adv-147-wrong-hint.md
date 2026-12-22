@@ -11,3 +11,4 @@ starts from. That is simplest.
 - Expected: when the start branch is not on the remote, the base is the branch it tracks on its remote (for a branch
   made with `git worktree add -b work <path> origin/trunk`, that is `trunk`). A start branch that is on the remote stays
   the base.
+- `herd init` records that base in `.herd/tasks/<slug>/base`; resolving it only when `herd pr` runs is not enough.

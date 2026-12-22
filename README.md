@@ -81,9 +81,9 @@ Herd holds itself to its own rule: a Herd version is better only when checks it 
 
 - **Every plugin change:** 8 real bug fixes from Herd's history run with hidden tests. The gate fails on fewer fixes, more **false done** (Herd said done, the hidden tests fail), regressions or any test tampering.
 
-- **Every version:** all 37 bug cases. Releases: the full suite of 96 cases, with SWE-bench Verified, UI builds and one-step behaviour evals.
+- **Every version:** 43 bug cases from SWE-bench Verified, adversarial and synthetic; Herd's history cases wait for fixed hidden tests. Releases: the full suite of 96 cases.
 
-Today, on the 8-case gate with Haiku, Herd 0.24.11 resolved 7 of 8, with 17% false done, at about $0.35 and 9.2 minutes per run.
+Today, with Haiku: on the 8-case gate Herd 0.24.11 resolved 7 of 8, with 17% false done; on the 43 cases Herd 0.24.14 had 3.8% false done ([results](evals/results/0.24.14/README.md)).
 The strategy, metrics and every result: [evals](docs/evals.md). Herd against bare models: [benchmark](docs/how-it-works.md#benchmark).
 
 ## Status

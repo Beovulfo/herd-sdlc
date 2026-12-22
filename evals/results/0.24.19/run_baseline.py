@@ -1,7 +1,13 @@
 """Run the 43 deciding cases, three passes of one run each, under one hard total cap.
 usage: baseline.py REPO COMMIT OUTDIR ROOTDIR [--jobs 4] [--cap 24] [--passes 3] [--budget USD] [--only ID ...] [--dry-run]
 Restart-safe: a case with a stored record is skipped; a started case with no record counts at its full budget."""
-import argparse, json, shutil, subprocess, sys, threading, time
+import argparse
+import json
+import shutil
+import subprocess
+import sys
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 

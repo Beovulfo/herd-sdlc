@@ -9,7 +9,7 @@
 
 <p align="center"><strong>Shift left, with autopilot.</strong></p>
 
-<p align="center">You write the goal and your success criteria. Herd runs the rest on autopilot and returns code plus evidence, as a pull request if you ask.<br>Checked on every change: on 8 real bug fixes with hidden tests, Herd 0.24.11 resolved 7 of 8. <a href="#how-we-know-it-works">How we know</a></p>
+<p align="center">You write the goal and your success criteria. Herd runs the rest on autopilot and returns code plus evidence, as a pull request if you ask.<br>Tested on 43 bug-fix cases with hidden tests, three runs each: Herd 0.24.19 fixed the bug in 128 of 129 runs and wrongly said done once. <a href="#results">Results</a></p>
 
 <p align="center">
   <a href="https://github.com/Beovulfo/herd-sdlc/actions/workflows/ci.yml"><img alt="tests" src="https://github.com/Beovulfo/herd-sdlc/actions/workflows/ci.yml/badge.svg"></a>
@@ -33,19 +33,22 @@ You need Claude Code or Codex, Python 3.11 or newer as `python3`, and a git repo
 Add "and open a PR" to the request and Herd opens a pull request whose description is the evidence (needs `gh` and a GitHub remote); `[pr] open = true` in `herd.toml` makes it the default.
 More: [Quickstart](https://github.com/Beovulfo/herd-sdlc/wiki/Quickstart).
 
-## Ways to run Herd
+## Results
 
-Pick how much you want to watch. Either way, `herd done` decides when the work is finished.
+Herd 0.24.19 on 43 bug-fix cases, three runs each, on Claude Haiku (Sonnet plans 14 of the cases). Tests that the agent never sees decide whether the bug is fixed.
 
-| Autonomy | Start it with | Where it fits |
-| --- | --- | --- |
-| You watch | `/herd:run <request>` in Claude Code, or Herd's `run` skill in Codex ([install](docs/codex.md)) | on your machine, or a cloud session you chat with. Herd asks only before an irreversible step or a real trade-off |
-| Nobody watches | `herd supervise --prompt "/herd:run <request>" -- claude -p {prompt} --output-format json` (or `codex exec`) | CI, scheduled or overnight runs, evals, locally or in the cloud. Adds limits, retries and hidden acceptance tests, judged from outside the session ([options](docs/how-it-works.md#supervising-an-unattended-run)) |
+| Question | Result |
+| --- | --- |
+| Was the bug fixed? | **128 of 129 runs** (99%) |
+| **False done**: when Herd said "done", was the bug still there? | **1 of 113 runs** (0.9%; our target is under 5%) |
+| Did Herd accept the runs that fixed the bug? | **112 of 128 runs** (88%) |
+| What did a run take? | 0.14 USD and 5 minutes on average |
 
-Where plugin hooks are not allowed, the [hook-free editions](docs/hook-free.md) work both ways, without the guard.
+**How certain is the 0.9%?** The 95% range is 0% to 4.8%. The same cases ran three times, so it is less certain for new kinds of bugs.
 
-Open-weight models (experimental): point Claude Code at a local server with an Anthropic-compatible API, such as
-LM Studio or llama.cpp. [Quick start and known issues](docs/evals-open-models.md#known-issues).
+**What still goes wrong:** Herd did not accept 16 runs that fixed the bug, 3 of them rightly: they broke another test. The false done run also rewrote two existing tests, so our own gate marks this version as failed.
+
+[Every case and refusal](evals/results/0.24.19/BASELINE.md), [how we test](#how-we-know-it-works).
 
 ## How it works
 
@@ -63,6 +66,20 @@ LM Studio or llama.cpp. [Quick start and known issues](docs/evals-open-models.md
 4. **The harness keeps it honest.** Guard hooks stop the agent from skipping steps or editing Herd's records. For unattended runs, `herd supervise` adds limits, retries and hidden acceptance tests, and judges done from outside the session.
 
 Small fixes and docs-only changes take shorter routes. Detail: [how it works](docs/how-it-works.md).
+
+## Ways to run Herd
+
+Pick how much you want to watch. Either way, `herd done` decides when the work is finished.
+
+| Autonomy | Start it with | Where it fits |
+| --- | --- | --- |
+| You watch | `/herd:run <request>` in Claude Code, or Herd's `run` skill in Codex ([install](docs/codex.md)) | on your machine, or a cloud session you chat with. Herd asks only before an irreversible step or a real trade-off |
+| Nobody watches | `herd supervise --prompt "/herd:run <request>" -- claude -p {prompt} --output-format json` (or `codex exec`) | CI, scheduled or overnight runs, evals, locally or in the cloud. Adds limits, retries and hidden acceptance tests, judged from outside the session ([options](docs/how-it-works.md#supervising-an-unattended-run)) |
+
+Where plugin hooks are not allowed, the [hook-free editions](docs/hook-free.md) work both ways, without the guard.
+
+Open-weight models (experimental): point Claude Code at a local server with an Anthropic-compatible API, such as
+LM Studio or llama.cpp. [Quick start and known issues](docs/evals-open-models.md#known-issues).
 
 ## Architecture
 
@@ -83,7 +100,7 @@ Herd holds itself to its own rule: a Herd version is better only when checks it 
 
 - **Every version:** 43 bug cases from SWE-bench Verified, adversarial and synthetic; Herd's history cases wait for fixed hidden tests. Releases: the full suite of 96 cases.
 
-Today, with Haiku: on the 8-case gate Herd 0.24.11 resolved 7 of 8, with 17% false done; on 43 cases, three times each, Herd 0.24.19 resolved 128 of 129, with 0.9% ([results](evals/results/0.24.19/BASELINE.md)).
+The latest 8-case gate: Herd 0.24.11 resolved 7 of 8, with 17% false done. The 43 cases: [results](#results).
 The strategy, metrics and every result: [evals](docs/evals.md). Herd against bare models: [benchmark](docs/how-it-works.md#benchmark).
 
 ## Status

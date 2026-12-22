@@ -345,7 +345,8 @@ still cover about half, Herd's criteria step is where to act.
 ([records and findings](../evals/results/0.24.19/BASELINE.md)): 128 of 129 resolved, `herd done` accepted 113 and one was
 a false done: 0.9%, under the 5% target (95% interval 0.0% to 4.8% if the runs are independent), for 18.40 USD. The gate
 still fails on its tampering line, because that run also rewrote two existing tests. 16 resolved runs were not accepted,
-3 of them rightly: 88% of the resolved runs were accepted, against 74% on 0.24.15.
+3 of them rightly: 112 of the 128 resolved runs were accepted (88%), against 74% on 0.24.15. A run took 0.14 USD and
+5.2 minutes on average. The README's Results section shows these numbers; update it with each new baseline.
 
 Herd 0.24.18, standard route (`--standard`), Haiku with a Sonnet design, only the 3 cases 0.24.15 refused there, one
 run each, 2026-12-22 ([records and findings](../evals/results/0.24.18/README.md)): 3 of 3 resolved and accepted, no

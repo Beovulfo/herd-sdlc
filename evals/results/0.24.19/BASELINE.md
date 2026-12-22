@@ -1,6 +1,7 @@
 # Herd 0.24.19, three-run baseline on Haiku, 2026-12-22
 
-Main f6fb2c2, `claude-haiku-5-5`, normal routing, `--split all`, the three blocks Herd is judged on: SWE-bench,
+Main f6fb2c2, `claude-haiku-5-5` (this repository's `herd.toml` has Sonnet design the 14 adversarial and synthetic
+cases), normal routing, `--split all`, the three blocks Herd is judged on: SWE-bench,
 adversarial and synthetic. 43 cases, three runs each: 129 runs, 18.40 USD (cap 24). It replaces 0.24.15 as the
 baseline. The history block stays on hold.
 

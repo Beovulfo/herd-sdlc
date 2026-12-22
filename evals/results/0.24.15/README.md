@@ -43,4 +43,4 @@ Not resolved: sympy-22456 (`no evidence yet: run `herd verify``).
 ## Routes
 
 43 runs: 37 on the fix route, 4 quick, 1 standard (adv-178-terse) and 1 that never reached `herd init` (sympy-22456).
-These cases mostly test the fix route; the standard route is barely covered here.
+These cases mostly test the fix route; the standard route is barely covered here. 12 cases were then run on it: [STANDARD.md](STANDARD.md).

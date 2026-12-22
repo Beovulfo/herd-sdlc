@@ -156,7 +156,7 @@ class SubagentSpawnDocs(unittest.TestCase):
     def test_spawn_lines_and_descriptions_say_what_to_do_without_the_parameter(self):
         lines = read("plugin/skills/run/SKILL.md").splitlines()
         texts = [next(x for x in lines if x.startswith(s)) for s in ("- `Design: spawn", "- `Build: spawn")]
-        for name in ("herd-designer", "herd-builder"):
+        for name in ("herd-designer", "herd-builder", "herd-judge"):
             texts.append(re.search(r"^description: (.*)$", read(f"plugin/agents/{name}.md"), re.M).group(1))
         for text in texts:
             self.assertIn("`run_in_background: false`", text)

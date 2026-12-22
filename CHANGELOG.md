@@ -16,6 +16,25 @@ The two refusals left on sphinx-8595 in the 0.24.17 rerun.
   folder to write. It used to pass, and `herd done` asked for the folder later, when the guard no longer lets the
   agent create it.
 
+## 0.24.18
+
+On the standard route, `herd done` refused 3 of 12 correct fixes because the builder had corrected a wrong test the
+designer wrote (evals/results/0.24.15/STANDARD.md). Why the original test fails now decides.
+
+- A test file the task wrote before its red run, and weakened after it: the `herd-judge` subagent runs
+  `herd judge-brief`, which runs the original test on the finished work, in a copy, and says why it fails. The judge
+  runs on the design model, reads the request and gives a verdict: `test-wrong` (the change may stand), `code-wrong`
+  or `too-loose` (refused). The SubagentStop hook reads the verdict from the judge's own log, ties it to both
+  versions of the file and logs it as a decision, so it shows in the report and the PR.
+- Still refused: a change when the original passes, when Herd cannot run it, or with no verdict. A `code-wrong` verdict
+  on an original test stands: a second judge does not lift it, restoring the test and fixing the code does.
+- The original runs with the project's test command. Where the `pytest` command does not exist (a checkout of pytest
+  itself), Herd runs `python -m pytest`.
+- Tests that existed at `herd init` keep the strict rule. So do Codex and the hook-free editions, which have no
+  subagent whose words Herd can read, and tests that are not Python.
+- `herd verify --red` no longer says to tighten the check of a human criterion that already passes: that verify freezes
+  the check, and `herd done` refused the change it asked for (adv-178-terse).
+
 ## 0.24.17
 
 - A bug report's environment lines are no longer read as success criteria. Herd took the first list after an

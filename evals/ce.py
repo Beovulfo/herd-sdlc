@@ -67,10 +67,12 @@ def version_key(name):
 
 
 def default_baseline(results=HERE / "results", exclude=None):
-    """Bug-track record files of the newest results/<version>/ that has any, skipping version `exclude`."""
+    """Bug-track record files of the newest results/<version>/ that has any, skipping version `exclude`. Runs asked
+    for the standard route (suite.py --standard) are left out: a tier runs without that option."""
     dirs = [d for d in Path(results).iterdir() if d.is_dir() and version_key(d.name) and d.name != exclude]
     for d in sorted(dirs, key=lambda d: version_key(d.name), reverse=True):
-        files = sorted(f for b in BLOCKS for f in d.glob(f"suite-{b}-*.jsonl"))
+        files = sorted(f for b in BLOCKS for f in d.glob(f"suite-{b}-*.jsonl")
+                       if not f.name.endswith("-standard.jsonl"))
         if files:
             return files
     return []

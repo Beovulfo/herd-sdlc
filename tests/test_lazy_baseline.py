@@ -182,6 +182,17 @@ class TestLazyPytest(Repo):
         self.assertEqual(self.done()[0], ["existing test regressed: tests.test_m.T::test_b (failed)",
                                           "existing test regressed: tests.test_n::test_n (failed)"])
 
+    def test_doctests_of_a_package_run_once(self):  # requests-5414 on 0.24.16: "duplicate test ID"
+        (self.root / "pyproject.toml").write_text(
+            "[tool.pytest.ini_options]\npythonpath = [\".\"]\naddopts = \"--doctest-modules\"\n")
+        (self.root / "pkg").mkdir()
+        (self.root / "pkg" / "__init__.py").write_text('""">>> 1\n1\n"""\n')
+        (self.root / "pkg" / "a.py").write_text('""">>> 2\n2\n"""\n')
+        self.stop_collection()
+        probs, result = self.done()
+        self.assertEqual(probs, [])
+        self.assertIn("pkg.a::pkg.a", result["tests"])
+
     def test_a_file_the_change_stops_from_loading_is_a_regression(self):
         self.stop_collection()
         (self.root / "tests" / "test_n.py").write_text("import gone_y\n")
@@ -217,13 +228,26 @@ class TestByFile(Repo):
         for listed, runs in (([set(), set()], []), ([one, one], [self.STOPPED, ok]), ([one, one], [ok, self.STOPPED]),
                              ([one, one], [bad, bad])):  # nothing listed, no report, or nothing passed at start
             with self.subTest(runs=runs):
-                self.assertEqual(self.by_file(listed, *runs)[0], ["regression check unavailable: suite exited 2"])
+                probs = self.by_file(listed, *runs)[0]
+                self.assertEqual(len(probs), 1)
+                self.assertTrue(probs[0].startswith("regression check unavailable: suite exited 2; by file: "), probs)
 
     def test_a_file_listed_only_at_start_still_counts(self):
         base = {"status": "recorded", "tests": {"tests.test_m::test_a": "passed"}}
         now = {"status": "recorded", "tests": {"tests.test_m": "failed"}}
         self.assertIn("existing test regressed: tests.test_m::test_a (missing)",
                       self.by_file([set(), {"tests/test_m.py"}], now, base)[0])
+
+    def test_a_case_with_two_errors_may_count_twice(self):  # a file that fails to load as a module and for doctests
+        report = self.root / "r.xml"
+        body = '<testcase classname="" name="t.a"><error/><error/></testcase><testcase classname="t.b" name="x"/>'
+        for tests, errors, fine in ((3, 2, True), (2, 1, True), (4, 2, False), (3, 3, False)):
+            with self.subTest(tests=tests, errors=errors):
+                report.write_text(f'<testsuite tests="{tests}" errors="{errors}">{body}</testsuite>')
+                if fine:
+                    self.assertEqual(r._junit(report), {"t.a": "failed", "t.b::x": "passed"})
+                else:
+                    self.assertRaises(ValueError, r._junit, report)
 
     def test_checkout_path_leaves_the_ids(self):
         root = str(self.root)

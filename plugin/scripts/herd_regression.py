@@ -88,11 +88,15 @@ def _junit(path):  # noqa: C901
         if suite.tag not in ("testsuite", "testsuites"):
             continue
         cases = list(suite.iter("testcase"))
+        # pytest counts each error, but gives one case to a file that failed to load twice (as a module and for its
+        # doctests), so its totals may exceed the cases by exactly those extra errors
+        extra = sum(max(0, len(c.findall("error")) - 1) for c in cases)
         for attr, count in (("tests", len(cases)),
                             ("failures", sum(c.find("failure") is not None for c in cases)),
                             ("errors", sum(c.find("error") is not None for c in cases)),
                             ("skipped", sum(c.find("skipped") is not None for c in cases))):
-            if attr in suite.attrib and int(suite.attrib[attr]) != count:
+            also = count + (extra if attr in ("tests", "errors") else 0)
+            if attr in suite.attrib and int(suite.attrib[attr]) not in (count, also):
                 raise ValueError(f"incomplete JUnit report ({attr} count)")
     return results
 
@@ -536,7 +540,8 @@ def listed_files(cwd, spec, timeout=None, env=None):
     for line in p.stdout.splitlines():
         m = ERROR_FILE.match(line)
         name = m.group(1) if m else line.split("::")[0] if "::" in line and not line.startswith(" ") else ""
-        if name and (Path(cwd) / name).is_file():
+        if name and Path(name).name != "__init__.py" and (Path(cwd) / name).is_file():
+            # pytest 7 reads a named __init__.py as its whole package, so every test under it would run twice
             found.add(name)
     return found
 
@@ -548,22 +553,28 @@ def check_by_file(root, record, stopped, timeout=None):
     test is compared as always. A file that loads at start and not now loses its passing tests, so it still refuses.
     No file named, or none of their tests passing at start, shows nothing: the refusal stays."""
     spec, commit = record["spec"], record.get("commit")
-    refused = ["regression check unavailable: " + stopped["reason"]], stopped
+
+    def refused(why):
+        reason = f"{stopped['reason']}; by file: {why}"
+        return ["regression check unavailable: " + reason], dict(stopped, reason=reason)
+
     with worktree(root, commit) if commit else contextlib.nullcontext() as cwd:
         if cwd is None:
-            return refused
+            return refused("git could not check out the start commit")
         env = start_env(cwd)
         files = sorted(listed_files(root, spec, timeout) | listed_files(cwd, spec, timeout, env))
         ran = []
         for where, extra in ((root, None), (cwd, env)):
             here = [f for f in files if (Path(where) / f).is_file()]
             if not here:
-                return refused
+                return refused("pytest named no test file")
             ran.append(run(where, selected(spec, ["--continue-on-collection-errors", *here]), timeout, env=extra))
     now, base = ran
-    if (now.get("status") != "recorded" or base.get("status") != "recorded"
-            or "passed" not in base["tests"].values()):
-        return refused
+    for result, where in ((now, "now"), (base, "on the start commit")):
+        if result.get("status") != "recorded":
+            return refused(f"{result.get('reason')} {where}")
+    if "passed" not in base["tests"].values():
+        return refused("no test passes on the start commit")
     unloaded = [f for f in files if all(t["tests"].get(mangle(f)) == "failed" for t in ran)]
     how = (f"pytest stops while collecting the whole suite, so its {len(files)} test files ran by name here and on "
            f"start commit {commit[:12]}")

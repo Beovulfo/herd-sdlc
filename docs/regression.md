@@ -60,8 +60,8 @@ Plain `pytest` stops with exit 2 and reports no test when it cannot collect one 
 a `.env`, a test module needs a missing package). Then Herd lists the test files pytest can name on the current
 checkout and on the start commit, runs them by name on both, past collection errors, and compares every test. A file
 that loads at start and not now loses its passing tests, so it refuses. The report names the files that load in
-neither, which are not compared. Doctests in other files do not run then. When no file can be named, a run gives no
-report, or no test passes at start, the refusal stays. In test ids, the checkout's own path reads `<checkout>`.
+neither, which are not compared. Doctests in an `__init__.py` do not run then. When no file can be named, a run gives no
+report, or no test passes at start, the refusal stays and says why. In test ids, the checkout's own path reads `<checkout>`.
 
 Three things keep `herd done` from repeating work. Its evidence rules run before the task's added or changed test
 files, the slowest rule, so a refusal for a changed check comes at once; and those files do not run again after

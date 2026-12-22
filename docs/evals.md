@@ -23,6 +23,10 @@ records, never from what an agent wrote.
 are the models under test. Toni sets the thresholds and approves any paid multi-run pass. Live runs need a
 signed-in Claude Code, so they run on a developer machine, not in CI.
 
+**Which blocks decide (from 2026-12-22).** Herd is judged on SWE-bench Verified, adversarial and synthetic, 43 cases.
+The history block still runs, but it is on hold as a scoring block: several of its hidden tests check more than their
+prompts state (section 11), and Opus is rewriting them first.
+
 **Held-out cases** (5 history, 9 SWE-bench) are never used to tune Herd: a failure there is not read case by case
 to write a rule. CE's full tier still runs the held-out history cases, so a release cannot hide a drop on them.
 
@@ -334,6 +338,19 @@ which stated fewer of the behaviours, so the next full run on the audited prompt
 still cover about half, Herd's criteria step is where to act.
 
 ## 11. Results
+
+Herd 0.24.14 (main fc6e3af), Haiku, one run per case, all 66 cases, 2026-12-21, the first full run after the fix
+was hidden (section 6) and the new baseline ([records and findings](../evals/results/0.24.14/README.md)). On the
+three deciding blocks, 41 of 43 resolved (SWE-bench 28 of 29, adversarial 7 of 8, synthetic 6 of 6), and 1 of the 26
+runs `herd done` accepted was a false done (adv-184-noisy): 3.8%, under the 5% target, for 5.24 USD. History, on
+hold: 16 of 23 resolved, 4 false dones. Each false done was checked by running its failing hidden test on the
+agent's final tree: herd-147 and half of herd-pr187 asked for behaviour the prompt never stated, herd-330 faked a
+missing pytest in a way a real one never fails, and adv-184 and herd-173 were wrong work whose criteria tried only
+the inputs the request names. The prompts of the eval-bug cases now state that behaviour (AUDIT.md). 22 correct runs
+were still refused. Four history refusals came from the sandbox: macOS's `mktemp` ignores `TMPDIR` and writes to a
+folder the sandbox kept read-only, so a bare `mktemp -d` in a check failed. `run_leg.py` now makes that folder
+writable and keeps the other runs and the run's own plugin, settings and logs unwritable (checked with one sandboxed
+probe each way). Total spend 17.26 USD.
 
 Every history, adversarial and synthetic result below is from before the fix was hidden from the runs (section 6):
 compare them with each other, not with later runs.

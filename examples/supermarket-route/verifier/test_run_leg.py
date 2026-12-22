@@ -77,6 +77,11 @@ class TestSettings(Base):
         self.assertIn("WebFetch", perms)
         self.assertIn("WebSearch", perms)
         self.assertEqual(set(s), {"sandbox", "permissions"})
+        fs = s["sandbox"]["filesystem"]
+        self.assertEqual(fs["allowWrite"], [os.path.realpath(tempfile.gettempdir())])
+        own = [str(root / "run-2" / x) for x in ("plugin", "settings.json", "py", "venv", "gitconfig")]
+        self.assertEqual(sorted(fs["denyWrite"]), sorted([*deny[1:], *own, f"{run2}.jsonl", f"{run2}.err"]))
+        self.assertNotIn(str(root / "run-2" / "work"), fs["denyWrite"])
 
     def test_root_parent_is_created_lazily_so_siblings_are_listed_when_present(self):
         root = self.tmpdir / "herd-bench" / "leg"

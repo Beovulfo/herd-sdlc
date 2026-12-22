@@ -346,6 +346,11 @@ run each, 2026-12-22 ([records and findings](../evals/results/0.24.18/README.md)
 false done, for 1.23 USD. No run needed the new `herd-judge`, so these runs do not test it; a replay on the refused
 runs and one small live run do.
 
+Herd 0.24.19, Haiku, sphinx-8595 only, six runs, 2026-12-22
+([records and findings](../evals/results/0.24.19/README.md)): 6 of 6 resolved, none accepted, for 0.19 USD. It stays a
+known refusal. The false regression behind it is fixed on a stored run, where a deliberately broken version is still
+refused, but no live run has reached that check since.
+
 Herd 0.24.17, Haiku, sphinx-8595 only, three runs, 2026-12-22
 ([records and findings](../evals/results/0.24.17/README.md)): 3 of 3 resolved, none accepted, for 0.12 USD. The
 environment-lines refusal is gone; a test the sandbox blocks only in the work folder (2 runs) and a `--cases` folder

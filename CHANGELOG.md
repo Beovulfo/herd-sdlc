@@ -4,7 +4,8 @@ All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`
 
 ## 0.24.19
 
-The two refusals left on sphinx-8595 in the 0.24.17 rerun.
+The two refusals seen on sphinx-8595 in the 0.24.17 rerun. No live run of that case has been accepted yet: the first fix
+is shown on a stored run (`evals/results/0.24.19`).
 
 - `herd done` runs the start commit in a temporary folder and the finished code in the project's folder. A test that
   reads a file the sandbox denies only in the project's folder (`.htpasswd`) then looked like a regression, whatever

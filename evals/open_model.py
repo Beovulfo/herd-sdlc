@@ -46,8 +46,13 @@ def parse(argv):
                     help="the context the server was loaded with; Claude Code compacts about 33000 tokens below it (default 131072)")
     ap.add_argument("--ce", metavar="TIER", help="run a bug-track tier of evals/ce.py (smoke or full) instead of --eval; "
                     "records go to --results, gated against the newest Claude records")
+    ap.add_argument("--overwrite", action="store_true", help="replace an earlier result of the same eval and Herd version")
     ap.add_argument("--dry-run", action="store_true", help="check the server, print the command, start nothing")
-    return ap.parse_args(argv)
+    ns = ap.parse_args(argv)
+    if ns.overwrite and ns.ce:
+        ap.error("--overwrite is for --eval: a --ce run adds to the records in --results; give a new --results folder "
+                 "for a fresh set")
+    return ns
 
 
 def herd_setting(model):
@@ -113,6 +118,7 @@ def main(argv=None, env=None):
                 herd_setting(ns.model), "--results", ns.results, "--timeout", ns.timeout,
                 "--max-usd", "10"]  # the cost is a fallback estimate, not a charge
         argv += (["--runs", str(ns.runs)] if ns.runs else []) + (["--dry-run"] if ns.dry_run else [])
+        argv += ["--overwrite"] if ns.overwrite else []
         if len(names) > 1:
             print(f"== {name}", flush=True)
         codes[name] = run.main(argv, env=model_env(env, ns.model, ns.base_url, ns.token, ns.context))

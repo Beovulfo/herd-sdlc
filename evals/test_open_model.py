@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from evals import open_model
+from evals.test_runner import head_version
 
 
 class Models(BaseHTTPRequestHandler):
@@ -60,6 +61,24 @@ class TestOpenModel(unittest.TestCase):
         self.assertIn("--model qwen/qwen4-35b-a3b", out)
         self.assertIn("dry run: nothing started", out)
         self.assertFalse((self.tmp / "results").exists())
+
+    def test_overwrite_replaces_an_earlier_result(self):
+        slot = self.tmp / "results" / head_version() / "task_init.json"
+        slot.parent.mkdir(parents=True)
+        slot.write_text("{}\n")
+        code, _, err = self.call("--dry-run")
+        self.assertEqual(code, 2)
+        self.assertIn("pass --overwrite to replace it", err)
+        self.assertEqual(self.call("--dry-run", "--overwrite")[0], 0)
+        self.assertEqual(slot.read_text(), "{}\n")  # a dry run replaces nothing
+        code, _, err = self.call("--overwrite")  # the fake claude writes no result line: a failed run, but recorded
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(slot.read_text())["eval"], "task_init")
+
+    def test_overwrite_with_ce_is_refused(self):
+        with self.assertRaises(SystemExit) as stop:
+            self.call("--ce", "smoke", "--overwrite", "--dry-run")
+        self.assertEqual(stop.exception.code, 2)
 
     def test_all_runs_every_suite_eval_but_the_proposed_ones(self):
         code, out, err = self.call("--eval", "all", "--runs", "1", "--dry-run")

@@ -1,6 +1,7 @@
 # Herd 0.24.19, reruns of sphinx-8595 on Haiku, 2026-12-22
 
-PR 486, `claude-haiku-5-5`, one SWE-bench case. Not a baseline.
+PR 486, `claude-haiku-5-5`, one SWE-bench case. Not a baseline: that is
+[BASELINE.md](BASELINE.md), run afterwards, where 2 of 3 runs of this case were accepted.
 
 **sphinx-8595 is still a known refusal: no live run of it has been accepted.** All 6 runs are resolved and none was
 accepted, so none was a false done. The false regression that refused it is fixed in a check without a model; no live

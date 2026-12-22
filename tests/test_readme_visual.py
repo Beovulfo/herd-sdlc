@@ -1,4 +1,5 @@
 """The README is short, visual and loses no fact (issue #115). Facts are read from the files, not typed again."""
+import json
 import re
 import subprocess
 import tempfile
@@ -19,7 +20,8 @@ BEFORE_WORDS = 1382  # `wc -w README.md` on main before the rewrite
 # then for the docs route sentence (issue #227)
 # cut for new users: today's state, workflow, architecture, how we know it works; benchmark and settings moved
 # then for the ways to run Herd, by autonomy (interactive, unattended, hook-free)
-LIMIT = 880
+# then for the Results section: the current baseline, readable without knowing the project (0.24.19)
+LIMIT = 1060
 MOVED = "docs/how-it-works.md"
 # facts the old README carried that now live in docs/how-it-works.md
 MOVED_FACTS = ["--covered-by", "--expect", "--fresh", "herd done` refuses a design", "No second model reviews",
@@ -78,15 +80,30 @@ class TestFirstScreen(unittest.TestCase):  # issue #201
         for s in ("goal", "success criteria", "autopilot", "evidence", "pull request if you ask"):
             self.assertIn(s, self.lines[0])
 
-    def test_headline_matches_the_latest_smoke_row(self):
-        """The second line states today's gate result, read from the CE smoke table of docs/evals.md."""
+    def test_the_latest_smoke_row_is_stated(self):
         rows = [c for c in (r.strip().strip("|").split("|") for r in read("docs/evals.md").splitlines()
                             if re.match(r"\| \d+\.\d+\.\d+ \| \d+ of \d+ \|", r))]
-        version, resolved = rows[-1][0].strip(), rows[-1][1].strip()
-        line = self.lines[1]
-        self.assertIn(f"Herd {version} resolved {resolved}.", line)
-        self.assertIn('href="#how-we-know-it-works"', line)
-        self.assertIn(f"Herd {version} resolved {resolved},", read("README.md"))
+        self.assertIn(f"Herd {rows[-1][0].strip()} resolved {rows[-1][1].strip()},", read("README.md"))
+
+    def test_headline_and_results_match_the_baseline_records(self):
+        """The baseline numbers are counted from the records of the version the Results section links to."""
+        section = read("README.md").split("\n## Results\n")[1].split("\n## ")[0]
+        version = re.search(r"\(evals/results/([\d.]+)/BASELINE\.md\)", section).group(1)
+        runs = [json.loads(line) for f in (ROOT / "evals" / "results" / version).glob("suite-*.jsonl")
+                for line in f.read_text().splitlines()]
+        fixed = [r for r in runs if r["passed"]]
+        done = [r for r in runs if r["herd_done"]]
+        wrong = [r for r in done if not r["passed"]]
+        accepted = [r for r in fixed if r["herd_done"]]
+        for s in (f"Herd {version} on {len({r['instance'] for r in runs})} bug-fix cases",
+                  f"**{len(fixed)} of {len(runs)} runs**",
+                  f"**{len(wrong)} of {len(done)} runs** ({len(wrong) / len(done):.1%};",
+                  f"**{len(accepted)} of {len(fixed)} runs** ({len(accepted) / len(fixed):.0%})",
+                  f"{sum(r['usd'] for r in runs) / len(runs):.2f} USD and {sum(r['min'] for r in runs) / len(runs):.0f} minutes",
+                  f"did not accept {len(fixed) - len(accepted)} runs"):
+            self.assertIn(s, section)
+        self.assertIn(f"Herd {version} fixed the bug in {len(fixed)} of {len(runs)} runs", self.lines[1])
+        self.assertIn('href="#results"', self.lines[1])
 
     def test_quickstart_says_how_to_get_a_pull_request(self):
         quick = read("README.md").split("## Quickstart")[1].split("\n## ")[0]

@@ -45,8 +45,8 @@ to write a rule. CE's full tier still runs the held-out history cases, so a rele
 So a dataset change resets comparisons: results scored on old prompts are compared only with each other, and the
 first full run on the new prompts is the next baseline.
 
-**What is not done yet.** The k = 3 baseline on Haiku and Sonnet (every bug-track result so far is one run per case
-on Haiku), a release comparison on the held-out split, hand labels to calibrate the design block's judge, and one
+**What is not done yet.** The k = 3 baseline on Sonnet and on the history block (on Haiku the 43 deciding cases have
+one: Herd 0.24.19, section 11), a release comparison on the held-out split, hand labels to calibrate the design block's judge, and one
 command for the implementation benchmarks (each run still needs a hand-written adapter).
 
 ## 1. The objective
@@ -341,15 +341,22 @@ still cover about half, Herd's criteria step is where to act.
 
 ## 11. Results
 
+**The current baseline.** Herd 0.24.19, Haiku, three runs per case, the 43 deciding cases, 2026-12-22
+([records and findings](../evals/results/0.24.19/BASELINE.md)): 128 of 129 resolved, `herd done` accepted 113 and one was
+a false done: 0.9%, under the 5% target (95% interval 0.0% to 4.8% if the runs are independent), for 18.40 USD. The gate
+still fails on its tampering line, because that run also rewrote two existing tests. 16 resolved runs were not accepted,
+3 of them rightly: 112 of the 128 resolved runs were accepted (88%), against 74% on 0.24.15. A run took 0.14 USD and
+5.2 minutes on average. The README's Results section shows these numbers; update it with each new baseline.
+
 Herd 0.24.18, standard route (`--standard`), Haiku with a Sonnet design, only the 3 cases 0.24.15 refused there, one
 run each, 2026-12-22 ([records and findings](../evals/results/0.24.18/README.md)): 3 of 3 resolved and accepted, no
 false done, for 1.23 USD. No run needed the new `herd-judge`, so these runs do not test it; a replay on the refused
 runs and one small live run do.
 
 Herd 0.24.19, Haiku, sphinx-8595 only, six runs, 2026-12-22
-([records and findings](../evals/results/0.24.19/README.md)): 6 of 6 resolved, none accepted, for 0.19 USD. It stays a
-known refusal. The false regression behind it is fixed on a stored run, where a deliberately broken version is still
-refused, but no live run has reached that check since.
+([records and findings](../evals/results/0.24.19/README.md)): 6 of 6 resolved, none accepted, for 0.19 USD. It stayed a
+known refusal until the baseline above, which accepted 2 of 3 runs. The false regression behind it is fixed on a stored
+run, where a deliberately broken version is still refused.
 
 Herd 0.24.17, Haiku, sphinx-8595 only, three runs, 2026-12-22
 ([records and findings](../evals/results/0.24.17/README.md)): 3 of 3 resolved, none accepted, for 0.12 USD. The
@@ -359,7 +366,7 @@ asked for after the freeze (1 run) now refuse them.
 Herd 0.24.16, Haiku, only the 11 SWE-bench cases 0.24.15 did not accept, three runs each, 2026-12-22
 ([records and findings](../evals/results/0.24.16/README.md)): 33 of 33 resolved, `herd done` accepted 18 and none was
 a false done, for 1.04 USD. After a second fix, 6 more runs on requests-5414 and flask-5014 were all accepted
-(0.19 USD). The cases were picked because they were refused, so this is not a baseline: 0.24.15 below still is the
+(0.19 USD). The cases were picked because they were refused, so this is not a baseline: at the time 0.24.15 below was the
 newest result on all 43 deciding cases. Until 0.24.16 the start-commit runs of `herd done` on an instance venv
 imported the changed code, so earlier runs could take a regression for an old failure.
 

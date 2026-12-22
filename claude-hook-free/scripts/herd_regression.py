@@ -527,7 +527,7 @@ REGRESSED = re.compile(r"existing test regressed: (.+) \(failed\)")
 
 
 def file_of(key, cwd):
-    """The test file at `cwd` a JUnit key comes from (`tests.test_x.TestA::test_b` is in tests/test_x.py), or None."""
+    """The test file at `cwd` a JUnit key comes from (the longest dotted start of it that is a file), or None."""
     parts = key.split("::", 1)[0].split(".")
     names = ("/".join(parts[:n]) + ".py" for n in range(len(parts), 0, -1))
     return next((f for f in names if (Path(cwd) / f).is_file()), None)

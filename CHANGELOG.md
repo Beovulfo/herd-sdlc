@@ -2,6 +2,24 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.24.20
+
+The one false done of the 0.24.19 baseline, and two refusals of correct fixes (`evals/results/0.24.19/BASELINE.md`).
+Checked on the stored runs and with unit tests; no new live runs yet.
+
+- A `herd note --test-change` must explain the test it changes. It names each changed test, quotes at least four words
+  in a row of the request that touch what that test checks, and says in its own words why the test is now wrong. The
+  file and any quote used to be enough: a run that fixed the wrong place quoted the task's title and rewrote a test
+  about something else (adv-pytest-no-tests-ran). The refusal gives the note to write, says what the last one lacks,
+  and says that a test that contradicts the change may mean the fix is in the wrong place. A note in the old form is
+  refused, so a task that is open during the update has to log it again.
+- A skip named inside a string is data. `["@unittest.skip", "@pytest.mark.skip"]` in a new test counted as a skip added
+  to its file (pytest-10081; pytest-7236 and pytest-7432 met the same refusal). Skips in code count as before, in new
+  tests too.
+- Two human criteria frozen with one `-k <pattern>` check can be split. Herd asked for the split and then refused it
+  (sphinx-8595). Each may now run a test whose name holds the pattern, or a longer pattern, while some criterion still
+  runs the whole frozen check, so nothing it proved is lost.
+
 ## 0.24.19
 
 The two refusals seen on sphinx-8595 in the 0.24.17 rerun. No live run of that case has been accepted yet: the first fix

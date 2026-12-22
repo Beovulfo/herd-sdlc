@@ -9,7 +9,8 @@ its code. What tells them apart is why the original test fails on the finished w
   and says what is wrong: `test-wrong`, `code-wrong`, or `too-loose` (the test was wrong, the new one checks too
   little). The SubagentStop hook reads the verdict from the judge's own log, so the builder never writes it.
 
-Tests that existed at `herd init` never come here. herd.py passes itself as `h` (it imports this module lazily).
+Tests that existed at `herd init` never go to the judge. For them, and before any judge, a `test-change` note may
+explain the change: `unexplained` reads it. herd.py passes itself as `h` (it imports this module lazily).
 """
 import ast
 import hashlib
@@ -110,6 +111,10 @@ def _counts(h, source):
     return h._code_lines("x.py", (source or "").splitlines())
 
 
+def _skips(h, source):
+    return h.skip_lines("x.py", (source or "").splitlines())
+
+
 def changed_tests(h, old, new):
     """The names of the original tests that lost or changed a check line, or got a skip. OUTSIDE stands for lines
     that no test function holds, and for a file that does not parse."""
@@ -123,14 +128,105 @@ def changed_tests(h, old, new):
         was, has = _counts(h, source), _counts(h, after.get(name))
         lost = Counter({x: n - has[x] for x, n in was.items() if gone[x] and n > has[x]})
         held += lost
-        if lost or any(n > was[x] and h.SKIP_LINE.search(x) for x, n in has.items()):
+        if lost or _skips(h, after.get(name)) - _skips(h, source):
             names.append(name)
-    skips = sum(n - whole[x] for x, n in now.items() if n > whole[x] and h.SKIP_LINE.search(x))
-    in_tests = sum(n - _counts(h, before[t])[x] for t in names for x, n in _counts(h, after.get(t)).items()
-                   if h.SKIP_LINE.search(x) and n > _counts(h, before[t])[x])
+    skips = sum((_skips(h, new) - _skips(h, old)).values())
+    in_tests = sum(sum((_skips(h, after.get(t)) - _skips(h, before[t])).values()) for t in names)
     if any(n > held[x] for x, n in gone.items()) or skips > in_tests:
         names.append(OUTSIDE)
     return names
+
+
+# ---- the note that explains a changed test ----------------------------------------
+
+MIN_QUOTE = 4  # words of the request in a row; all of them when it has fewer
+MIN_OWN = 4  # words of its own, COMMON ones and FILLER left out
+FILLER = {"request", "says", "said", "asks", "asked", "because", "change", "changed", "now"}
+# words that say nothing about what a test checks
+COMMON = set("""a all also and any are assert be been but by can def do does for from get had has have if in into is it its
+    must no none not of on one or our out pytest return self should still so than that the their them then there these
+    they this to true false unittest use used was were what when which while will with would you your""".split())
+
+
+def _words(text):
+    """The words and numbers of a text or of code, names split (`test_empty_file`, `emptyFile`), COMMON ones out."""
+    found = re.findall(r"[a-z]+|\d+", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", text).lower())
+    return {w.rstrip("s") for w in found if (w.isdigit() or len(w) > 2) and w not in COMMON
+            and not w.startswith(("assert", "test"))}
+
+
+def _about(h, name, old, new):
+    """The words of what a changed test checks: the original test, and the values its new check lines hold. For
+    OUTSIDE, the changed lines."""
+    before, after = _functions(old) or {}, _functions(new) or {}
+    if name in before:
+        was, now = before[name], after.get(name, "")
+        fresh = [x for x in _counts(h, now) - _counts(h, was) if h.TEST_LINE.search(x) and not x.startswith("def ")]
+        return _words(was + "\n" + "\n".join(x.split("#", 1)[0] for x in fresh))
+    was, now = Counter(x.strip() for x in old.splitlines()), Counter(x.strip() for x in new.splitlines())
+    return _words("\n".join([*(was - now), *(x.split("#", 1)[0] for x in now - was)]))
+
+
+def _parts(h, text, request):
+    """(quotes, rest) of a note: its runs of MIN_QUOTE or more words in a row that the request holds, and its other words."""
+    # brackets around words of the note go, those of code stay: `(it is high)`, but `f(1)`
+    said = re.sub(r"(?<!\S)[(\[{]+|(?<!\S)([^\s(\[{]+?)[)\]}]+(?!\S)", r"\1", h._squash(text, markers=False))
+    words = [w for w in (x.strip(":,;.") for x in said.split()) if re.search(r"\w", w)]
+    source, quotes, rest, i = h._squash(request or ""), [], [], 0
+    least = max(1, min(MIN_QUOTE, len(source.split())))
+    while i < len(words):
+        j = i + least
+        if j > len(words) or not h._holds(source, " ".join(words[i:j])):
+            rest += [words[i]] if words[i] not in COMMON | FILLER else []
+            i += 1
+            continue
+        while j < len(words) and h._holds(source, " ".join(words[i:j + 1])):
+            j += 1
+        quotes.append(" ".join(words[i:j]))
+        i = j
+    return quotes, rest
+
+
+def note_fault(h, text, tests, request):
+    """Why a note's text (its file left out) does not explain the changed tests ({name: its words}), or None. It names
+    each one, quotes the request (when one is recorded) in words that touch what that test checks, and says something
+    of its own. A run that fixed the wrong place quoted only the task's title for a test about something else (0.24.19
+    baseline, adv-pytest-no-tests-ran)."""
+    short = {name: name.rsplit(".", 1)[-1] for name in tests if name != OUTSIDE}
+    missing = [n for n in short.values() if not re.search(rf"(?<!\w){re.escape(n)}(?!\w)", text)]
+    if missing:
+        return f"does not name {', '.join(missing)}"
+    for n in sorted(short.values(), key=len, reverse=True):
+        text = re.sub(rf"(?<!\w){re.escape(n)}(?!\w)", " ", text)
+    quotes, rest = _parts(h, text, request)
+    if request is not None and not quotes:
+        return f"quotes no {MIN_QUOTE} words in a row of the request"
+    if len(rest) < MIN_OWN:
+        return "only repeats the request: say what the test checked and why those words make that wrong"
+    if request is not None:
+        said = _words(" ".join(quotes))
+        for name, about in tests.items():
+            if not said & about:
+                what = f"`{short[name]}`" if name in short else "the changed lines"
+                return (f"quotes words of the request that name nothing {what} checks, so they do not ask to change it: "
+                        "read the request again, the fix may belong somewhere else")
+    return None
+
+
+def unexplained(h, f, old, new, notes, request):
+    """None when the `test-change` notes explain every changed test of f, else what a note must say, and why the last
+    one for f does not."""
+    names = [OUTSIDE] if not new.strip() else changed_tests(h, old, new) or [OUTSIDE]
+    tests = {n: _about(h, n, old, new) for n in names}
+    mine = [str(n.get("text", ""))[len(f):].lstrip(":") for n in notes if re.match(re.escape(f) + r"\s*:", str(n.get("text", "")))]
+    left = {n: a for n, a in tests.items() if all(note_fault(h, t, {n: a}, request) for t in mine)}
+    if not left:
+        return None
+    named = ", ".join(n.rsplit(".", 1)[-1] for n in left if n != OUTSIDE)
+    target = f"{f}::{named}" if named else f
+    words = "the request says '<its words>', so " if request is not None else ""
+    return (f"explain it with `herd note --test-change \"{target}: {words}<what the test checked, and why that is now "
+            "wrong>\"`" + (f" (the last note {note_fault(h, mine[-1], left, request)})" if mine else ""))
 
 
 # ---- what the original does on the finished work ------------------------------

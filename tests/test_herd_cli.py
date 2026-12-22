@@ -2146,7 +2146,7 @@ class TestBudgets(Base):
     # (3) short skills, rare parts in reference files read only when needed
     def test_skill_word_budgets(self):
         # quality first: 0.3.1 raised run from 800 when the break-it attacks moved back into it
-        budget = {"run": 1145, "criteria": 710, "evidence": 560}  # 0.4.0: rules the CLI enforces left the skill;
+        budget = {"run": 1166, "criteria": 710, "evidence": 560}  # 0.4.0: rules the CLI enforces left the skill;
         # 0.24.11: run +25 and evidence +5 for `--open --limits`, criteria +30 for the kept case the change touches
         # (herd-173 and herd-184 false dones in the 0.24.10 smoke)
         # 0.5.0: +10 for resuming from the stop record; 0.6.0: +15 for the guard rule; 0.9.0: criteria +30 for `inputs`;
@@ -2166,6 +2166,7 @@ class TestBudgets(Base):
         # 0.24.4: criteria +35 for boundary cases as given and expected values (issue #425); evidence +105 for
         # critical journeys (issue #424) and real services and stable end-to-end tests (issue #427)
         # 0.24.9: run +20: never run the whole suite yourself, herd done runs it (issue 451, herd-173 ran it twice)
+        # 0.24.20: run +21: a test-change note explains the test (the one false done of the 0.24.19 baseline)
         for name, limit in budget.items():
             self.assertLessEqual(words((SKILLS / name / "SKILL.md").read_text()), limit, name)
 

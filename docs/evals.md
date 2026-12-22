@@ -290,7 +290,9 @@ illustrate the arithmetic; measured results are in section 11.)
 
 `--jobs N` runs N cases at once (each already runs its k runs at once); `--dry-run` prints the launches without
 starting them; `--max-usd` (default 20) refuses a run whose estimate is
-over it; `--split heldout` runs the held-out cases, for release comparisons only. History and adversarial prompts end
+over it; `--split heldout` runs the held-out cases, for release comparisons only. `--standard` asks each run of a bug
+block for the standard route instead of the fix route, so the two can be compared on the same cases; each record's
+`routes` holds the route and the design model each task really used, since the agent may ignore the ask. History and adversarial prompts end
 with a short harness note on the sandbox: run the touched test modules while working, and never the full suite or a
 timing script, since `herd done` runs the full suite once (until 0.24.9 the note asked for one parallel run at the
 end, and agents ran it 1 to 4 times on top of `herd done`'s); checks that need the `claude` command cannot pass inside

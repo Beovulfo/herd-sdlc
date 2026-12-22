@@ -306,7 +306,7 @@ def record_verdicts(h, root, slug, model, matches, text):
     _save(h, root, slug, rec)
     for v in new:
         h.add_note(root, slug, "decision", f"changed test {v['file']}::{v['test']}: {v['verdict']}, says the herd-judge "
-                   f"({v['model']}): {v['reason']}. The original failed with: {v['failed']}")
+                   f"({v['model']}): {v['reason'].rstrip('.')}. The original failed with: {v['failed']}")
 
 
 def judged(h, root, slug, f, old):
@@ -317,7 +317,7 @@ def judged(h, root, slug, f, old):
     rec = _record(h, root, slug)
     model = h.task_models(root, slug)["design"]
     spawn = (f"spawn {JUDGE} with model {model} (`run_in_background: false`) with the project folder and the full "
-             "`herd` command, then run `herd done` again")
+             "`herd` command (no subcommand), then run `herd done` again")
     mine = [v for v in rec["verdicts"] if v.get("file") == f and v.get("old") == sha(old)]
     names = changed_tests(h, old, new)
     for v in mine:  # a judge that blamed the code is not asked again about the same original

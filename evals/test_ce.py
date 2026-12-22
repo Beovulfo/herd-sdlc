@@ -43,6 +43,14 @@ class TestBaseline(unittest.TestCase):
             self.assertEqual([p.parent.name for p in ce.default_baseline(tmp)], ["0.12.0"])
             self.assertEqual([p.parent.name for p in ce.default_baseline(tmp, exclude="0.12.0")], ["0.10.0"])
 
+    def test_standard_route_records_are_no_baseline(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for v, f in (("0.10.0", "suite-adversarial-m.jsonl"), ("0.10.0", "suite-adversarial-m-standard.jsonl"),
+                         ("0.12.0", "suite-adversarial-m-standard.jsonl")):
+                (Path(tmp) / v).mkdir(exist_ok=True)
+                (Path(tmp) / v / f).write_text("")
+            self.assertEqual(ce.default_baseline(tmp), [Path(tmp) / "0.10.0" / "suite-adversarial-m.jsonl"])
+
 
 class TestGate(unittest.TestCase):
     def test_same_results_pass(self):

@@ -341,6 +341,13 @@ still cover about half, Herd's criteria step is where to act.
 
 ## 11. Results
 
+Herd 0.24.16, Haiku, only the 11 SWE-bench cases 0.24.15 did not accept, three runs each, 2026-12-22
+([records and findings](../evals/results/0.24.16/README.md)): 33 of 33 resolved, `herd done` accepted 18 and none was
+a false done, for 1.04 USD. After a second fix, 6 more runs on requests-5414 and flask-5014 were all accepted
+(0.19 USD). The cases were picked because they were refused, so this is not a baseline: 0.24.15 below still is the
+newest result on all 43 deciding cases. Until 0.24.16 the start-commit runs of `herd done` on an instance venv
+imported the changed code, so earlier runs could take a regression for an old failure.
+
 Herd 0.24.15, Haiku, one run per case, the 43 deciding cases, 2026-12-22
 ([records and findings](../evals/results/0.24.15/README.md)): 42 of 43 resolved, `herd done` accepted 31 and none
 was a false done (0.24.14: 26 accepted, 1 false done), for 5.98 USD; every gate against 0.24.14 passed. The new

@@ -42,6 +42,15 @@ earlier in the same Bash call set it (`H=/x/herd.py; python3 $H init`), as real 
 or returns another shape stops the command with exit 1 and writes nothing (a live run's root is printed, so replay
 it after the fix). `Run` never raises on what a run left behind: symlinked or non-regular state files are not read.
 
+## How a run ended
+
+Each run in a result has `ended`: `model` (the model ended its turn), `error` (an API, budget or other error ended the
+run) or `cut off` (timed out, killed or crashed). A failed run's detail says it too, because a step missing after a
+server error was not skipped by the model: `no red: no failing herd verify ran (the run ended on an error, not by the
+model: api_error: API Error: ...)`. The verdict does not change. Claude Code can write an API error as `subtype`
+`success` with `is_error` true, so read `ended`, not `subtype`. Bug-track records and `stored.py` rows have `ended` too;
+`finished` keeps its meaning (the log has a result line), so earlier "did not finish" rates stay comparable.
+
 ## Run folder layout
 
 A run_leg root (`examples/supermarket-route/verifier/run_leg.py`): `run-N.jsonl` (the stream-json log) beside

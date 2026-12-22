@@ -22,6 +22,7 @@ with optional extra fields:
   peak_context           tokens in the main agent's largest single model call (input plus cache read and cache
                          creation), from the log's assistant messages
   finished               false when the run timed out, was killed or its log has no result line
+  ended                  model, error (an API, budget or other error ended the run) or cut off; no metric reads it
   looped                 true when one command failed 3 or more times in a row (re-triggering without progress)
   code_lines, gold_code_lines  lines of non-test code the run changed, and the real fix
   suite_runs             Bash calls that ran a whole test suite or timing script (runs.is_suite_run), outside herd done

@@ -47,6 +47,10 @@ the model worked in. Rescoring it is free:
 
     python3 evals/run.py --eval task_init --replay <root> --results /tmp/herd-open-models
 
+A failed run says how it ended: `(the model ended its turn)`, or `(the run ended on an error, not by the model: ...)`
+when the server or the budget stopped it. Only the first can mean that the model skipped a step. An early end of turn
+can still be the server's doing (a tool call it lost or cut): read the end of `run-1.jsonl` before you blame the model.
+
 ## What the script sets
 
 `evals/open_model.py` is a thin wrapper. To do it by hand:

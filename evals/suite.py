@@ -257,7 +257,8 @@ def run_instance(ns, block, entry, base, budget, version, env):
         run = Run(root / f"run-{i}.jsonl", run_dir / "work")
         rec = {"name": f"{entry['id']}-r{i:02d}", "task": task, "instance": entry["id"], "rep": i,
                "track": entry.get("track"), "split": entry.get("split"), "model": ns.model, "herd": version,
-               "herd_arm": bool(ns.herd_tag), "herd_used": herd_used(run) if ns.herd_tag else False, "finished": run.result is not None and i not in late, "looped": looped(run),
+               "herd_arm": bool(ns.herd_tag), "herd_used": herd_used(run) if ns.herd_tag else False, "finished": run.result is not None and i not in late,
+               "ended": "cut off" if i in late else run.ended, "looped": looped(run),
                "herd_done": herd_done(run) if ns.herd_tag else None, **run_stats(run), "root": str(root)}
         if ns.herd_tag:
             rec["routes"] = routes(run)

@@ -177,6 +177,26 @@ class Run:
         return None
 
     @property
+    def error(self):
+        """Why the run ended on an error, as `<reason>: <message>` in one line, or None when the model ended its turn or
+        the log has no result. Claude Code writes an API error as subtype success with is_error true, so both count."""
+        end = self.result
+        if end is None:
+            return None
+        subtype = end.get("subtype")
+        if end.get("is_error") is not True and not (isinstance(subtype, str) and subtype.startswith("error")):
+            return None
+        reason = next((r for r in (end.get("terminal_reason"), subtype) if isinstance(r, str) and r != "success"), "error")
+        message = " ".join(end["result"].split())[:200] if isinstance(end.get("result"), str) else ""
+        return f"{reason}: {message}" if message else reason
+
+    @property
+    def ended(self):
+        """How the run ended: `model` (the model ended its turn), `error` (an API, budget or other error ended it) or
+        `cut off` (no result line: it was killed or crashed)."""
+        return "cut off" if self.result is None else "error" if self.error else "model"
+
+    @property
     def cost_usd(self):
         return _as_number((self.result or {}).get("total_cost_usd"))
 

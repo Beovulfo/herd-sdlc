@@ -484,8 +484,18 @@ def score(ev, run):
 
 
 def leg_row(num, run, passed, detail, finished):
-    return {"run": num, "passed": passed, "detail": detail, "finished": finished, "cost_usd": run.cost_usd,
+    return {"run": num, "passed": passed, "detail": with_ending(run, passed, detail) if finished else detail,
+            "finished": finished, "ended": run.ended if finished else "cut off", "cost_usd": run.cost_usd,
             "subtype": (run.result or {}).get("subtype")}
+
+
+def with_ending(run, passed, detail):
+    """The detail of a failed run, with how it ended: a step missing after a server error was not skipped by the model."""
+    if passed or run.result is None:
+        return detail
+    if run.error:
+        return f"{detail} (the run ended on an error, not by the model: {run.error})"
+    return f"{detail} (the model ended its turn)"
 
 
 def result_path(results, version, ev, mode):

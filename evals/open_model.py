@@ -26,6 +26,8 @@ sys.path.insert(0, str(HERE.parent))
 
 from evals import registry, run  # noqa: E402
 
+COMPACT_RESERVE = 33000  # Claude Code compacts this far below the window it is told (measured: docs/spikes/s9-open-models.md)
+WORK_TOKENS = 50000  # what a run needs before it compacts: a one-line fix peaked at 44.6k on Qwen4
 TIERS = ("HAIKU", "SONNET", "OPUS", "FABLE")
 
 
@@ -41,7 +43,7 @@ def parse(argv):
     ap.add_argument("--results", default=os.path.join(tempfile.gettempdir(), "herd-open-models"))
     ap.add_argument("--timeout", default="1800", help="seconds per run; a local model is slow")
     ap.add_argument("--context", type=int, default=131072, metavar="TOKENS",
-                    help="the context the server was loaded with; Claude Code compacts at 3/4 of it (default 131072)")
+                    help="the context the server was loaded with; Claude Code compacts about 33000 tokens below it (default 131072)")
     ap.add_argument("--ce", metavar="TIER", help="run a bug-track tier of evals/ce.py (smoke or full) instead of --eval; "
                     "records go to --results, gated against the newest Claude records")
     ap.add_argument("--dry-run", action="store_true", help="check the server, print the command, start nothing")
@@ -62,21 +64,23 @@ def listed_models(base_url, token, timeout=10):
     return [m["id"] for m in data.get("data", []) if isinstance(m, dict) and isinstance(m.get("id"), str)]
 
 
-def compact_env(context):
-    """Compact at about 3/4 of the context. CLAUDE_CODE_AUTO_COMPACT_WINDOW takes 100000 or more; for a context
-    that small the percentage of the window is lowered instead (one or the other: they would multiply)."""
-    if context > 100000:
-        return {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": str(max(100000, context * 3 // 4))}
-    return {"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "75"}
+def context_problem(context, name):
+    """Why the context is too small for the eval, or None. task_init stops early, so it runs on less."""
+    if name == "task_init" or context - COMPACT_RESERVE >= WORK_TOKENS:
+        return None
+    return (f"a {context} context is too small for {name}: Claude Code compacts {COMPACT_RESERVE} tokens below it, at about "
+            f"{max(0, context - COMPACT_RESERVE)}, and even a one-line fix needs about 45000. The run would compact in a loop "
+            "and end on 'Autocompact is thrashing'. Load the model with 98304 or more (131072 is better) and pass "
+            "--context with that number")
 
 
 def model_env(env, model, base_url, token, context=131072):
     """Claude Code's environment for the model: every request and every model tier goes to it. Claude Code does not
     know a local model's window (it assumes one larger than the server's), so it is told the server's, or it never
-    compacts. On a model id it does not know it compacts only at that window, so the next turn can overflow it:
-    compaction is moved to 3/4 of it."""
+    compacts. It then compacts about 33000 tokens below that by itself; the settings that move compaction only make it
+    earlier, so none is set."""
     out = {**env, "ANTHROPIC_BASE_URL": base_url.rstrip("/"), "ANTHROPIC_AUTH_TOKEN": token,
-           "CLAUDE_CODE_MAX_CONTEXT_TOKENS": str(context), **compact_env(context),
+           "CLAUDE_CODE_MAX_CONTEXT_TOKENS": str(context),
            "ANTHROPIC_API_KEY": "", "CLAUDE_CODE_SUBAGENT_MODEL": model,
            "CLAUDE_CODE_ATTRIBUTION_HEADER": "0"}  # LM Studio: a header that changes per request defeats its cache
     out.update({f"ANTHROPIC_DEFAULT_{t}_MODEL": model for t in TIERS})
@@ -86,6 +90,9 @@ def model_env(env, model, base_url, token, context=131072):
 def main(argv=None, env=None):
     ns = parse(sys.argv[1:] if argv is None else argv)
     env = dict(os.environ if env is None else env)
+    if problem := context_problem(ns.context, "the bug track" if ns.ce else ns.name):
+        print(f"refused: {problem}.", file=sys.stderr)
+        return 2
     try:
         models = listed_models(ns.base_url, ns.token)
     except (OSError, ValueError) as e:

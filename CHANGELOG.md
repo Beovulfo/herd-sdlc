@@ -14,6 +14,8 @@ designer wrote (evals/results/0.24.15/STANDARD.md). Why the original test fails 
   versions of the file and logs it as a decision, so it shows in the report and the PR.
 - Still refused: a change when the original passes, when Herd cannot run it, or with no verdict. A `code-wrong` verdict
   on an original test stands: a second judge does not lift it, restoring the test and fixing the code does.
+- The original runs with the project's test command. Where the `pytest` command does not exist (a checkout of pytest
+  itself), Herd runs `python -m pytest`.
 - Tests that existed at `herd init` keep the strict rule. So do Codex and the hook-free editions, which have no
   subagent whose words Herd can read, and tests that are not Python.
 - `herd verify --red` no longer says to tighten the check of a human criterion that already passes: that verify freezes

@@ -179,9 +179,12 @@ def run_original(h, root, f, text):
         target.write_text(text)
         if pytest:
             line = f"{cmd} -p no:cacheprovider --tb=native --junitxml={shlex.quote(str(out))} {shlex.quote(f)}"
+            module = f"{shlex.quote(h.project_python(root))} -m {line}" if cmd.split()[0] == "pytest" else None
         else:
             line = shlex.join([h.project_python(root), "-B", "-c", UNITTEST, f, str(out)])
         code, said = h.run_check(work, line, h.ADDED_TEST_TIMEOUT, env=env)
+        if pytest and module and code == 127:  # no `pytest` command, as in a checkout of pytest itself: try the module
+            code, said = h.run_check(work, module, h.ADDED_TEST_TIMEOUT, env=env)
         if code is None:
             return None, f"it timed out after {h.ADDED_TEST_TIMEOUT} s"
         try:

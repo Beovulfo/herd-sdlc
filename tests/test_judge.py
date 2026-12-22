@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from scripts import herd, herd_redtests as judge
 from tests.test_herd_cli import run_herd
@@ -169,6 +170,27 @@ class Units(unittest.TestCase):
             rows = judge._junit_rows(path, FILE)
         self.assertEqual([r[:2] for r in rows], [["T.test_a", "passed"], ["test_b", "failed"], ["", "failed"]])
         self.assertEqual(judge.why(rows[1][2], FILE), "TypeError: no such argument (at tests/test_new.py:7)")
+
+    def test_no_pytest_command_falls_back_to_the_module(self):
+        """A checkout of pytest itself has only `python -m pytest` (pytest-7324 on 0.24.15)."""
+        fake = ("import sys\nout = next(a for a in sys.argv if a.startswith('--junitxml=')).split('=', 1)[1]\n"
+                "open(out, 'w').write('<testsuites><testsuite><testcase classname=\"tests.test_new\" name=\"test_b\">'\n"
+                "                     '<failure message=\"m\">KeyError: 1</failure></testcase></testsuite></testsuites>')\n")
+        real, ran = herd.run_check, []
+
+        def run(root, cmd, *args, **kw):
+            ran.append(cmd)
+            return (127, "sh: pytest: command not found") if cmd.startswith("pytest ") else real(root, cmd, *args, **kw)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(herd, "run_check", run):
+            root = Path(tmp).resolve() / "repo"
+            root.mkdir()
+            (root / "herd.toml").write_text('[test]\ncommand = "pytest -q"\n')
+            (root / "pytest.py").write_text(fake)
+            sh(root, "git", "init", "-q")
+            rows, fault = judge.run_original(herd, root, FILE, "def test_b():\n    pass\n")
+        self.assertEqual((rows, fault), ([["test_b", "failed", "KeyError: 1"]], None))
+        self.assertEqual(len(ran), 2)
+        self.assertIn(" -m pytest -q ", ran[1])
 
 
 class RedAdvice(unittest.TestCase):

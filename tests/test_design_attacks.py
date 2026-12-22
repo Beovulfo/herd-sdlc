@@ -16,7 +16,8 @@ def late(warnings):
 
 class TestFirstVerify(Attacks):
     def note(self, name):
-        herd.add_note(self.root, "t1", "tried", f"{name} attack", attack=name, check=OK)
+        more = {"example": "expr hello", "expect": "hello"} if name == "other-reading" else {}  # 0.24.15: first verify
+        herd.add_note(self.root, "t1", "tried", f"{name} attack", attack=name, check=OK, **more)
 
     def test_generated_subsets_are_late(self):
         """refusal: which attacks are late, judged by set arithmetic, not by Herd. Only a task that passed its first

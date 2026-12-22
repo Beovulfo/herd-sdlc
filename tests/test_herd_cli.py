@@ -1433,6 +1433,11 @@ class TestAttackChecks(Base):
         self.task()
         (self.root / "greet.txt").write_text("hello")
 
+    def first_verify(self):
+        """0.24.15: the first verify refuses an other-reading note with no example, so log one before it."""
+        herd.add_note(self.root, "t1", "tried", "first", attack="other-reading", check=OK, example="expr hello", expect="hello")
+        herd.verify(self.root, "t1")
+
     def test_attack_needs_a_command(self):
         self.ready()
         for a in herd.ATTACKS:  # each of the four attacks
@@ -1498,6 +1503,7 @@ class TestAttackChecks(Base):
     def test_commandless_attack_note_does_not_count(self):
         # notes from 0.3.1, or written straight into the log, have an attack but no command
         self.ready()
+        self.first_verify()
         with open(self.root / ".herd/tasks/t1/notes.jsonl", "a") as f:
             for a in herd.ATTACKS:
                 f.write(json.dumps({"at": "2026-11-23T10:00:00Z", "kind": "tried", "text": f"old {a}", "attack": a}) + "\n")
@@ -1524,6 +1530,7 @@ class TestAttackChecks(Base):
 
     def test_report_matches_an_independent_recount(self):
         self.ready()
+        self.first_verify()
         cmds = {"bad-input": [OK, "false"], "collision": [OK], "refusal": [OK], "other-reading": [OK],
                 "recount": ["python3 -c \"print('Ran 0 tests')\""]}
         for a, cs in cmds.items():
@@ -2401,6 +2408,8 @@ class TestCoveredBy(Base):
         return run_herd(self.root, *args)
 
     def note(self, attack, cid="C1", *more):
+        if attack == "other-reading" and not more:  # 0.24.15: the first verify refuses it without an example
+            more = ("--example", "expr hello", "--expect", "hello")
         return self.cli("note", "--tried", "--attack", attack, "--covered-by", cid, *more, "covers it")
 
     def real_check(self, check=OK + " && test -f greet.txt"):
@@ -2468,11 +2477,10 @@ class TestCoveredBy(Base):
         (self.root / ".herd/tasks/t2/task.toml").write_text(toml)
         unmark_owned(self.root, "t2")  # 0.15.0: this test logs the --expect form at high risk
         herd.add_note(self.root, "t2", "tried", "no example", attack="other-reading", covered_by="C1")
-        ev = herd.verify(self.root, "t2")
-        self.assertTrue(herd.full_rules(ev))
-        missing = " ".join(herd.missing_programs(ev))
-        self.assertIn("other-reading has no --example", missing)
-        self.assertIn("--covered-by C1", missing)
+        with self.assertRaises(ValueError) as e:  # 0.24.15: refused at the first verify, before the note freezes
+            herd.verify(self.root, "t2")
+        self.assertIn("other-reading has no --example", str(e.exception))
+        self.assertIn("--covered-by C1", str(e.exception))
         herd.add_note(self.root, "t2", "tried", "broken", attack="other-reading", covered_by="C1", example="exit 3")
         ev = herd.verify(self.root, "t2")
         self.assertEqual(self.states(herd.verify(self.root, "t2"))["other-reading"], "failing")

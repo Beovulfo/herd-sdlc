@@ -107,7 +107,7 @@ class TestRecordsRed(Refusal):
         self.note("one-bad-part", "n/a: cannot apply")
         self.note("recount", check=None, covered_by="C1")
         self.note("refusal", "N/A: nothing is refused")
-        self.note("other-reading")
+        self.note("other-reading", example="expr hello", expect="hello")  # 0.24.15: refused without an example
         ev = self.red_then_build()
         self.assertEqual(self.red(), (2, 2))
         self.assertFalse([w for w in ev["warnings"] if " attack " in w])

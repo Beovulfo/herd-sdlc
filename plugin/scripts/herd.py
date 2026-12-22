@@ -262,7 +262,10 @@ OWNED_SKIP_SUFFIX = (".md", ".rst", ".txt")  # the reach check (G4) reads no pro
 # at medium and high risk the attacks that need one, unless n/a
 REQUIRED_PROGRAMS = (("collision", "refuses", "input that contradicts itself, which the program must refuse; "
                       "`--refuses \"n/a: <reason>\"` when none can, or the request says which entry wins"),
-                     ("one-bad-part", "refuses", "a broken requested entry, which the program must refuse"),
+                     ("one-bad-part", "refuses", "a broken requested entry, which the program must refuse: the "
+                      "command runs the program on that entry and exits 1 to 125 with a message, for example "
+                      "`python3 -c \"import app; app.parse('bad')\"`; a hook or guard is called through its Python "
+                      "function or with its JSON input on stdin"),
                      ("other-reading", "example", "the input written as the human described it"))
 EXPECT_HINT = ('--expect "<text>": the output of a tiny case you solve by hand, never the program\'s own output')
 RANDOM = re.compile(r"\b(random\w*|seed(s|ed)?|fuzz\w*|property[- ]based|property tests?|hypothesis)\b", re.I)
@@ -1571,6 +1574,23 @@ def unlogged_attacks(root, slug):
     return [msg for name, msg in FIRST_VERIFY_ATTACKS if name not in logged]
 
 
+def first_verify_programs(root, slug, task):
+    """The program runs `herd done` would ask of the other-reading note (missing_programs), read from the notes
+    before the first verify: once it runs, the other-reading note and the owned cases are frozen, and an --example
+    or --cases added later is a change that needs a human (0.24.14). Nothing is run here."""
+    latest = {}
+    for n in load_notes(root, slug):
+        if n["kind"] == "tried" and n.get("attack"):
+            latest[n["attack"]] = n
+    attacks = [{"attack": name, "covered_by": n.get("covered_by"), "cases": n.get("cases"),
+                "status": "na" if n["text"].strip().lower().startswith("n/a:") else "logged",
+                **{k: n[k] for k in (*PROGRAM_FLAGS, "expect") if n.get(k)}} for name, n in latest.items()]
+    start = _state(_dir(root, slug) / "start.json", {}) or {}
+    return [p for p in missing_programs({"route": task.get("route", "standard"), "risk": risk_of(root, start, None),
+                                         "owned": _owned_marked(root, slug, task), "attacks": attacks})
+            if p.startswith("other-reading has no --example")]  # frozen at the first verify; the rest can come later
+
+
 def late_attacks(root, slug, red):
     """Attacks first logged after the first verify (by note order, not by time): they did not shape the design."""
     if not red or not isinstance(red.get("notes"), int):
@@ -2680,6 +2700,12 @@ def verify(root, slug, refreeze=True):  # noqa: C901
     if missing:
         raise ValueError(f"first verify refused: {len(missing)} of {len(FIRST_VERIFY_ATTACKS)} standard attacks have "
                          "no note; no check was run and nothing was written\n  " + "\n  ".join(missing))
+    lacking = (first_verify_programs(root, slug, task) if standard and not (_dir(root, slug) / "red.json").exists()
+               and rule_on("program-missing") else [])
+    if lacking:  # on 0.24.14 five SWE-bench runs logged other-reading bare, then met a frozen note at `herd done`
+        raise ValueError("first verify refused: `herd done` would refuse this other-reading note, and from this verify "
+                         "on the note and the owned cases are frozen; no check was run and nothing was written\n  "
+                         + "\n  ".join(lacking))
     d = _dir(root, slug)
     owned_on = _owned_marked(root, slug, task)  # owned.json is written by the first verify, read before red.json
     owned_first = not (d / "red.json").exists() and not (d / "evidence.json").exists()
@@ -2702,6 +2728,7 @@ def verify(root, slug, refreeze=True):  # noqa: C901
             r["zero_tests"] = r["status"] == "passing" and ran_zero_tests(out)  # proves nothing: herd done refuses
         results.append(r)
     summary = {s: sum(r["status"] == s for r in results) for s in ("passing", "failing", "unchecked")}
+    _broken_first_guard(root, slug, results)
     _fix_first_guard(root, slug, task, results)
     declared = []  # issue #428: herd.toml [environment] typecheck and build, run like checks, not red first
     for name, cmd in herd_preflight.declared(root).items():
@@ -4096,6 +4123,8 @@ RULES = (
     ("fix-diff-limit", "fix-route", "a fix task changed more code files or added more lines than FIX_LIMIT, or its size is unknown"),
     ("fix-red-failed", "fix-route", "a fix task's first verify had no failing check"),
     ("fix-red-passed", "fix-route", "a fix task's first verify had no passing check"),
+    ("red-broken-check", "red-first", "the first verify: a failing check could not run at all (a missing command or "
+     "module, a permission error), so its failure says nothing about the code"),
     ("docs-not-prose", "docs-route", "a docs task changed a file that is not documentation, or its changes cannot be told"),
     ("docs-red-failed", "docs-route", "a docs task's first verify had no failing check"),
     ("request-spec-missing", "request-spec", "a behaviour the request states has no criterion quoting it"),
@@ -5282,6 +5311,47 @@ def suite_guards(root, slug):
     existing behaviour of the whole project, so a fix task needs no passing check of its own at the first verify."""
     record = regression_baseline(root, slug)
     return bool(rule_on("regression") and isinstance(record, dict) and record.get("status") in ("recorded", "lazy"))
+
+
+BROKEN_CHECK = (  # output that shows a check never reached the code it tests (rule red-broken-check)
+    (re.compile(r"Operation not permitted"), "the sandbox or the system refused it (Operation not permitted)"),
+    (re.compile(r"mktemp: .*failed"), "mktemp failed; write `mktemp -d \"${TMPDIR:-/tmp}/herd.XXXXXX\"`"),
+    (re.compile(r"ImportError: cannot import name '\w+' from '[\w.]+' \(unknown location\)"),
+     "the import found only a folder, not the module (ImportError ... unknown location): run from another folder?"),
+)
+NOT_FOUND = re.compile(r"(?m)(?:^|: )([^\s/:]+): (?:command )?not found\s*$")
+
+
+def broken_reason(root, code, output):
+    """Why a failing check could not run at all, or None. A missing program file or module is not broken: a new
+    program's check fails that way until the code exists (a real red). A command name with no path that the shell
+    cannot find, a file that is not executable (exit 126), a sandbox denial or a failed mktemp is broken."""
+    if code == 126:
+        return "the shell could not run the command (exit 126: not executable)"
+    for pattern, why in BROKEN_CHECK:
+        if pattern.search(output or ""):
+            return why
+    m = NOT_FOUND.search(output or "")
+    if m and code == 127:
+        return f"command {m.group(1)!r} not found"
+    return None
+
+
+def _broken_first_guard(root, slug, results):
+    """Rule red-broken-check, at the first verify: a failing check that could not run at all is not red, and once
+    red.json is written its frozen check could not be fixed (adv-duration-format and four history runs on 0.24.14).
+    Refused before anything is written, so the check can be repaired."""
+    d = _dir(root, slug)
+    if (d / "red.json").exists() or (_state(d / "evidence.json", {}) or {}).get("red") or not rule_on("red-broken-check"):
+        return
+    broken = [(r["id"], why) for r in results if r["status"] == "failing"
+              for why in [broken_reason(root, r["exit_code"], r["output_tail"])] if why]
+    if broken:
+        raise ValueError("first verify refused: a check could not run, so its failure says nothing about the code:\n  "
+                         + "\n  ".join(f"{cid}: {why}" for cid, why in broken)
+                         + "\nFix the check command in task.toml (a human criterion keeps its text), then run `herd "
+                         "verify` again. If the code it tests does not exist yet, make the check fail on an assertion, "
+                         "not on the import. Do not change code yet. Nothing was written")
 
 
 def _fix_first_guard(root, slug, task, results):

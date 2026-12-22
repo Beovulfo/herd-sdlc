@@ -2,6 +2,29 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.24.15
+
+`herd done` refused 22 correct runs in the 0.24.14 eval. Most refusals came from something frozen at the first
+`herd verify` that the run could no longer repair. These refusals now come at the first verify, before anything is
+written, so the run can still fix the cause.
+
+- Rule `red-broken-check` (group red-first): at the first verify, a failing check that could not run at all is
+  refused, so it is not frozen as red. That covers `Operation not permitted`, a failed `mktemp`, a command name the
+  shell cannot find (exit 127), a file that is not executable (exit 126), and an import that found only a folder
+  (`unknown location`). A missing program file or module still counts as red: a new program's check fails that way
+  until the code exists. On 0.24.14, adv-duration-format and four history runs froze such a check and could not
+  finish.
+- The first verify refuses an other-reading note with no `--example` (rule `program-missing`). After that verify
+  the note and the owned cases are frozen. Five SWE-bench runs logged other-reading without an example and stalled
+  on the freeze. The other programs (`--refuses`, `--cases`) can still be added later.
+- The `--refuses` message for one-bad-part says what the command must do (run the program on the broken entry, exit
+  1 to 125 with a message) and how to call a hook.
+- Criteria skill: write a temporary folder as `mktemp -d "${TMPDIR:-/tmp}/herd.XXXXXX"`. macOS's `mktemp` ignores
+  `TMPDIR`, so a bare one fails in Claude Code's sandbox.
+- Adversarial skill: try the inputs next to the named ones. "Like X" reruns X's test inputs, two named conditions
+  get one case together, and special tokens are tried inside quotes and next to a redirect. Every false done on
+  0.24.14 had tests that tried only the named inputs.
+
 ## 0.24.14
 
 Rule group `request-spec`. In the 0.24.12 eval, 3 of 5 false dones left a behaviour the issue stated with no criterion,

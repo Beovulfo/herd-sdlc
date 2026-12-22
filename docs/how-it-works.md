@@ -40,7 +40,9 @@ refuses while one fails (#428).
 A check whose status flips between two verifies of the same work is marked flaky, and `herd done` refuses it until a
 `herd note --fixed "<id>: <the cause>"` (#421).
 `herd verify --counter` runs every check in a copy with the task's code put back as at `herd init`; a check that still
-passes there does not show the change, and at high risk `herd done` refuses it (#422).
+passes there does not show the change, and at high risk `herd done` refuses it (#422). On the fix route it can also
+stand in for the red run when the code came first: C1 must pass in a copy with the change and fail in one without it,
+and a `--late-red` note must say why.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/workflow-dark.svg">

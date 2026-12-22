@@ -2,6 +2,31 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.24.16
+
+Six of the correct fixes `herd done` refused in the 0.24.15 eval, traced in their transcripts. No refusal is dropped:
+each change lets a run show what the gate asks for.
+
+- A pytest suite that stops while it collects (exit 2: a file the sandbox will not let it read, a test module that
+  needs a missing package) gave no result, so `herd done` refused every such task (flask-5014, sphinx-9367). Herd now
+  runs the test files pytest can name on the current checkout or on the start commit, by name, on both, and compares
+  test by test. A file that loads at start and not now is a regression. The report names the files that load in
+  neither. With no file named, no report or no test passing at start, the refusal stays and says why. A JUnit report
+  whose totals count two errors of one file (a module and its doctests) is read as complete.
+- A test id that holds the checkout's path (a parameter built from `__file__`) no longer looks missing on the start
+  commit (requests-5414).
+- Fix route, no check failed at the first verify because the code came first (pytest-7236, sympy-19954):
+  `herd verify --counter` on the finished work can now show the fix. C1 must pass in a copy with the change and fail
+  in a copy with the old code, and a `herd note --late-red` must say why. The refusal says so. A check that cannot
+  run, times out or runs no test proves nothing.
+- `herd verify --counter` puts the copy's own code first on `PYTHONPATH`, so an editable install of the working tree
+  is not what the checks import.
+- Fix route: `herd verify` says when an agent-proposed check other than C1 failed before the fix too and may be
+  narrowed, and the fix reference says to leave tests that cannot run here out of a check before it is frozen.
+- Eval harness: a run's venv put `work/` ahead of `PYTHONPATH`, so the start commit's tests imported the changed code
+  and a regression could pass for an old failure. It now comes after `PYTHONPATH`. Runs on an instance venv before
+  0.24.16 had this fault.
+
 ## 0.24.15
 
 `herd done` refused 22 correct runs in the 0.24.14 eval. Most refusals came from something frozen at the first

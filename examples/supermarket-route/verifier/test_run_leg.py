@@ -922,7 +922,14 @@ class TestRepoVenv(VenvBase):
         self.assertIn('version = "1.2.3"', (work / "src" / "_version.py").read_text())
         self.assertIn("/src/_version.py", (work / ".git" / "info" / "exclude").read_text())
         self.assert_baseline(work, self.base)
-        self.assertIn(str(work / "src"), (site_of(self.run_dir() / "venv") / "zz_run_work.pth").read_text())
+        pth = (site_of(self.run_dir() / "venv") / "zz_run_work.pth").read_text()
+        self.assertIn(str(work / "src"), pth)
+        for given in ("", "/start", os.pathsep.join(["/start", "/start/src"])):  # after PYTHONPATH, before the rest:
+            n = len([p for p in given.split(os.pathsep) if p])  # herd done runs the start commit's code first
+            path = [*given.split(os.pathsep)[:n], "/site-packages"]
+            with mock.patch.dict(os.environ, {"PYTHONPATH": given}), mock.patch.object(sys, "path", path):
+                exec(pth, {})
+                self.assertEqual(path.index(str(work / "src")), n)
 
 
 class TestRepoVenvHerdPython(VenvBase):

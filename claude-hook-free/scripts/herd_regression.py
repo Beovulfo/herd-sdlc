@@ -4,6 +4,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import shlex
 import signal
 import subprocess
@@ -87,11 +88,15 @@ def _junit(path):  # noqa: C901
         if suite.tag not in ("testsuite", "testsuites"):
             continue
         cases = list(suite.iter("testcase"))
+        # pytest counts each error, but gives one case to a file that failed to load twice (as a module and for its
+        # doctests), so its totals may exceed the cases by exactly those extra errors
+        extra = sum(max(0, len(c.findall("error")) - 1) for c in cases)
         for attr, count in (("tests", len(cases)),
                             ("failures", sum(c.find("failure") is not None for c in cases)),
                             ("errors", sum(c.find("error") is not None for c in cases)),
                             ("skipped", sum(c.find("skipped") is not None for c in cases))):
-            if attr in suite.attrib and int(suite.attrib[attr]) != count:
+            also = count + (extra if attr in ("tests", "errors") else 0)
+            if attr in suite.attrib and int(suite.attrib[attr]) not in (count, also):
                 raise ValueError(f"incomplete JUnit report ({attr} count)")
     return results
 
@@ -102,6 +107,15 @@ def _read_report(path, fmt):
             not isinstance(k, str) or not k or v not in ("passed", "failed", "skipped")
             for k, v in results.items()):
         raise ValueError("no complete per-test results")
+    return results
+
+
+def _plain(results, root):
+    """The same results with the checkout's own path taken out of the test ids: a parameter built from `__file__` holds
+    it, so the test looked missing on the start commit's checkout (requests-5414 on 0.24.15)."""
+    for path in sorted({os.path.realpath(root), os.path.abspath(root)}, key=len, reverse=True):
+        if len(path) > 1:
+            results = {k.replace(path, "<checkout>"): v for k, v in results.items()}
     return results
 
 
@@ -138,6 +152,9 @@ def run(root, spec, timeout=None, env=None):  # noqa: C901
                     kill_group(proc)
                     proc.wait()
                     return {"status": "unavailable", "reason": f"suite timed out after {budget:g}s", "timed_out": budget}
+            if code == 2 and spec.get("select") == "pytest":  # pytest: interrupted, as by an error during collection
+                return {"status": "unavailable", "stopped": True,
+                        "reason": "suite report unavailable: suite exited 2 (not a completed test run)"}
             if code not in (0, 1):
                 raise ValueError(f"suite exited {code} (not a completed test run)")
             results = _read_report(report, spec["format"])
@@ -145,7 +162,7 @@ def run(root, spec, timeout=None, env=None):  # noqa: C901
                 raise ValueError("suite exit code disagrees with report")
         except (OSError, ValueError, ET.ParseError) as e:
             return {"status": "unavailable", "reason": f"suite report unavailable: {e}"}
-        return {"status": "recorded", "tests": results}
+        return {"status": "recorded", "tests": _plain(results, root)}
 
 
 def baseline(root, timeout=None):
@@ -371,7 +388,7 @@ def collect(cwd, spec, timeout=None, env=None):
     nodes = [line.strip() for line in text.splitlines() if "::" in line and not line.startswith(" ")]
     if any(not (Path(cwd) / n.split("::")[0]).is_file() for n in nodes):
         return None  # ids relative to another rootdir: they would not select from here
-    return {mangle(n): n for n in nodes} or None
+    return _plain({mangle(n): n for n in nodes}, cwd) or None
 
 
 def selected(spec, names):
@@ -492,13 +509,79 @@ def check_lazy(root, record, timeout=None):
     if probs:
         return probs, early
     current = run(root, record["spec"], timeout)
+    if current.get("stopped"):
+        return check_by_file(root, record, current, timeout)
     if current["status"] != "recorded":
         return ["regression check unavailable: " + current["reason"]], current
     base = at_start(root, record, current["tests"], timeout)
+    if base.get("stopped"):
+        return check_by_file(root, record, base, timeout)
     if base.get("status") != "recorded":
         return ["regression baseline unavailable: " + describe(base)], dict(current, baseline=base)
     # A test missing from a partial base passes now, so diff reads a partial base as it reads a whole one.
     return diff(base["tests"], current["tests"]), dict(current, baseline={"how": base.get("how"), "tests": base["tests"]})
+
+
+ERROR_FILE = re.compile(r"^ERROR (\S+\.py)(?: - |$)")  # pytest's short summary: a file it could not load
+
+
+def listed_files(cwd, spec, timeout=None, env=None):
+    """The files pytest names when it lists the suite at `cwd`, going on after a collection error: those with tests
+    and those it could not load. Empty when it cannot tell."""
+    budget = min(spec["timeout_s"], timeout) if timeout is not None else spec["timeout_s"]
+    try:
+        p = subprocess.run("pytest --collect-only -q -p no:cacheprovider --continue-on-collection-errors", shell=True,
+                           cwd=cwd, env=dict(env or os.environ, PYTHONDONTWRITEBYTECODE="1"), stdin=subprocess.DEVNULL,
+                           capture_output=True, text=True, errors="replace", timeout=budget,
+                           start_new_session=os.name == "posix")
+    except (OSError, subprocess.TimeoutExpired):
+        return set()
+    found = set()
+    for line in p.stdout.splitlines():
+        m = ERROR_FILE.match(line)
+        name = m.group(1) if m else line.split("::")[0] if "::" in line and not line.startswith(" ") else ""
+        if name and Path(name).name != "__init__.py" and (Path(cwd) / name).is_file():
+            # pytest 7 reads a named __init__.py as its whole package, so every test under it would run twice
+            found.add(name)
+    return found
+
+
+def check_by_file(root, record, stopped, timeout=None):
+    """When pytest stops while it collects the suite (a file the sandbox will not let it read, a test module that
+    needs a missing package: flask-5014 and sphinx-9367 on 0.24.15), it reports no test at all. Then the test files
+    it can name on the current checkout or on the start commit run by name on both, past collection errors, and every
+    test is compared as always. A file that loads at start and not now loses its passing tests, so it still refuses.
+    No file named, or none of their tests passing at start, shows nothing: the refusal stays."""
+    spec, commit = record["spec"], record.get("commit")
+
+    def refused(why):
+        reason = f"{stopped['reason']}; by file: {why}"
+        return ["regression check unavailable: " + reason], dict(stopped, reason=reason)
+
+    with worktree(root, commit) if commit else contextlib.nullcontext() as cwd:
+        if cwd is None:
+            return refused("git could not check out the start commit")
+        env = start_env(cwd)
+        files = sorted(listed_files(root, spec, timeout) | listed_files(cwd, spec, timeout, env))
+        ran = []
+        for where, extra in ((root, None), (cwd, env)):
+            here = [f for f in files if (Path(where) / f).is_file()]
+            if not here:
+                return refused("pytest named no test file")
+            ran.append(run(where, selected(spec, ["--continue-on-collection-errors", *here]), timeout, env=extra))
+    now, base = ran
+    for result, where in ((now, "now"), (base, "on the start commit")):
+        if result.get("status") != "recorded":
+            return refused(f"{result.get('reason')} {where}")
+    if "passed" not in base["tests"].values():
+        return refused("no test passes on the start commit")
+    unloaded = [f for f in files if all(t["tests"].get(mangle(f)) == "failed" for t in ran)]
+    how = (f"pytest stops while collecting the whole suite, so its {len(files)} test files ran by name here and on "
+           f"start commit {commit[:12]}")
+    if unloaded:
+        how += (f"; not compared, as they load in neither: {', '.join(unloaded[:5])}"
+                + (f" and {len(unloaded) - 5} more" if len(unloaded) > 5 else ""))
+    return diff(base["tests"], now["tests"]), dict(now, baseline={"how": how, "tests": base["tests"]})
 
 
 def describe(record):

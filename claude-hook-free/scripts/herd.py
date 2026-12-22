@@ -2145,11 +2145,12 @@ def slow_lines(ev):
     return [f"{name} took {s:.0f} s: every verify reruns it" for name, s in timed if s is not None and s > SLOW_S]
 
 
-def run_check(root, check, timeout, full=False):
+def run_check(root, check, timeout, full=False, env=None):
     """Exit code (None on timeout) and the output tail; with full=True, the whole output instead. The check runs in
     its own process group, so a timeout also stops what it started (no child keeps editing files after verify)."""
     p = subprocess.Popen(check, shell=True, cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                         stderr=subprocess.PIPE, text=True, errors="replace", start_new_session=os.name == "posix")
+                         stderr=subprocess.PIPE, text=True, errors="replace", start_new_session=os.name == "posix",
+                         env=env)
     try:
         stdout, stderr = p.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -2875,11 +2876,24 @@ def verify(root, slug, refreeze=True):  # noqa: C901
     return ev
 
 
+def copy_of_work(root, dest):
+    """Copy the work (no .git, no .herd) to `dest`; the environment to run its checks with, where the copy's own code
+    comes first, not an editable install of the working tree."""
+    shutil.copytree(root, dest, symlinks=True, ignore=lambda d, names: [
+        n for n in names if (Path(d) == Path(root) and n in (".git", ".herd")) or n == "__pycache__"
+        or not (os.path.islink(os.path.join(d, n)) or os.path.isfile(os.path.join(d, n))
+                or os.path.isdir(os.path.join(d, n)))])
+    return dict(herd_regression.start_env(dest), PYTHONDONTWRITEBYTECODE="1")
+
+
 def counter_check(root, slug):
     """Issue #422, break it on purpose: copy the work (no .git, no .herd) to a temporary folder, put the task's
     changed code files (not tests) back as they were at `herd init`, and run every criterion check and attack command
     there. A check that still passes there does not show the change. Writes counter.json, tied to the evidence's
-    content id; the working tree is never written. Returns the record."""
+    content id; the working tree is never written. Returns the record.
+
+    On a fix task whose first verify saw no check fail, C1 also runs in an untouched copy: `proven` says it passes
+    there and fails without the change, which `_fix_problems` takes in place of the red run."""
     ev = load_evidence(root, slug)
     if ev is None or _stale(root, slug, ev):
         raise ValueError("run `herd verify` first: --counter checks the evidence of the current work")
@@ -2893,12 +2907,15 @@ def counter_check(root, slug):
         raise ValueError("--counter found no changed code file to put back: nothing to break")
     checks = [(r["id"], r["check"]) for r in ev["results"] if r["check"].strip()]
     checks += [(f"attack {a['attack']}", a["check"]) for a in ev.get("attacks") or [] if a.get("check")]
+    late = ev.get("route") == "fix" and (ev.get("red") or {}).get("failed") == 0
     with tempfile.TemporaryDirectory(prefix="herd-counter-") as tmp:
+        kept = {}
+        if late:
+            env = copy_of_work(root, Path(tmp) / "kept")
+            kept = {cid: run_check(Path(tmp) / "kept", cmd, DEFAULT_TIMEOUT, env=env)[0]
+                    for cid, cmd in checks if cid == "C1"}
         work = Path(tmp) / "work"
-        shutil.copytree(root, work, symlinks=True, ignore=lambda d, names: [
-            n for n in names if (Path(d) == Path(root) and n in (".git", ".herd")) or n == "__pycache__"
-            or not (os.path.islink(os.path.join(d, n)) or os.path.isfile(os.path.join(d, n))
-                    or os.path.isdir(os.path.join(d, n)))])
+        env = copy_of_work(root, work)
         for f in code:
             old = subprocess.run(["git", "show", f"{head}:./{f}"], cwd=root, capture_output=True)
             target = work / f
@@ -2907,9 +2924,16 @@ def counter_check(root, slug):
             if not old.returncode:  # a file new since init is removed
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(old.stdout)
-        ran = [{"id": cid, "check": cmd, "exit_code": run_check(work, cmd, DEFAULT_TIMEOUT)[0]} for cid, cmd in checks]
+        ran, proven = [], []
+        for cid, cmd in checks:
+            exit_code, out = run_check(work, cmd, DEFAULT_TIMEOUT, full=True, env=env)
+            ran.append({"id": cid, "check": cmd, "exit_code": exit_code})
+            if (kept.get(cid) == 0 and exit_code and not broken_reason(work, exit_code, out)
+                    and not ran_zero_tests(out)):  # a timeout, a check that could not run or an empty run is no red
+                proven.append(cid)
     rec = {"at": now(), "content": ev.get("content"), "task_sha": ev["task_sha"], "reverted": code,
-           "checks": ran, "passes_without": [x["id"] for x in ran if x["exit_code"] == 0]}
+           "checks": ran, "passes_without": [x["id"] for x in ran if x["exit_code"] == 0]} \
+        | ({"proven": proven} if late else {})
     (_dir(root, slug) / "counter.json").write_text(json.dumps(rec, indent=2) + "\n")
     return rec
 
@@ -5371,6 +5395,19 @@ def _fix_first_guard(root, slug, task, results):
                      "`herd verify` again. Nothing was written")
 
 
+FIX_NOT_SHOWN = ("fix route: no check failed at the first verify, so the fix is not shown to change anything. If the code "
+                 "came first, show it now, on the finished work: `herd note --late-red \"<why>\"`, `herd verify`, then "
+                 "`herd verify --counter`, which runs C1 in a copy with the fix (it must pass) and in one with the old "
+                 "code (it must fail)")
+
+
+def _fix_shown_late(root, slug, ev):
+    """Whether a `herd verify --counter` of this evidence proved C1 (see counter_check) and a late-red note says why
+    the code came first. pytest-7236 and sympy-19954 on 0.24.15 had shown both by hand and could not record it."""
+    rec = counter_record(root, slug, ev) or {}
+    return "C1" in (rec.get("proven") or []) and any(n["kind"] == "late-red" for n in load_notes(root, slug))
+
+
 def _fix_problems(root, slug, ev):
     """The fix route's refusals (group fix-route): the diff limit and the two red checks. With a regression suite at
     `herd done` no passing check is needed at the first verify: the suite guards the existing behaviour."""
@@ -5381,13 +5418,25 @@ def _fix_problems(root, slug, ev):
                        f"standard task: herd reopen --standard {slug}")
         elif _fix_over(size):
             out.append(_fix_limit_line(slug, size))
-    if red and red.get("failed") == 0 and rule_on("fix-red-failed"):
-        out.append("fix route: no check failed at the first verify, so the fix is not shown to change anything")
+    if red and red.get("failed") == 0 and rule_on("fix-red-failed") and not _fix_shown_late(root, slug, ev):
+        out.append(FIX_NOT_SHOWN)
     if (red and red.get("total", 0) - red.get("failed", 0) == 0 and rule_on("fix-red-passed")
             and not suite_guards(root, slug)):
         out.append("fix route: no check passed at the first verify; add one that guards the existing behaviour "
                    "(the tests of the module you change)")
     return out
+
+
+def already_failing_lines(ev):
+    """On the fix route, the agent-proposed checks but C1 that failed at the first verify, before the fix, and still
+    fail: the cause may be the environment, and such a check may be narrowed (requests-5414 on 0.24.15 stopped here)."""
+    if ev.get("route") != "fix":
+        return []
+    before = set((ev.get("red") or {}).get("failing_ids") or [])
+    return [f"{r['id']} failed before the fix too: if the tests it fails on cannot run in this environment (no network, "
+            "a missing module), leave those tests out of its check; it is agent-proposed, so its check may change"
+            for r in ev["results"] if r["status"] == "failing" and r["source"] == "agent-proposed" and r["id"] != "C1"
+            and r["id"] in before and (ev.get("fix_size") or {}) and any(ev["fix_size"].values())]
 
 
 def _owned_by(start, log):
@@ -5669,6 +5718,8 @@ def main(argv):  # noqa: C901
                     w = ev["warnings"]
                     print(f"  {len(w)} herd check warning{'s' if len(w) != 1 else ''}: {w[0]}"
                           + (" (and more: `herd check` lists them)" if len(w) > 1 else ""))
+                for line in [] if red else already_failing_lines(ev):
+                    print(f"  {line}")
                 for cid in flaky_open(ev, ev.get("notes") or []):
                     print(f"  {cid} is flaky: it passed and failed on the same work; `herd done` refuses until "
                           f"`herd note --fixed \"{cid}: <the cause>\"`")
@@ -5691,6 +5742,9 @@ def main(argv):  # noqa: C901
                               + (" and more" if len(early) > 5 else ""))
                         return 1
                     print(f"{len(ran)} of {len(ran)} criteria failing, as expected before the build")
+                    if ev.get("route") == "fix" and len(ran) > 1:
+                        print("  a check that runs only existing tests should pass here: if it fails on tests that "
+                              "cannot run in this environment (no network, a missing module), leave those out of it")
                     return 0
                 return 1 if s["failing"] or any(st == "failing" for st, _ in states.values()) else 0
         elif cmd == "status":

@@ -233,6 +233,54 @@ class FixRed(FixBase):
         herd.verify(self.root, "t1")
         self.assertIn("no check failed", " ".join(self.fix_problems()))
 
+    def code_first(self, task=TASK):
+        """The code came before the first verify, so no check was seen failing (pytest-7236, sympy-19954, 0.24.15)."""
+        self.fix(task)
+        (self.root / "app.py").write_text("def f():\n    return 1\n")
+        herd.verify(self.root, "t1")
+        self.assertIn("herd verify --counter", " ".join(self.fix_problems()))
+
+    def counter(self):
+        herd.add_note(self.root, "t1", "late-red", "the code came first")
+        herd.verify(self.root, "t1")
+        return herd.counter_check(self.root, "t1")
+
+    def test_counter_shows_the_fix_when_the_code_came_first(self):
+        self.code_first()
+        self.assertEqual(self.counter()["proven"], ["C1"])
+        self.assertEqual(self.fix_problems(), [])
+        (self.root / "app.py").write_text("def f():\n    return 1  # edited\n")
+        herd.verify(self.root, "t1")  # the proof is of the work it ran on, not of a later edit
+        self.assertIn("no check failed", " ".join(self.fix_problems()))
+
+    def test_counter_without_a_late_red_note_does_not_count(self):
+        self.code_first()
+        self.assertEqual(herd.counter_check(self.root, "t1")["proven"], ["C1"])
+        self.assertIn("no check failed", " ".join(self.fix_problems()))
+
+    def test_a_c1_that_passes_on_the_old_code_or_fails_in_any_copy_proves_nothing(self):
+        only_here = f"test -d .herd && {FAIL}"  # fails in every copy: says nothing about the change
+        no_tests = "python3 -c 'import app,sys; sys.exit(0 if app.f() else print(\"no tests ran in 0.01s\") or 5)'"
+        for check in (PASS, only_here, no_tests):
+            with self.subTest(check=check):
+                self.code_first(TASK.replace(json.dumps(FAIL), json.dumps(check), 1))
+                self.assertEqual(self.counter()["proven"], [])
+                self.assertIn("no check failed", " ".join(self.fix_problems()))
+                shutil.rmtree(self.root / ".herd/tasks/t1")
+                (self.root / ".herd/active").unlink(missing_ok=True)
+                (self.root / "app.py").write_text("def f():\n    return 0\n")
+
+    def test_a_guard_check_that_failed_before_the_fix_too_may_be_narrowed(self):  # requests-5414, 0.24.15
+        env = 'python3 -c "import no_such_module_x"'
+        self.fix(TASK.replace(json.dumps(PASS), json.dumps(env), 1))
+        self.suite("lazy")
+        ev = herd.verify(self.root, "t1")
+        self.assertEqual(herd.already_failing_lines(ev), [])  # before the fix: nothing to say yet
+        (self.root / "app.py").write_text("def f():\n    return 1\n")
+        lines = herd.already_failing_lines(herd.verify(self.root, "t1"))
+        self.assertEqual(len(lines), 1)
+        self.assertTrue(lines[0].startswith("C2 failed before the fix too"))
+
     ALL_FAIL = TASK.replace(PASS.replace('"', '\\"'), FAIL.replace('"', '\\"'), 1)
 
     def suite(self, status):

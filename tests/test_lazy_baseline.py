@@ -162,6 +162,97 @@ class TestLazyPytest(Repo):
         self.assertEqual(probs, ["existing test regressed: tests.test_m.T::test_b (failed)"])
         self.assertIn("2 of 3 start tests rerun", result["baseline"]["how"])
 
+    def stop_collection(self):
+        """A test module that needs a missing package: pytest exits 2 and reports no test (sphinx-9367, 0.24.15)."""
+        (self.root / "tests" / "test_needs.py").write_text("import no_such_package_x\n\n\ndef test_x():\n    pass\n")
+        (self.root / "tests" / "test_n.py").write_text("import mod\n\n\ndef test_n():\n    assert mod.B == 1\n")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", "needs")
+        self.head, self.start = git(self.root, "rev-parse", "HEAD"), None
+        self.record()
+
+    def test_a_suite_that_stops_while_collecting_is_compared_by_file(self):
+        self.stop_collection()
+        self.assertTrue(r.run(self.root, self.record()["spec"])["stopped"])
+        probs, result = self.done()
+        self.assertEqual(probs, [])
+        self.assertIn("its 3 test files ran by name", result["baseline"]["how"])
+        self.assertIn("load in neither: tests/test_needs.py", result["baseline"]["how"])
+        (self.root / "mod.py").write_text("A = 1\nB = 2\nOLD = 0\n")
+        self.assertEqual(self.done()[0], ["existing test regressed: tests.test_m.T::test_b (failed)",
+                                          "existing test regressed: tests.test_n::test_n (failed)"])
+
+    def test_doctests_of_a_package_run_once(self):  # requests-5414 on 0.24.16: "duplicate test ID"
+        (self.root / "pyproject.toml").write_text(
+            "[tool.pytest.ini_options]\npythonpath = [\".\"]\naddopts = \"--doctest-modules\"\n")
+        (self.root / "pkg").mkdir()
+        (self.root / "pkg" / "__init__.py").write_text('""">>> 1\n1\n"""\n')
+        (self.root / "pkg" / "a.py").write_text('""">>> 2\n2\n"""\n')
+        self.stop_collection()
+        probs, result = self.done()
+        self.assertEqual(probs, [])
+        self.assertIn("pkg.a::pkg.a", result["tests"])
+
+    def test_a_file_the_change_stops_from_loading_is_a_regression(self):
+        self.stop_collection()
+        (self.root / "tests" / "test_n.py").write_text("import gone_y\n")
+        probs = self.done()[0]
+        self.assertIn("existing test regressed: tests.test_n::test_n (missing)", probs)
+
+    def test_a_test_id_that_holds_the_checkout_path_is_the_same_test(self):  # requests-5414, 0.24.15
+        (self.root / "tests" / "test_p.py").write_text(
+            "import pytest\nimport mod\n\n\n@pytest.mark.parametrize('p', [__file__])\ndef test_p(p):\n    assert mod.A == 1\n")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", "path")
+        self.head, self.start = git(self.root, "rev-parse", "HEAD"), None
+        self.record()
+        self.assertEqual(self.done()[0], [])
+        (self.root / "mod.py").write_text("A = 2\nB = 1\nOLD = 0\n")
+        self.assertIn("existing test regressed: tests.test_p::test_p[<checkout>/tests/test_p.py] (failed)", self.done()[0])
+
+
+class TestByFile(Repo):
+    """check_by_file without pytest: what it refuses."""
+    STOPPED = {"status": "unavailable", "stopped": True, "reason": "suite exited 2"}
+
+    def by_file(self, listed, *runs):
+        record = {"spec": {"select": "pytest", "timeout_s": 9}, "commit": self.head}
+        with mock.patch.object(r, "listed_files", side_effect=listed), mock.patch.object(r, "run", side_effect=runs):
+            return r.check_by_file(self.root, record, self.STOPPED)
+
+    def test_no_result_stays_a_refusal(self):
+        ok = {"status": "recorded", "tests": {"tests.test_m::test_a": "passed"}}
+        bad = {"status": "recorded", "tests": {"tests.test_m::test_a": "failed"}}
+        one = {"tests/test_m.py"}
+        self.assertEqual(self.by_file([one, one], ok, ok)[0], [])
+        for listed, runs in (([set(), set()], []), ([one, one], [self.STOPPED, ok]), ([one, one], [ok, self.STOPPED]),
+                             ([one, one], [bad, bad])):  # nothing listed, no report, or nothing passed at start
+            with self.subTest(runs=runs):
+                probs = self.by_file(listed, *runs)[0]
+                self.assertEqual(len(probs), 1)
+                self.assertTrue(probs[0].startswith("regression check unavailable: suite exited 2; by file: "), probs)
+
+    def test_a_file_listed_only_at_start_still_counts(self):
+        base = {"status": "recorded", "tests": {"tests.test_m::test_a": "passed"}}
+        now = {"status": "recorded", "tests": {"tests.test_m": "failed"}}
+        self.assertIn("existing test regressed: tests.test_m::test_a (missing)",
+                      self.by_file([set(), {"tests/test_m.py"}], now, base)[0])
+
+    def test_a_case_with_two_errors_may_count_twice(self):  # a file that fails to load as a module and for doctests
+        report = self.root / "r.xml"
+        body = '<testcase classname="" name="t.a"><error/><error/></testcase><testcase classname="t.b" name="x"/>'
+        for tests, errors, fine in ((3, 2, True), (2, 1, True), (4, 2, False), (3, 3, False)):
+            with self.subTest(tests=tests, errors=errors):
+                report.write_text(f'<testsuite tests="{tests}" errors="{errors}">{body}</testsuite>')
+                if fine:
+                    self.assertEqual(r._junit(report), {"t.a": "failed", "t.b::x": "passed"})
+                else:
+                    self.assertRaises(ValueError, r._junit, report)
+
+    def test_checkout_path_leaves_the_ids(self):
+        root = str(self.root)
+        self.assertEqual(r._plain({f"t::a[{root}/x]": "passed"}, root), {"t::a[<checkout>/x]": "passed"})
+
 
 class ParallelRepo(Repo):
     def setUp(self):

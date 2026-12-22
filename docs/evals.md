@@ -341,6 +341,13 @@ still cover about half, Herd's criteria step is where to act.
 
 ## 11. Results
 
+Herd 0.24.15, Haiku, one run per case, the 43 deciding cases, 2026-12-22
+([records and findings](../evals/results/0.24.15/README.md)): 42 of 43 resolved, `herd done` accepted 31 and none
+was a false done (0.24.14: 26 accepted, 1 false done), for 5.98 USD; every gate against 0.24.14 passed. The new
+first-verify refusals fired in 6 runs: both broken checks were repaired and accepted, and 1 of the 4 bare
+other-reading notes got through. 11 correct runs were still refused (16 on these cases on 0.24.14). 37 runs took the fix route and
+only 1 the standard route, so these cases say little about the standard route.
+
 Herd 0.24.14 (main fc6e3af), Haiku, one run per case, all 66 cases, 2026-12-21, the first full run after the fix
 was hidden (section 6) and the new baseline ([records and findings](../evals/results/0.24.14/README.md)). On the
 three deciding blocks, 41 of 43 resolved (SWE-bench 28 of 29, adversarial 7 of 8, synthetic 6 of 6), and 1 of the 26

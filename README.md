@@ -83,7 +83,7 @@ Herd holds itself to its own rule: a Herd version is better only when checks it 
 
 - **Every version:** 43 bug cases from SWE-bench Verified, adversarial and synthetic; Herd's history cases wait for fixed hidden tests. Releases: the full suite of 96 cases.
 
-Today, with Haiku: on the 8-case gate Herd 0.24.11 resolved 7 of 8, with 17% false done; on the 43 cases, run three times, Herd 0.24.19 resolved 128 of 129, with 0.9% false done ([results](evals/results/0.24.19/BASELINE.md)).
+Today, with Haiku: on the 8-case gate Herd 0.24.11 resolved 7 of 8, with 17% false done; on 43 cases, three times each, Herd 0.24.19 resolved 128 of 129, with 0.9% ([results](evals/results/0.24.19/BASELINE.md)).
 The strategy, metrics and every result: [evals](docs/evals.md). Herd against bare models: [benchmark](docs/how-it-works.md#benchmark).
 
 ## Status

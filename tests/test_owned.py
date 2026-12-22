@@ -465,8 +465,21 @@ class TestRequired(Case):
         return [p for p in herd.attack_problems(self.root, "t1", ev) if "other-reading" in p or "logged after" in p]
 
     def test_owned_required_at_medium_and_high(self):
+        """0.24.19: asked for at the first verify, while the folder can still be written (sphinx-8595 on 0.24.17 was
+        asked at `herd done`, when the guard denies the edit)."""
         for risk in ("medium", "high"):
-            self.assertIn("--cases", " ".join(self.refusals(risk)), risk)
+            with self.assertRaises(ValueError) as e:
+                self.refusals(risk)
+            self.assertIn("other-reading has no --cases", str(e.exception), risk)
+            self.assertIn(CASES, str(e.exception))
+            self.assertFalse((self.dir / "red.json").exists() or (self.dir / "owned.json").exists())
+        self.logged(cases=CASES)
+        self.assertEqual(self.entry(self.verify())["status"], "passing")
+
+    def test_owned_required_when_the_risk_rose_after_the_first_verify(self):
+        ev = {"route": "standard", "risk": {"effective": "medium"}, "owned": True, "attacks": [
+            {"attack": "other-reading", "status": "passing", "covered_by": "C1", "example": "x", "expect": "A 1"}]}
+        self.assertIn("other-reading has no --cases", " ".join(herd.missing_programs(ev)))
 
     def test_owned_required_low_passes_with_expect(self):
         self.assertEqual(self.refusals("low"), [])

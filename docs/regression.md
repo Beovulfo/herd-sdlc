@@ -63,6 +63,14 @@ that loads at start and not now loses its passing tests, so it refuses. The repo
 neither, which are not compared. Doctests in an `__init__.py` do not run then. When no file can be named, a run gives no
 report, or no test passes at start, the refusal stays and says why. In test ids, the checkout's own path reads `<checkout>`.
 
+The start commit runs in a temporary folder and the finished code in the project's, where a sandbox may deny a file a
+test reads (`.htpasswd`). So a test that passed at start and fails now runs again in a temporary checkout of the start
+commit with the task's changes on it, then once more in the project's folder. Only when it passes there and still fails
+here is it not counted, and the report names it. A real regression fails in both and refuses. Git has to tell every
+changed file, so a submodule or a file that cannot be read keeps the refusal. The checkout has no ignored files, so a
+regression that comes only from an ignored file the agent wrote is named in the report, not refused. A baseline taken at
+`herd init` ran in the project's own folder and gets no such second look.
+
 Three things keep `herd done` from repeating work. Its evidence rules run before the task's added or changed test
 files, the slowest rule, so a refusal for a changed check comes at once; and those files do not run again after
 the suite, which already ran them. Before the whole suite, the suite's test files under 32 KB whose text names a

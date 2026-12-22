@@ -972,6 +972,7 @@ class TestCli(Base):
     def red_task(self, check="test -f greet.txt"):
         self.run_cli("init", "t1", "Add a greeting")
         no_design(self.root)
+        unmark_owned(self.root, "t1")  # these tests log the --expect form
         (self.root / ".herd/tasks/t1/task.toml").write_text(TASK.replace("test -f greet.txt", check))
         for a in herd.ATTACKS:
             flags = dict(PROGRAMS.get(a, {}))

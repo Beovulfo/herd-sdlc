@@ -17,7 +17,7 @@ Do these steps in this order. Skip none.
 2. **Criteria and inputs.** Follow the `herd:criteria` skill, then run `herd check` and fix its warnings. Do not ask questions: state assumptions with `herd note --decision`.
 3. **Second look.** Run `herd design-brief` and do what it says, now, before any attack. Write `ANSWERS.md` in the task folder, `.herd/tasks/<slug>/ANSWERS.md`. Do not add scope the request does not ask for.
 4. **Attacks.** Read `adversarial.md` in full. Then write the hand case in the task's `owned/cases`, before any code. Then log all six standard attacks, each with its check, in one Bash call.
-5. **Red.** Run `herd verify --red`. It exits 1 and names the check to fix when one already passes, ran zero tests, or no criterion has a check.
+5. **Red.** Run `herd verify --red`. It exits 1 and names the check to fix when one already passes, ran zero tests, or no criterion has a check. It freezes the human criteria: never change their checks after it.
 
 If the risk is `high`, or the user asked to confirm criteria, say so in your report: the main session asks the human.
 

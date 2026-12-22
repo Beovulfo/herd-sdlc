@@ -122,6 +122,7 @@ except ImportError:  # ponytail: Windows has no flock; parallel inits there can 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import herd_detect
 import herd_preflight
+import herd_redtests
 import herd_regression
 import herd_triage
 
@@ -587,9 +588,10 @@ def design_fingerprint(root, slug):
 
 
 def design_hook(root, hook):
-    """SubagentStop hook for herd-designer: record design.json from the subagent's own log. Prints nothing and
-    never blocks. The task is this session's, in this checkout or a worktree started from it."""
-    if not isinstance(hook, dict) or hook.get("agent_type") != DESIGNER:
+    """SubagentStop hook for herd-designer: record design.json from the subagent's own log. For herd-judge: record its
+    verdicts on changed tests (herd_redtests). Prints nothing and never blocks. The task is this session's, in this
+    checkout or a worktree started from it."""
+    if not isinstance(hook, dict) or hook.get("agent_type") not in (DESIGNER, herd_redtests.JUDGE):
         return
     main, log = hook.get("transcript_path"), hook.get("agent_transcript_path")
     try:  # where Claude Code keeps a subagent's log (spike S3): <session>/subagents/agent-<id>.jsonl
@@ -607,6 +609,11 @@ def design_hook(root, hook):
     for r, slug in mine or [t for t in tasks if t[0] == Path(root)]:
         wanted = task_models(r, slug)
         if not wanted:
+            continue
+        if hook["agent_type"] == herd_redtests.JUDGE:
+            on_design = bool(models) and all(model_matches(wanted["design"], m) for m in models)
+            herd_redtests.record_verdicts(sys.modules[__name__], r, slug, models[-1] if models else None, on_design,
+                                          herd_redtests.final_text(log, hook) if placed else "")
             continue
         rec = {"at": now(), "model": models[-1] if models else None, "design": wanted["design"],
                "matches": bool(models) and all(model_matches(wanted["design"], m) for m in models),
@@ -4049,6 +4056,7 @@ def stop_line(rec):
 GUARD_STATE = ("evidence.json", "notes.jsonl", "start.json", "red.json", "frozen.json", "green.json", "fails.json",
                "stopped.json", "cancelled", "started", "request.md", "base", "branch", "pr",
                "design.json", "owned.json", "evidence.md",  # evidence.md: written by `herd done` (#382)
+               "judged-tests.json",  # why a changed test's original fails, and the herd-judge's verdicts
                "red-tests.json", "counter.json",  # red-run test copies (#420), `herd verify --counter` (#422)
                "supervise.json", "acceptance.json",  # written by `herd supervise` (#385, #386)
                "stops.jsonl", "done-refused", "regression.json",
@@ -4120,7 +4128,8 @@ RULES = (
     ("regression", "evidence", "a previously passing suite test regressed or its baseline is unavailable"),
     ("added-tests-failing", "evidence", "an added or changed test file has a failing test (issue #311)"),
     ("existing-tests-changed", "evidence", "an existing test's checks were removed, changed or skipped with no "
-     "`test-change` note quoting the request"),
+     "`test-change` note quoting the request, or a test written before red was, with no herd-judge verdict that the "
+     "test was wrong"),
     ("red-files-lost", "red-first", "red.json, frozen.json or start.json is missing or unreadable"),
     ("red-not-proven", "red-first", "code or a git stash changed before the first verify, or start.json is missing"),
     ("red-not-met", "red-first", "`herd verify --red`: a check passes, runs zero tests, or none has a check"),
@@ -5103,7 +5112,8 @@ def test_change_ok(note, path, request):
 def weakened_lines(root, slug, start, notes):
     """`herd done` refuses an existing test file whose checks the task removed, changed or skipped, unless a
     `test-change` note gives the request's words for it (rule existing-tests-changed). Existing tests guard behaviour
-    the request did not ask to change: a run that rewrites them to fit its own change hides a regression."""
+    the request did not ask to change: a run that rewrites them to fit its own change hides a regression. A test
+    the task wrote itself before red may also be corrected when it, not the code, was wrong (herd_redtests)."""
     red_tests = _state(Path(_dir(root, slug)) / "red-tests.json", {})
     weak = weakened_tests(root, start, red_tests if isinstance(red_tests, dict) else {})
     request = _request_text(root, slug) if weak else None
@@ -5114,6 +5124,15 @@ def weakened_lines(root, slug, start, notes):
             continue
         what = ", ".join(x for x in (f"{removed} check line{'s' * (removed != 1)} removed or changed" if removed else "",
                                      f"{skips} skip{'s' * (skips != 1)} added" if skips else "") if x)
+        if isinstance(red_tests, dict) and isinstance(red_tests.get(f), str) and not _at_start(root, start, f):
+            how = herd_redtests.judged(sys.modules[__name__], root, slug, f, red_tests[f])
+            if how is None:
+                continue
+            out.append(f"test file {f} was weakened since the red run ({what}): the task wrote it before red, and a "
+                       "test is not changed to fit the code. " + (how or "Restore it and fix the code instead; if the "
+                       "request asks for this change, quote its words with `herd note --test-change "
+                       f"\"{f}: <the request's words>\"`"))
+            continue
         since = "the red run" if f in red_tests else "`herd init`"
         out.append(f"existing test file {f} was weakened since {since} ({what}): existing tests guard behaviour "
                    "the request did not ask to change. Restore them and fix the code instead; if the request asks for "
@@ -5485,6 +5504,23 @@ def _slug_arg(root, args, none_ok=False):
     sys.exit("no active task: run `herd init <slug> \"<goal>\"`")
 
 
+def _red_advice(ran):
+    """What to do about a check that did not fail at red. A human criterion's check is frozen by that same verify, and
+    `herd done` refuses a changed one, so "tighten it" is advice for the agent's own criteria only (adv-178-terse on
+    0.24.15: a criterion that something must stay as it is, tightened as told, then refused)."""
+    human = [r["id"] for r in ran if r["source"] == "human" and r["status"] == "passing" and not r.get("zero_tests")
+             and not ran_zero_tests(r["output_tail"])]
+    others = [r for r in ran if r["id"] not in human and (r["status"] == "passing" or r.get("zero_tests")
+                                                          or ran_zero_tests(r["output_tail"]))]
+    out = ": tighten the check or fix its command" if others or not human else ""
+    if human:
+        one = len(human) == 1
+        out += (f". {', '.join(human)}: {'this human criterion is' if one else 'these human criteria are'} frozen now, "
+                f"so do not change {'its check' if one else 'their checks'}. Behaviour that must stay as it is passes "
+                "here rightly: go on. If it is new behaviour, add an agent-proposed criterion whose check fails now")
+    return out
+
+
 USAGE = {
     "init": 'herd init <slug> "<goal>" [--request "<message>"] [--standard | --quick "<check>" | --fix "<check>" | --docs "<check>"] [--worktree] [--branch <name>]   (the route is the one `herd triage` suggests; --standard overrides it)',
     "check": "herd check [slug]",
@@ -5498,7 +5534,9 @@ USAGE = {
               "--only: run one criterion or attack, write nothing; refreshes the task's PR description)",
     "status": "herd status [slug] [--json]   (--json: the stop record, or null)",
     "design-brief": "herd design-brief   (the second look, answered in the task's ANSWERS.md before the attacks)",
-    "design-hook": "herd design-hook   (the SubagentStop hook for herd-designer, reads hook JSON on stdin)",
+    "design-hook": "herd design-hook   (the SubagentStop hook for herd-designer and herd-judge, reads hook JSON on stdin)",
+    "judge-brief": "herd judge-brief   (for the herd-judge: runs the original of each changed test the task wrote before "
+                   "red on the finished work, in a copy, and prints why it fails)",
     "done": "herd done [slug] [--verbose]",
     "cancel": 'herd cancel [slug] [--reason "text"]',
     "reopen": "herd reopen <slug> [--standard]   (make a finished task active again for this session; `herd done` must pass again; --standard: a fix task becomes a standard task, in place)",
@@ -5741,7 +5779,7 @@ def main(argv):  # noqa: C901
                     if not ran:
                         wrong = ["no criterion has a check"]
                     if wrong and rule_on("red-not-met"):
-                        print(f"red first not met: {'; '.join(wrong)}: tighten the check or fix its command")
+                        print(f"red first not met: {'; '.join(wrong)}{_red_advice(ran)}")
                         return 1
                     early = (ev.get("red") or {}).get("code_before")
                     if early and rule_on("red-code-before"):
@@ -5896,6 +5934,10 @@ def main(argv):  # noqa: C901
             if args:
                 raise UsageError(f"unexpected argument `{args[0]}`")
             print(DESIGN_BRIEF)
+        elif cmd == "judge-brief":
+            if args:
+                raise UsageError(f"unexpected argument `{args[0]}`")
+            print(herd_redtests.brief(sys.modules[__name__], root, _slug_arg(root, [])))
         elif cmd == "design-hook":  # SubagentStop hook: an error records nothing, with one stderr line
             try:
                 hook = _hook_input()

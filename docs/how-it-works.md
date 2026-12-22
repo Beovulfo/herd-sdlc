@@ -32,7 +32,10 @@ the task being finished. The TLA+ model in `tests/tla/` checks these rules on ev
 
 Test files that existed at `herd init`, and test files written before the red run (copied to `red-tests.json` at the
 first verify), are guarded at `herd done`: a removed or changed check line or an added skip refuses unless
-`herd note --test-change` quotes the request (issues #420, #439). Every report ends with what Herd does not check:
+`herd note --test-change` quotes the request (issues #420, #439). A test the task wrote before red may also have been
+wrong itself: `herd done` then asks for the `herd-judge` subagent, on the design model. `herd judge-brief` runs the
+original on the finished work, in a copy; if it fails, the judge says whether the test or the code is wrong, and only
+`test-wrong` lets the change stand. The verdict is read from the judge's own log (`judged-tests.json`). Every report ends with what Herd does not check:
 whether it is worth building, UI and UX, maintainability and security, plus the changed `[floor] high` files (#426).
 A `herd note --fixed` with `--check` is run by every verify, and `herd done` refuses while it fails (#423). The
 `typecheck` and `build` commands of `herd.toml` `[environment]` run at every verify too, not red first; `herd done`

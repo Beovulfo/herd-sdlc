@@ -126,12 +126,23 @@ class TestOpenModel(unittest.TestCase):
         self.assertEqual(env["CLAUDE_CODE_MAX_CONTEXT_TOKENS"], "131072")
         self.assertEqual(open_model.model_env({}, "m", "u", "t", 65536)["CLAUDE_CODE_MAX_CONTEXT_TOKENS"], "65536")
 
-    def test_compaction_starts_at_three_quarters_of_the_context(self):
-        self.assertEqual(open_model.compact_env(131072), {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "100000"})  # its minimum
-        self.assertEqual(open_model.compact_env(262144), {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "196608"})
-        self.assertEqual(open_model.compact_env(65536), {"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "75"})
-        env = open_model.model_env({}, "m", "u", "t", 262144)
-        self.assertNotIn("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE", env)
+    def test_no_setting_moves_compaction_earlier(self):
+        for context in (65536, 131072, 262144):
+            env = open_model.model_env({}, "m", "u", "t", context)
+            self.assertFalse({"CLAUDE_CODE_AUTO_COMPACT_WINDOW", "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"} & set(env))
+
+    def test_a_context_that_would_compact_in_a_loop_is_refused(self):
+        for argv in (("--eval", "red_first"), ("--eval", "finish"), ("--eval", "all"), ("--ce", "smoke")):
+            with self.subTest(argv=argv):
+                code, out, err = self.call(*argv, "--context", "65536", "--dry-run")
+                self.assertEqual((code, out), (2, ""))
+                self.assertIn("a 65536 context is too small", err)
+                self.assertIn("at about 32536", err)
+
+    def test_a_context_that_fits_runs(self):
+        for argv in (("--eval", "red_first", "--context", "98304"), ("--eval", "task_init", "--context", "65536")):
+            with self.subTest(argv=argv):
+                self.assertEqual(self.call(*argv, "--dry-run")[0], 0)
 
     def test_the_herd_setting_is_the_last_path_part(self):
         self.assertEqual(open_model.herd_setting("qwen/qwen4-35b-a3b"), "qwen4-35b-a3b")

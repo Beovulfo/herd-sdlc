@@ -18,13 +18,15 @@ case in the suite, because a local model is slow. No API spend.
 
 ## 2. Load the model with a large context
 
-Claude Code's system prompt plus the Herd skill need well over LM Studio's default context. Load it with 64k:
+Claude Code's system prompt plus the Herd skill need well over LM Studio's default context, and Claude Code
+compacts about 33k tokens below the context it is told. A one-line fix needs about 45k, so load 131072 (98304 at
+least):
 
     lms get qwen/qwen4-35b-a3b
-    lms load qwen/qwen4-35b-a3b --context-length 65536
+    lms load qwen/qwen4-35b-a3b --context-length 131072
     lms server start --port 1234
 
-(Or in the app: download the model, load it with a 65536 context length, and start the server on port 1234.)
+(Or in the app: download the model, load it with a 131072 context length, and start the server on port 1234.)
 
 ## 3. Run the case
 
@@ -32,8 +34,9 @@ From the repository root:
 
     python3 evals/open_model.py
 
-That is all (add `--context 65536` here when you loaded 64k: the script tells Claude Code the window, 131072 by
-default, or it assumes a larger window and never compacts; it compacts at 3/4 of the window). It checks that LM Studio lists the model, points Claude Code at it, and runs the eval. Expect several
+That is all (add `--context 98304` when you loaded 96k: the script tells Claude Code the window, 131072 by default, or it
+assumes a larger window and never compacts). With less than 83000 the script refuses every eval but `task_init`: the
+run would compact in a loop and end on "Autocompact is thrashing". It checks that LM Studio lists the model, points Claude Code at it, and runs the eval. Expect several
 minutes. Add `--dry-run` first to see the exact `claude` command without starting anything.
 
 The last lines give the verdict and where the result is:
@@ -59,8 +62,7 @@ can still be the server's doing (a tool call it lost or cut): read the end of `r
     export ANTHROPIC_AUTH_TOKEN=lmstudio
     export ANTHROPIC_API_KEY=""
     export CLAUDE_CODE_ATTRIBUTION_HEADER=0            # lets LM Studio reuse its cache between turns
-    export CLAUDE_CODE_MAX_CONTEXT_TOKENS=65536        # the context you loaded
-    export CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=75          # compact at 3/4 of it, not at the limit
+    export CLAUDE_CODE_MAX_CONTEXT_TOKENS=131072       # the context you loaded
     export CLAUDE_CODE_SUBAGENT_MODEL=qwen/qwen4-35b-a3b
     export ANTHROPIC_DEFAULT_HAIKU_MODEL=qwen/qwen4-35b-a3b   # and the same for SONNET, OPUS and FABLE
     python3 evals/run.py --eval task_init --herd-tag HEAD \
@@ -80,11 +82,11 @@ can still be the server's doing (a tool call it lost or cut): read the end of `r
 - llama.cpp's `llama-server`, for example the one Unsloth installs at `~/.unsloth/llama.cpp/llama-server`. Give the
   model a short name with `--alias` and pass the same name to the script:
 
-      llama-server -m <model>.gguf --alias qwen4-35b-a3b -c 65536 --jinja --port 1234
+      llama-server -m <model>.gguf --alias qwen4-35b-a3b -c 131072 --jinja --port 1234
       python3 evals/open_model.py --model qwen4-35b-a3b
 - Another model: `python3 evals/open_model.py --model <name as LM Studio lists it>`.
 - Ollama: `python3 evals/open_model.py --base-url http://localhost:11434 --model qwen4:35b-a3b-q4_K_M`, with the
-  server started as `OLLAMA_CONTEXT_LENGTH=65536 ollama serve`.
+  server started as `OLLAMA_CONTEXT_LENGTH=131072 ollama serve`.
 - Another case: `--eval red_first` or `--eval finish`. They do much more work per run. `python3 evals/run.py --list`
   shows every eval.
 - Every suite eval, one after another: `--eval all --runs 1`. Expect hours: a local server answers one run at a
@@ -120,9 +122,11 @@ work is on hold; [spike S9](spikes/s9-open-models.md) has every run.
 
 - **Context window.** Claude Code does not know a local model's window and assumes one larger than the server's,
   so it never compacts and the run ends on an API error at the server's limit (it happened at 131,071 tokens).
-  `open_model.py` tells it the window (`--context`, default 131072) and compacts at about 3/4 of it. A run starts at
+  `open_model.py` tells it the window (`--context`, default 131072); it then compacts about 33k below it. A run starts at
   about 32k tokens (system prompt, tools, Herd skill), about a quarter of 131k. Compaction then works: in one run it
   compacted 4 times at about 99k, down to about 18k, and never hit the limit.
+  At 64k it compacts at about 33k, a few thousand tokens after the start: on 2026-12-22 `red_first` and `finish` both
+  ended on "Autocompact is thrashing" before `herd init`, so the script now refuses that size.
 - **Speed.** A 3-bit Qwen4 on a 32 GB M1 Max takes far longer than Claude: one bug that Haiku fixes in about 9
   minutes was not fixed in 55 (it had reached failing tests, no fix). Most of the time is generation, mostly
   thinking, and each compaction takes 2 to 3 minutes. Give bug cases a cap well over 60 minutes (`--timeout`).

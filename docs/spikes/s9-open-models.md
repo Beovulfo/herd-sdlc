@@ -59,6 +59,19 @@ Date: 2026-12-21. Claude Code 2.1.353, Herd 0.24.12. Experimental branch, not me
   moved compaction below the limit; the 3/4 setting keeps it there), down to 17k to 20k, with the next request at
   40k to 44k. Each compaction took 2.3 to 3.2 minutes (10.5 minutes in all). Speed is now the limit: 60 minutes is
   too short for this case on Qwen4.
+- 2026-12-22: `red_first` and `finish` failed on `qwen4-35b-a3b-mlx` (LM Studio, 64k context, Herd 0.24.15, Claude Code
+  2.1.353). Both ended on the API error "Autocompact is thrashing" (`terminal_reason` `rapid_refill_breaker`), before
+  `herd init`: no step was skipped. The runs started at about 26k tokens and compacted 3 times, at 35k to 39k. Measured
+  with a scripted server whose reported usage grows 1000 tokens per request, Claude Code 2.1.353 compacts at:
+
+  | Context told | No setting | With the 3/4 setting of PR 476 |
+  | --- | --- | --- |
+  | 65536 | 33k | 33k (`CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=75`) |
+  | 98304 | 66k | 59k (the same) |
+  | 131072 | 99k | 67k (`CLAUDE_CODE_AUTO_COMPACT_WINDOW=100000`) |
+
+  So it keeps about 33k free by itself, and the 3/4 setting only cost room: removed. `open_model.py` refuses a context
+  under 83000 for every eval but `task_init`.
 - 2026-12-21 21:21Z: ON HOLD (Toni). Next when resumed: `herd-178` at 256k context with `--cache-type-k q8_0
   --cache-ram 2048` (estimated cache 4.2 GB; at 131k `llama-server` used 22.7 GB and the 32 GB Mac swapped
   7.8 GB) and a cap over 60 minutes. Issue 475 (guard misreads escaped backticks in `herd init --request`) is open.
@@ -108,7 +121,7 @@ Still open, in order of need:
 2. The bug track on an open model: done (`--ce smoke`), not run yet.
 3. The standard route (design, second look, attacks) on an open model: untested; the next case to try.
 4. Context. Haiku runs on Herd 0.23.0 peaked at 189k tokens (issue #401). Ollama's default window is 4k to 32k below
-   48 GB of memory, LM Studio's is set per load, and both ask for more for Claude Code; the quick start loads 64k. Bug-track runs will need more; measure the peak per case.
+   48 GB of memory, LM Studio's is set per load, and both ask for more for Claude Code; the quick start loads 131072. Bug-track runs will need more; measure the peak per case.
 5. Cost and speed. The reported cost is a fallback estimate, and Ollama has no prompt caching, so every turn
    re-reads the whole prompt. Compare open-model runs on wall time and turns, not on cost.
 6. `herd status` before `herd init` printed "Herd has not seen this session's model", so it asked for a designer

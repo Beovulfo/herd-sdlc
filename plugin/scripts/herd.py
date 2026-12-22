@@ -1250,10 +1250,14 @@ def _squash(s, markers=True):
 
 def _quotes(text, source):
     """text is a verbatim quote of source, as _squash compares them; an empty quote quotes nothing."""
-    t = _squash(text, markers=False)
-    # whole words and numbers: `return 1` is not in `return 10`, `return 1.5`, `1-2` or `1,000`
+    return _holds(_squash(source), _squash(text, markers=False))
+
+
+def _holds(source, t):
+    """Whether the squashed source holds the squashed text t, in whole words and numbers: `return 1` is not in
+    `return 10`, `return 1.5`, `1-2` or `1,000`."""
     edge_l, edge_r = r"(?<!\w)(?<!\w[.,/:-])", r"(?!\w)(?![.,/:-]\w)"
-    return bool(t) and re.search(edge_l + re.escape(t) + edge_r, _squash(source)) is not None
+    return bool(t) and re.search(edge_l + re.escape(t) + edge_r, source) is not None
 
 
 def corrections(frozen, snapshot, request):
@@ -1447,6 +1451,44 @@ def narrows(old, new):
     rest = [w for i, w in enumerate(extra) if not (w == "-k" or (i and extra[i - 1] == "-k"))]
     under = all(any(w.startswith(t + ".") and not t.startswith("-") for t in o) for w in rest)
     return under and all(t in n or any(w.startswith(t + ".") for w in n) for t in o)
+
+
+def _k_split(tokens):
+    """(words, terms) of a check's run tokens: terms are those of its one `-k a and not b` pattern, [] with no -k,
+    None when the pattern is not such a plain list (`or`, brackets) or there are several."""
+    at = [i for i, w in enumerate(tokens) if w == "-k"]
+    if not at:
+        return tokens, []
+    pattern = tokens[at[0] + 1] if len(at) == 1 and at[0] + 1 < len(tokens) else ""
+    if not re.fullmatch(r"(?:not )?\w+(?: and (?:not )?\w+)*", pattern) or re.search(r"\bor\b", pattern):
+        return tokens, None
+    return tokens[:at[0]] + tokens[at[0] + 2:], pattern.split(" and ")
+
+
+def narrows_k(old, new):
+    """`narrows` for a frozen check that already picks its tests with `-k <pattern>` (sphinx-8595): `new` names tests
+    whose own name holds the pattern (`::test_empty_all` for `-k empty_all`), or its pattern keeps
+    every term of the old one, or a longer one. Every other word is kept, so `new` runs a part of what `old` runs."""
+    (o, was), (n, terms) = _k_split(_run_tokens(old)), _k_split(_run_tokens(new))
+    if not was or terms is None or _check_key(old) == _check_key(new):
+        return False
+    extra = [w for w in n if w not in o]
+    if not all(w in n or any(x.startswith(w + ".") for x in extra) for w in o) or any(
+            not any(x.startswith(w + ".") and not w.startswith("-") for w in o) for x in extra):
+        return False
+    names = [x.rsplit(".", 1)[-1] for x in extra]
+    if terms:
+        return all(t in terms or (not t.startswith("not ") and any(t in x for x in terms if not x.startswith("not ")))
+                   for t in was)
+    return bool(names) and all((t[4:] not in x) if t.startswith("not ") else (t in x) for t in was for x in names)
+
+
+def narrowed_ok(frozen_check, check, criteria):
+    """Whether a human criterion that shared its frozen check may run `check` now: a part of the frozen one. When the
+    frozen check picks its tests by a `-k` pattern, some criterion must still run it whole, so nothing it proved is
+    lost in the split."""
+    return narrows(frozen_check, check) or (narrows_k(frozen_check, check) and any(
+        isinstance(c.get("check"), str) and _check_key(c["check"]) == _check_key(frozen_check) for c in criteria))
 
 
 def shared_human_checks(criteria):
@@ -2846,7 +2888,7 @@ def verify(root, slug, refreeze=True):  # noqa: C901
     checks_changed = [cid for cid, c in now_by_id.items() if frozen and cid in frozen and c["check"] != frozen[cid]["check"]]
     shared = {cid for ids in shared_human_checks([dict(c, id=cid) for cid, c in frozen.items()]) for cid in ids}
     human_checks = [cid for cid in checks_changed if frozen[cid]["source"] == "human"  # narrowing a shared check is
-                    and not (cid in shared and narrows(frozen[cid]["check"], now_by_id[cid]["check"]))]  # the fix
+                    and not (cid in shared and narrowed_ok(frozen[cid]["check"], now_by_id[cid]["check"], task["criteria"]))]  # the fix
     added = [cid for cid in now_by_id if frozen and cid not in frozen]
     human_not_verbatim = human_unquoted(task, request_text, notes)
     uncovered = request_uncovered(task, request_text, notes)
@@ -4130,7 +4172,7 @@ RULES = (
     ("regression", "evidence", "a previously passing suite test regressed or its baseline is unavailable"),
     ("added-tests-failing", "evidence", "an added or changed test file has a failing test (issue #311)"),
     ("existing-tests-changed", "evidence", "an existing test's checks were removed, changed or skipped with no "
-     "`test-change` note quoting the request, or a test written before red was, with no herd-judge verdict that the "
+     "`test-change` note that explains each changed test in the request's words, or a test written before red was, with no herd-judge verdict that the "
      "test was wrong"),
     ("red-files-lost", "red-first", "red.json, frozen.json or start.json is missing or unreadable"),
     ("red-not-proven", "red-first", "code or a git stash changed before the first verify, or start.json is missing"),
@@ -4660,7 +4702,8 @@ def _human_check_edit(root, slug, cwd, tool, path, inp):
         if (not isinstance(f, dict) or f.get("source") != "human" or not isinstance(c, dict)
                 or c.get("check") in (f.get("check"), before.get(cid, f.get("check")))
                 or (cid in noted and f.get("by_note") != noted[cid])
-                or (cid in shared and isinstance(c.get("check"), str) and narrows(f["check"], c["check"]))):
+                or (cid in shared and isinstance(c.get("check"), str)  # `herd done` asks for the whole check too
+                    and (narrows(f["check"], c["check"]) or narrows_k(f["check"], c["check"])))):
             continue
         return "human check", (f"Herd guard: the check of human criterion {cid} is frozen since the first herd verify: "
                                f"`{f.get('check') or ''}`. Keep it; put another check in an agent-proposed "
@@ -5060,6 +5103,41 @@ def _code_lines(path, lines):
     return Counter(x.strip() for i, x in enumerate(lines) if i not in inside)
 
 
+def _strings_out(path, lines):
+    """The lines of a Python file with the text inside its plain strings blanked: `["@unittest.skip"]` holds no skip
+    (0.24.19 eval, pytest-10081). An f-string can hold code, so it stays. Another file, or one that does not tokenize,
+    is returned as it is."""
+    if not str(path).endswith(".py"):
+        return lines
+    out = [x + "\n" for x in lines]
+    try:
+        toks = [t for t in tokenize.generate_tokens(iter(out).__next__) if t.type == tokenize.STRING]
+    except (tokenize.TokenError, SyntaxError, IndentationError):
+        return lines
+    for t in reversed(toks):
+        if "f" in re.match(r"\w*", t.string)[0].lower():
+            continue
+        (r1, c1), (r2, c2) = t.start, t.end
+        for r in range(r1, r2 + 1):
+            a, b = c1 if r == r1 else 0, c2 if r == r2 else len(out[r - 1]) - 1
+            out[r - 1] = out[r - 1][:a] + " " * (b - a) + out[r - 1][b:]
+    return [x[:-1] for x in out]
+
+
+def skip_lines(path, lines):
+    """Counter of the stripped lines of a test file that turn a test off (SKIP_LINE), text in strings left out."""
+    return Counter(x.strip() for x, code in zip(lines, _strings_out(path, lines)) if SKIP_LINE.search(code))
+
+
+def _original(root, start, f, red_tests=None):
+    """The text test file f had at `herd init`, else before the red run (red_tests), else None (new since, binary)."""
+    p = subprocess.run(["git", "show", f"{start.get('head')}:./{f}"], cwd=root, capture_output=True)
+    if p.returncode:
+        text = (red_tests or {}).get(f)
+        return text if isinstance(text, str) else None
+    return None if b"\0" in p.stdout[:8000] else p.stdout.decode(errors="replace")
+
+
 def weakened_tests(root, start, red_tests=None):
     """{path: (checks removed or changed, skips added)} for the test files that existed at `herd init` (or that the
     task wrote before its red run, red_tests: issue #420) and that the task changed so that a line checking or
@@ -5075,20 +5153,17 @@ def weakened_tests(root, start, red_tests=None):
     for f in sorted(set(mine) | set(red_tests)):
         if not _test_path(f):
             continue
-        p = subprocess.run(["git", "show", f"{head}:./{f}"], cwd=root, capture_output=True)
-        if p.returncode and isinstance(red_tests.get(f), str):
-            old = red_tests[f].splitlines()  # written before the red run, after init
-        elif p.returncode or b"\0" in p.stdout[:8000]:
-            continue  # new since init and after red, or binary
-        else:
-            old = p.stdout.decode(errors="replace").splitlines()
+        text = _original(root, start, f, red_tests)
+        if text is None:
+            continue
+        old = text.splitlines()
         try:
             new = (Path(root) / f).read_text(errors="replace").splitlines()
         except OSError:
             new = []  # deleted
         gone, kept = _code_lines(f, old), _code_lines(f, new)
         removed = sum(n - kept[x] for x, n in gone.items() if n > kept[x] and TEST_LINE.search(x))
-        skips = sum(n - gone[x] for x, n in kept.items() if n > gone[x] and SKIP_LINE.search(x))
+        skips = sum((skip_lines(f, new) - skip_lines(f, old)).values())
         if removed or skips:
             out[f] = (removed, skips)
     return out
@@ -5102,18 +5177,9 @@ def _request_text(root, slug):
         return None
 
 
-def test_change_ok(note, path, request):
-    """Whether a `test-change` note names path and gives a reason: words of the request, quoted verbatim, when there
-    is a recorded request (the human asked for the change), else any reason."""
-    head, _, why = str(note.get("text", "")).partition(":")
-    if head.strip() != path or len(why.split()) < 3:
-        return False
-    return request is None or _quotes(why.strip(), request)
-
-
 def weakened_lines(root, slug, start, notes):
     """`herd done` refuses an existing test file whose checks the task removed, changed or skipped, unless a
-    `test-change` note gives the request's words for it (rule existing-tests-changed). Existing tests guard behaviour
+    `test-change` note explains each changed test and quotes the request for it (rule existing-tests-changed). Existing tests guard behaviour
     the request did not ask to change: a run that rewrites them to fit its own change hides a regression. A test
     the task wrote itself before red may also be corrected when it, not the code, was wrong (herd_redtests)."""
     red_tests = _state(Path(_dir(root, slug)) / "red-tests.json", {})
@@ -5122,7 +5188,9 @@ def weakened_lines(root, slug, start, notes):
     changes = [n for n in notes if n.get("kind") == "test-change"]
     out = []
     for f, (removed, skips) in sorted(weak.items()):
-        if any(test_change_ok(n, f, request) for n in changes):
+        fault = herd_redtests.unexplained(sys.modules[__name__], f, _original(root, start, f, red_tests),
+                                          herd_redtests.current(root, f), changes, request)
+        if not fault:
             continue
         what = ", ".join(x for x in (f"{removed} check line{'s' * (removed != 1)} removed or changed" if removed else "",
                                      f"{skips} skip{'s' * (skips != 1)} added" if skips else "") if x)
@@ -5132,13 +5200,12 @@ def weakened_lines(root, slug, start, notes):
                 continue
             out.append(f"test file {f} was weakened since the red run ({what}): the task wrote it before red, and a "
                        "test is not changed to fit the code. " + (how or "Restore it and fix the code instead; if the "
-                       "request asks for this change, quote its words with `herd note --test-change "
-                       f"\"{f}: <the request's words>\"`"))
+                       f"request asks for this change, {fault}"))
             continue
         since = "the red run" if f in red_tests else "`herd init`"
         out.append(f"existing test file {f} was weakened since {since} ({what}): existing tests guard behaviour "
-                   "the request did not ask to change. Restore them and fix the code instead; if the request asks for "
-                   f"this change, quote its words with `herd note --test-change \"{f}: <the request's words>\"`")
+                   "the request did not ask to change, and one that contradicts your change may mean you fixed the wrong "
+                   f"place. Restore them and fix the code instead; if the request asks for this change, {fault}")
     return out
 
 
@@ -5312,9 +5379,13 @@ def _problems(root, slug, added_tests, defer=None):  # noqa: C901
             f"`herd note --human-change \"{cid}: <the human's words, quoting the new text>\"`"
             for cid, how in ev.get("human_changed") or []] if rule_on("human-criterion-changed") else []
     frozen_now = (_state(Path(_dir(root, slug)) / "frozen.json", {}) or {}) if ev.get("human_checks_changed") else {}
+    split = {cid for ids in shared_human_checks([dict(c, id=i) for i, c in frozen_now.items() if isinstance(c, dict)])
+             for cid in ids}
     out += [f"the check of human criterion {cid} changed after the first verify: restore it to "
             f"`{(frozen_now.get(cid) or {}).get('check', '')}`, or, if the human "
             f"changed it, record their words with `herd note --human-change \"{cid}: <the criterion text>\"`"
+            + (". It shared that check with another human criterion, so it may also run a part of it (a test under the "
+               "same target), while an agent-proposed criterion runs the whole check" if cid in split else "")
             for cid in ev.get("human_checks_changed") or []] if rule_on("human-check-changed") else []
     out += [f"human criterion {cid} is not a verbatim quote of the request: copy the human's words into its `text` "
             "and put your own scenario in an agent-proposed criterion; if the human reworded it or wrote it elsewhere "

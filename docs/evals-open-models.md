@@ -73,6 +73,8 @@ can still be the server's doing (a tool call it lost or cut): read the end of `r
   model designed a task from the session log, and a setting matches any model id that contains it. Without this,
   Herd asks for a Sonnet design and a Haiku build (the fixtures pin Haiku), and `herd done` refuses a design made on
   another model. `task_init` stops before that step; the other evals do not.
+- A second run of the same eval on the same Herd version is refused, to keep the first result: add `--overwrite` to
+  replace it, or give another `--results` folder.
 - `--results` keeps the result out of `evals/results/`, which holds the Claude baselines.
 - Every eval run starts with `--strict-mcp-config`: no MCP servers, so the claude.ai connectors you may have signed
   in to add no tool definitions to a small context.

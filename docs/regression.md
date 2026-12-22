@@ -56,6 +56,13 @@ change breaks such a test too, it counts as already failing, so give it a fixtur
 cannot list the start commit's tests, or more than 200 would need a rerun, it runs the whole suite there instead.
 A test that passes alone but fails in the full run (or the reverse) is compared by its result alone.
 
+Plain `pytest` stops with exit 2 and reports no test when it cannot collect one file (the sandbox will not let it read
+a `.env`, a test module needs a missing package). Then Herd lists the test files pytest can name on the current
+checkout and on the start commit, runs them by name on both, past collection errors, and compares every test. A file
+that loads at start and not now loses its passing tests, so it refuses. The report names the files that load in
+neither, which are not compared. Doctests in other files do not run then. When no file can be named, a run gives no
+report, or no test passes at start, the refusal stays. In test ids, the checkout's own path reads `<checkout>`.
+
 Three things keep `herd done` from repeating work. Its evidence rules run before the task's added or changed test
 files, the slowest rule, so a refusal for a changed check comes at once; and those files do not run again after
 the suite, which already ran them. Before the whole suite, the suite's test files under 32 KB whose text names a

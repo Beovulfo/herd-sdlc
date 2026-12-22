@@ -503,7 +503,11 @@ def install_venv(run_dir, info, ns, env):
     if bad:
         raise ValueError("the instance venv holds a hidden verifier or probe: " + ", ".join(bad))
     site = next(p for p in sorted(venv_copy.glob("lib/python*/site-packages")) if p.is_dir())
-    (site / "zz_run_work.pth").write_text(f"import sys; sys.path.insert(0, {str(work / _work_source(info, work))!r})\n")
+    # ahead of site-packages but after PYTHONPATH: Herd runs its start commit's checkout with that checkout first on
+    # PYTHONPATH, and inserting at 0 made it import the changed work/ instead (found on 0.24.15)
+    (site / "zz_run_work.pth").write_text(
+        "import os, sys; sys.path.insert(len([p for p in os.environ.get('PYTHONPATH', '').split(os.pathsep) if p]), "
+        f"{str(work / _work_source(info, work))!r})\n")
     package, version = info.get("package"), info.get("version")
     if version and _relative_inside(package) and (work / package).is_dir() and not os.path.lexists(work / package / "_version.py"):
         (work / package / "_version.py").write_text(f"version = {json.dumps(version)}\n__version__ = version\n"

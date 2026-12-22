@@ -2,6 +2,14 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.24.17
+
+- A bug report's environment lines are no longer read as success criteria. Herd took the first list after an
+  `Expected behavior` heading, so when that section was one sentence, the "- OS: Mac" list of the next section became
+  human criteria that no check can prove (sphinx-8595, refused in every run). An `Expected` section now ends at a
+  report section called Environment, System info, Version info, Your project, Screenshots or Additional context. A list
+  under `Success criteria` or `Acceptance criteria` is read as before, and so is a list after any other line.
+
 ## 0.24.16
 
 Six of the correct fixes `herd done` refused in the 0.24.15 eval, traced in their transcripts. No refusal is dropped:

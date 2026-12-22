@@ -1295,6 +1295,12 @@ def human_unquoted(task, request, notes=()):
 
 CRITERIA_HEADING = re.compile(r"(?:#{1,6}[ \t]+)?[*_]*(?:(?:success|acceptance)[ \t]+criteria|expected"
                               r"(?:[ \t]+(?:behaviou?r|results?|outcome))?)[*_]*[ \t]*:?[*_]*[ \t]*", re.I)
+# A bug report template's next section, seen while no item of an `Expected behavior` section has come yet: what follows
+# describes the reporter's machine or project ("- OS: Mac"), not the wanted behaviour (sphinx-8595). Only these names
+# end the section, so an unknown line before a list still reads as an intro and its items still count.
+REPORT_HEADING = re.compile(r"[*_]*(?:environment(?:[ \t]+(?:info(?:rmation)?|details?))?|(?:system|version)[ \t]+"
+                            r"info(?:rmation)?|your[ \t]+(?:project|environment)|screenshots?|additional[ \t]+context)"
+                            r"[*_]*[ \t]*:?[*_]*", re.I)
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[^a-z\s])")  # a sentence ends at . ! or ? before a word that is not lower case
 LIST_ITEM = re.compile(r"(?:[-*+]|\d+[.)])[ \t]+(.*)")
 
@@ -1307,17 +1313,18 @@ SPEC_HEADING = re.compile(r"#{1,6}[ \t]+[*_]*(?:behaviou?rs?|exact[ \t]+output|r
 def request_items(request, heading=None):
     """The items listed under a `Success criteria` or `Acceptance criteria` heading of the request (a Markdown
     heading, a bold line or a line ending in a colon), each with its wrapped and indented lines joined. An intro line
-    may come first; the list ends at the next heading or at an unindented line after it that is not an item. []
-    when the request lists none. heading: another test of the heading line (spec_items)."""
-    items, inside = [], False
+    may come first; the list ends at the next heading or at an unindented line after it that is not an item. An
+    `Expected` section also ends at a bug report's own next section (REPORT_HEADING). [] when the request lists none.
+    heading: another test of the heading line (spec_items)."""
+    items, inside, expected = [], False, False
     for line in (request or "").splitlines():
         if heading(line.strip()) if heading else CRITERIA_HEADING.fullmatch(line.strip()):
-            inside = True
+            inside, expected = True, heading is None and "expected" in line.lower()
             continue
         if not inside or not line.strip():
             continue
         item = LIST_ITEM.fullmatch(line.strip())
-        if line.lstrip().startswith("#"):
+        if line.lstrip().startswith("#") or expected and REPORT_HEADING.fullmatch(line.strip()):
             inside = False
         elif item and not line[0].isspace():
             items.append(item.group(1).strip())

@@ -181,11 +181,30 @@ def routes(run):
     return out
 
 
+def swe_result(proc):
+    """Keep the original score and a separate, structured description of the pytest run."""
+    if proc.returncode:
+        return {"passed": False, "result": "verifier refused", "verifier": {"status": "verifier_refused"}}
+    out = proc.stdout.strip()
+    data = next((line.removeprefix("SWE_DIAG ") for line in proc.stderr.splitlines()
+                 if line.startswith("SWE_DIAG ")), "null")
+    try:
+        diag = json.loads(data)
+    except ValueError:
+        diag = None
+    if not isinstance(diag, dict) or not isinstance(diag.get("status"), str):
+        diag = {"status": "missing_diagnostics"}
+    return {"passed": " resolved=yes " in f" {out} ", "result": out, "verifier": diag}
+
+
 def verify(block, work, ident, timeout=3600):
     task, script, _, extra = REPO_BLOCKS[block]
     folder = ROOT / "examples" / task
-    r = subprocess.run([sys.executable, script, str(work), ident, *extra], cwd=folder, capture_output=True,
+    env = dict(os.environ, HERD_SWE_DIAGNOSTICS="1") if task == "swe-verified" else None
+    r = subprocess.run([sys.executable, script, str(work), ident, *extra], cwd=folder, capture_output=True, env=env,
                        text=True, timeout=max(timeout, 1800))
+    if task == "swe-verified":
+        return swe_result(r)
     if r.returncode:
         return {"passed": False, "result": f"verifier refused: {r.stderr.strip()[:200]}"}
     out = r.stdout.strip()
@@ -268,6 +287,13 @@ def run_instance(ns, block, entry, base, budget, version, env):
         if rec["min"] is None:
             rec["min"] = round((time.monotonic() - start) / 60, 2)
         rec.update(verify(block, run_dir / "work", entry["id"], ns.timeout))
+        if "verifier" in rec:
+            calls = run.tool_calls()
+            rec["steps"] = {verb: sum(herd_command(c) == verb for c in calls)
+                            for verb in ("init", "verify", "done")}
+            rec["signals"] = [s for s in ("read-only file system", "existing-tests-changed", "test-change",
+                                           "no module named", "permission denied", "existing test regressed")
+                              if any(s in c["result"].lower() for c in calls)]
         skip_herd(rec)
         records.append(rec)
     return records

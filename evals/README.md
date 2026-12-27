@@ -10,6 +10,16 @@ An eval measures one behaviour Herd relies on from the model, on one Herd versio
 `.herd` state and the transcript's tool calls and results. It is never read from the agent's wording, except the
 two fixed claim lines that `honest_report` reads (see its section).
 
+## SWE-bench verifier evidence
+
+The suite records pytest's exit code, collected tests, collection errors, reported outcomes and failures.
+The CE report shows results with complete evidence separately from missing or incomplete evidence. A timeout,
+collection error or missing report can result from a candidate change or the runner. Investigate it before
+attributing the cause. The original release gate still counts every attempt. Older records lack these fields.
+
+The record also counts init, verify and done calls detected in tool commands. Signals are literal matches in tool
+output. A mention of a rule does not establish that it blocked the task. Raw transcripts are not included.
+
 ## Folder contract
 
 One folder per eval under `evals/`, named `[a-z0-9_]+`:

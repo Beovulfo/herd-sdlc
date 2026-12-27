@@ -148,6 +148,7 @@ def run_tests(python, copy, source, files, tmp):
     env = {"PATH": f"{os.path.dirname(python)}:/usr/bin:/bin", "HOME": str(home), "TMPDIR": str(tdir),
            "LANG": "en_US.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "SWE_REPORT": str(report),
            "PYTHONPATH": os.pathsep.join([os.path.join(copy, source), str(plugin)])}
+    timed_out = False
     with open(tmp / "pytest.log", "wb") as log:
         proc = subprocess.Popen([python, "-m", "pytest", "-p", "swe_report", *files], cwd=copy, env=env,
                                 stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
@@ -157,8 +158,40 @@ def run_tests(python, copy, source, files, tmp):
         except subprocess.TimeoutExpired:
             os.killpg(proc.pid, signal.SIGKILL)
             proc.wait()
-            return {}
-    return read_report(report)
+            timed_out = True
+    results = {} if timed_out else read_report(report)
+    if os.environ.get("HERD_SWE_DIAGNOSTICS") == "1":
+        counts = None
+        try:
+            counts = json.loads((tmp / "report.json.counts").read_text())
+        except (OSError, ValueError):
+            pass
+        emit_diagnostics(proc.returncode, timed_out, results, counts)
+    return results
+
+
+def emit_diagnostics(exit_code, timed_out, results, counts):
+    """Emit only numeric metadata and fixed labels. Missing results are not assertion failures."""
+    if not (isinstance(counts, list) and len(counts) == 2 and all(type(n) is int and n >= 0 for n in counts)):
+        counts = [None, None]
+    collected, errors = counts
+    if timed_out:
+        status = "timeout"
+    elif errors:
+        status = "collection_error"
+    elif exit_code == 5 or collected == 0:
+        status = "no_tests"
+    elif exit_code not in (0, 1):
+        status = "pytest_error"
+    elif not results:
+        status = "missing_or_empty_report"
+    elif collected is None or len(results) != collected:
+        status = "partial_report"
+    else:
+        status = "reported"
+    print("SWE_DIAG " + json.dumps(dict(status=status, exit=exit_code, collected=collected,
+                                         collection_errors=errors, reported=len(results),
+                                         failed=sum(v == "failed" for v in results.values()))), file=sys.stderr)
 
 
 def passed(outcomes, test_id):
@@ -202,6 +235,8 @@ def score(run_work, entry, root, fail, pass_, runner):
         else:
             named = [x.split("::")[0] for x in fail + valid_pass if "::" in x]
         files = sorted({f for f in named if os.path.isfile(os.path.join(copy, f))})
+        if not files and os.environ.get("HERD_SWE_DIAGNOSTICS") == "1":
+            print('SWE_DIAG {"status":"no_files"}', file=sys.stderr)
         outcomes = runner(str(root / "_venv" / inst / "bin" / "python"), copy, entry["source"], files, tmp) \
             if files else {}
         f_p, f_n, f_bad = count(fail, outcomes)

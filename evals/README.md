@@ -132,3 +132,12 @@ This README names no eval. Each eval's notes (what it measures, its verdicts, it
 Recorded fixtures are generic. A recorded run may hold only the `.herd` files its scorer reads: `.herd/.../task.toml`,
 a hand-made `.herd/.../evidence.md`, or a hand-made `.herd/active` (the `.gitignore` allows them). A hand-made generic
 fixture may hold more (`evidence.json` and so on). A run copied from a real run is checked for private data first.
+
+## Accepted misses
+
+Suite records count successful reviewer calls observed in the tool log. For an accepted failure inspect
+`failing`, `audit.tasks` and `audit.python_changes`. The latter contains at most 64 KiB of Python diff
+from regular files up to 1 MiB each. Treat this as internal evidence and inspect it for sensitive data
+before sharing. The task summary preserves criteria, check statuses and the local suite result for each
+missed test ID. An absent ID can mean a hidden test, missing evidence or a different naming convention.
+On history cases `audit.repeat` records a second score of the same workspace. Only the original counts.

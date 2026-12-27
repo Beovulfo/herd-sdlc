@@ -2,6 +2,11 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.24.22
+
+The full Claude run skill requests a read-only independent review of fix and standard criteria before building.
+The reviewer proposes counterexamples. Other hosts explicitly identify self-review. Acceptance rules stay unchanged.
+
 ## 0.24.20
 
 The one false done of the 0.24.19 baseline, and two refusals of correct fixes (`evals/results/0.24.19/BASELINE.md`).

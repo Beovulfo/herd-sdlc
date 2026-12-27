@@ -1,0 +1,26 @@
+name: SWE-bench Ubuntu controls
+on:
+  push:
+    branches: [eval/ubuntu-swe-control]
+permissions:
+  contents: read
+jobs:
+  control:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: |
+          python3 -m pip install uv
+          cd examples/swe-verified
+          for i in 1 2 3; do
+            python3 prefetch.py && break
+            [ "$i" -lt 3 ] || exit 1
+            sleep 15
+          done
+          SWE_REQUIRE_CACHE=1 python3 -m unittest -v test_swe.TestScoring.test_gold_patch_resolves_and_base_does_not

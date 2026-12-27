@@ -186,6 +186,11 @@ def verify(block, work, ident, timeout=3600):
     folder = ROOT / "examples" / task
     r = subprocess.run([sys.executable, script, str(work), ident, *extra], cwd=folder, capture_output=True,
                        text=True, timeout=max(timeout, 1800))
+    if task == "swe-verified" and os.environ.get("HERD_SWE_DIAGNOSTICS") == "1":
+        diag = next((json.loads(line[9:]) for line in r.stderr.splitlines() if line.startswith("SWE_DIAG ")),
+                    {"status": "verifier_refused" if r.returncode else "missing_diagnostics"})
+        return {"passed": r.returncode == 0 and " resolved=yes " in f" {r.stdout.strip()} ",
+                "result": r.stdout.strip() if not r.returncode else "verifier refused", "verifier": diag}
     if r.returncode:
         return {"passed": False, "result": f"verifier refused: {r.stderr.strip()[:200]}"}
     out = r.stdout.strip()
@@ -268,6 +273,13 @@ def run_instance(ns, block, entry, base, budget, version, env):
         if rec["min"] is None:
             rec["min"] = round((time.monotonic() - start) / 60, 2)
         rec.update(verify(block, run_dir / "work", entry["id"], ns.timeout))
+        if "verifier" in rec:
+            calls = run.tool_calls()
+            rec["steps"] = {verb: sum(herd_command(c) == verb for c in calls)
+                            for verb in ("init", "verify", "done")}
+            rec["signals"] = [s for s in ("read-only file system", "existing-tests-changed", "test-change",
+                                           "no module named", "permission denied", "existing test regressed")
+                              if any(s in c["result"].lower() for c in calls)]
         skip_herd(rec)
         records.append(rec)
     return records

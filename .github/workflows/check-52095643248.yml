@@ -1,0 +1,41 @@
+name: Verify the 0.24.20 evaluation artifact
+on:
+  push:
+    branches: [eval/check-52095643248]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 52095643248
+          github-token: ${{ github.token }}
+          name: ce-baseline-0.24.20-c8bc1342528f799566e329e0226a88f5c59a11bb
+          path: evals/results/0.24.20
+      - name: Verify the records and reproduce the report offline
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, subprocess
+          from collections import Counter
+          p = pathlib.Path('evals/results/0.24.20')
+          original = (p/'report.md').read_text()
+          result = subprocess.run(['python3','evals/release_gate.py',str(p),'0.24.20'])
+          assert result.returncode == 1
+          report = (p/'report.md').read_text()
+          assert report.replace(str(p)+'/', '') == original.replace(str(p)+'/', '')
+          print(report)
+          for f in sorted(p.glob('suite-*.jsonl')):
+              rows=[json.loads(l) for l in f.read_text().splitlines()]
+              print('Summary', f.name, Counter((r['ended'], r['herd_used'], r['passed'],r['herd_done']) for r in rows))
+              for r in rows:
+                  if r['herd_done'] and not r['passed']:
+                      print('False done',r['instance'],r['rep'],r.get('target'),r.get('kept'),r.get('tests_weakened'))
+                  r.pop('root',None)
+                  print('RECORD', f.name, json.dumps(r,sort_keys=True,separators=(',',':')))
+          PY

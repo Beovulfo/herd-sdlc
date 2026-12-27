@@ -343,6 +343,21 @@ class TestPrefetch(Fixture):
 
 
 class TestScoring(Fixture):
+    def test_scoring_copy_leaves_import_caches_in_original_workspace(self):
+        files = {"tests/conftest.py": "# test setup", "tests/__pycache__/conftest.pyc": "stale",
+                 ".pytest_cache/v/cache/nodeids": "[]", "src/pkg/__pycache__/mod.pyc": "old",
+                 "tests/.pytest_cache/sample": "old", "tests/untracked.py": "# candidate test"}
+        self.write(self.origin, files)
+        copy = self.tmp / "copy"
+        swe_verify.copy_work(self.origin, copy)
+        for name, contents in files.items():
+            self.assertEqual((self.origin / name).read_text(), contents)
+            if name.endswith(".py"):
+                self.assertEqual((copy / name).read_text(), contents)
+            else:
+                self.assertFalse((copy / name).exists(), name)
+        self.assertFalse((copy / ".git/index").exists())
+
     def test_version_file_replaces_a_link_and_leaves_its_target(self):
         outside = self.tmp / "outside.py"
         outside.write_text("keep\n")

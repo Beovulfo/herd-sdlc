@@ -1,0 +1,23 @@
+name: Recheck archived gate
+on:
+  push:
+    branches: [eval/verify-archive-52133254466]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from evals import release_gate,ce
+          p=Path("evals/results/0.24.20/ubuntu-52133254466")
+          before=(p/"report.md").read_text()
+          assert release_gate.main(p,"0.24.20")==1
+          assert (p/"report.md").read_text().strip()==before.strip()
+          assert ce.default_baseline() and all(f.parent.name=="0.24.19" for f in ce.default_baseline())
+          PY

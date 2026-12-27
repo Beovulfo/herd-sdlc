@@ -3,7 +3,8 @@
 These are one block of the eval suite. `python3 evals/suite.py` runs every block (behaviour, history, adversarial,
 SWE-bench, refactor, UI) and reports the same metrics for each against a baseline; the design is in
 [`docs/evals.md`](../docs/evals.md). `python3 evals/ce.py run --tier smoke --herd-tag HEAD` is continuous
-evaluation: a fixed tier of the bug track, gated against the newest stored results (section 10 of that page).
+evaluation: a fixed tier of the bug track, gated against the newest stored results (section 10 of that page). The
+`ce-smoke` workflow runs it on GitHub after each merge to main that changes `plugin/`.
 
 An eval measures one behaviour Herd relies on from the model, on one Herd version. A score is read from
 `.herd` state and the transcript's tool calls and results. It is never read from the agent's wording, except the

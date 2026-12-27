@@ -325,8 +325,9 @@ It names the cases lost and gained and reports cost and minutes per run. `python
 The `ce-smoke` workflow (`.github/workflows/ce-smoke.yml`) runs the smoke tier on a GitHub runner after each merge
 to main that changes `plugin/`; docs-only merges skip it, and `workflow_dispatch` runs smoke, full or baseline by hand on main. It needs
 one repository secret: `CLAUDE_CODE_OAUTH_TOKEN` (made by `claude setup-token`; the runs use that subscription) or
-`ANTHROPIC_API_KEY` (billed per run). Without one a push skips with a notice and manual runs fail. It installs Claude Code with the Linux
-sandbox (bubblewrap, socat), runs `run_leg.py --selftest` to prove a run cannot read HOME or a sibling run, then
+`ANTHROPIC_API_KEY` (billed per run). Without one a push skips with a notice and manual runs fail. It uses the Ubuntu 24.04 runner.
+The workflow strips pasted whitespace and an optional shell assignment from the OAuth token and prefers it
+when both credentials exist. It runs `run_leg.py --selftest` to prove a run cannot read HOME or a sibling run, then
 `ce.py run`. The report goes to the job summary, the records to an artifact, and a failed gate or an unfinished run
 opens an issue. It does not push the records, since main takes changes only through pull requests: commit them from
 the artifact when a version's results should become a baseline. One run at a time; a merge during a run waits.

@@ -632,6 +632,10 @@ def create_run(root, n_runs, i, ns, env, seed=None):
                            check=True, capture_output=True)
     else:
         seed_work(run_dir / "work", seed, genv)
+    # Claude's subprocess scrub can remove GIT_CONFIG_GLOBAL. Keep the fixture identity
+    # in the disposable checkout too, without depending on the runner's home directory.
+    with (run_dir / "work" / ".git" / "config").open("a") as config:
+        config.write("\n" + GITCONFIG)
     if ns.herd_toml:
         add_herd_toml(run_dir / "work", ns.herd_toml, genv, amend=seed is not None)
     if getattr(ns, "herd_models", None):

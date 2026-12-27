@@ -25,7 +25,7 @@ concurrency:
 jobs:
   ce:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 355
     env:
       TIER: ${{ inputs.tier || 'smoke' }}
@@ -38,23 +38,30 @@ jobs:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
-          if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] || [ -n "$ANTHROPIC_API_KEY" ]; then
-            echo "ok=true" >> "$GITHUB_OUTPUT"
-          else
-            if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
-              echo "::error::Manual evaluation requires Claude credentials"
-              exit 1
-            fi
-            echo "ok=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::CE skipped: add the repository secret CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY"
-          fi
+          python3 - <<'PY'
+          import os, re
+          raw = os.environ.get('CLAUDE_CODE_OAUTH_TOKEN', '').strip()
+          raw = re.sub(r'^(?:export\s+)?CLAUDE_CODE_OAUTH_TOKEN=', '', raw)
+          token = ''.join(raw.strip().strip(chr(34) + chr(39)).split())
+          if token:
+              if not re.fullmatch(r'sk-ant-oat[0-9]+-[A-Za-z0-9_-]+', token):
+                  raise SystemExit('Expected the token from claude setup-token')
+              print('::add-mask::' + token, flush=True)
+          ok = bool(token or os.environ.get('ANTHROPIC_API_KEY'))
+          if not ok:
+              if os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch':
+                  raise SystemExit('Manual evaluation requires Claude credentials')
+              print('::notice::CE skipped because Claude credentials are missing')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              print('ok=' + str(ok).lower(), file=f)
+              print('token=' + token, file=f)
+          PY
       - if: steps.auth.outputs.ok == 'true'
         uses: actions/checkout@v4
         with:
           persist-credentials: false
           fetch-depth: 0  # prefetch.py reads each history case's base and fix commits from this clone
-      # Python and the checkout must sit where the run sandbox lets a run reach them: setup-python installs under
-      # /opt/hostedtoolcache (outside HOME), and the run roots go to /tmp.
+      # Python and the checkout must sit where the run sandbox lets a run reach them: setup-python installs outside HOME, and the run roots go to /tmp.
       - if: steps.auth.outputs.ok == 'true'
         uses: actions/setup-python@v5
         with:
@@ -64,33 +71,38 @@ jobs:
         with:
           node-version: '22'
       - if: steps.auth.outputs.ok == 'true'
-        name: Install Claude Code and its Linux sandbox
+        name: Install Claude Code on Ubuntu
         run: |
           set -euo pipefail
           sudo apt-get update -q
           sudo apt-get install -y -q bubblewrap socat
-          # Ubuntu 24.04 blocks unprivileged user namespaces, which bubblewrap needs
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          bwrap --version
+          # The live self-test below must pass before any cases start.
           npm install -g @anthropic-ai/claude-code
           claude --version
+      - if: steps.auth.outputs.ok == 'true'
+        name: Check the run sandbox hides HOME and sibling runs
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ steps.auth.outputs.token }}
+          ANTHROPIC_API_KEY: ${{ steps.auth.outputs.token == '' && secrets.ANTHROPIC_API_KEY || '' }}
+        run: python3 examples/supermarket-route/verifier/run_leg.py --selftest
       - if: steps.auth.outputs.ok == 'true' && env.TIER == 'baseline'
         name: Prepare the SWE-bench and Herd fixtures
         run: |
           python3 -m pip install uv
-          python3 examples/swe-verified/prefetch.py
+          for attempt in 1 2 3; do
+            python3 examples/swe-verified/prefetch.py && break
+            [ "$attempt" -lt 3 ] || exit 1
+            sleep 15
+          done
           python3 examples/herd-history/prefetch.py
-      - if: steps.auth.outputs.ok == 'true'
-        name: Check the run sandbox hides HOME and sibling runs
-        env:
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: python3 examples/supermarket-route/verifier/run_leg.py --selftest
       - if: steps.auth.outputs.ok == 'true'
         id: ce
         name: Run the tier and gate it
         env:
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ steps.auth.outputs.token }}
+          ANTHROPIC_API_KEY: ${{ steps.auth.outputs.token == '' && secrets.ANTHROPIC_API_KEY || '' }}
         run: |
           set -o pipefail
           version=$(python3 -c 'import json; print(json.load(open("plugin/.claude-plugin/plugin.json"))["version"])')

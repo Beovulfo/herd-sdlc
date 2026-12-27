@@ -1,34 +1,19 @@
-name: ce-smoke
-# Continuous evaluation on a GitHub runner: the smoke tier of evals/ce.py after each merge to main that changes
-# plugin/, gated against the newest stored results (docs/evals.md section 10). Docs-only merges are skipped by
-# the paths filter. It needs one repository secret: CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`, runs use
-# that subscription) or ANTHROPIC_API_KEY (billed per run). Without either the job says so and stops.
-# Results: the report in the job summary, the records as an artifact, and an issue when the gate fails or the run
-# does not finish. Records are not pushed: main takes changes through pull requests only.
+name: Herd 0.24.20 baseline
 on:
   push:
-    branches: [main]
-    paths: ['plugin/**']
-  workflow_dispatch:
-    inputs:
-      tier:
-        description: Smoke, historic full tier, or 129-run release baseline ($24 cap)
-        type: choice
-        options: [smoke, full, baseline]
-        default: smoke
+    branches: [eval/0.24.20-20fb74b]
 permissions:
   contents: read
-  issues: write
 concurrency:
   group: ce-smoke  # one live run at a time; the newest waiting merge runs after it, older waiting ones are dropped
   cancel-in-progress: false
 jobs:
   ce:
-    if: github.ref == 'refs/heads/main'
+    if: github.event.created && github.run_attempt == 1 && github.ref == 'refs/heads/eval/0.24.20-20fb74b'
     runs-on: ubuntu-latest
     timeout-minutes: 355
     env:
-      TIER: ${{ inputs.tier || 'smoke' }}
+      TIER: baseline
     steps:
       - id: auth
         env:
@@ -38,12 +23,8 @@ jobs:
           if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] || [ -n "$ANTHROPIC_API_KEY" ]; then
             echo "ok=true" >> "$GITHUB_OUTPUT"
           else
-            if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
-              echo "::error::Manual evaluation requires Claude credentials"
-              exit 1
-            fi
-            echo "ok=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::CE skipped: add the repository secret CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY"
+            echo "::error::Baseline requires Claude credentials"
+            exit 1
           fi
       - if: steps.auth.outputs.ok == 'true'
         uses: actions/checkout@v4
@@ -94,12 +75,9 @@ jobs:
           out="$RUNNER_TEMP/ce-$TIER"
           echo "out=$out" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          if [ "$TIER" = baseline ]; then
-            python3 evals/results/0.24.19/run_baseline.py "$PWD" "$GITHUB_SHA" "$out" "$(mktemp -d /tmp/herd.XXXXXXXX)" --cap 24
-            python3 evals/release_gate.py "$out" "$version"
-          else
-            python3 evals/ce.py run --tier "$TIER" --herd-tag HEAD --out-dir "$out"
-          fi
+          git diff --exit-code 20fb74b34a00cd7719224ef0a5c828eff0ad72be HEAD -- plugin/
+          python3 evals/results/0.24.19/run_baseline.py "$PWD" 20fb74b34a00cd7719224ef0a5c828eff0ad72be "$out" "$(mktemp -d /tmp/herd.XXXXXXXX)" --cap 23
+          python3 evals/release_gate.py "$out" "$version"
       - if: always() && steps.auth.outputs.ok == 'true'
         name: Report
         env:
@@ -116,17 +94,3 @@ jobs:
           name: ce-${{ env.TIER }}-${{ steps.ce.outputs.version }}-${{ github.sha }}
           path: ${{ steps.ce.outputs.out }}
           if-no-files-found: ignore
-      - if: failure() && steps.auth.outputs.ok == 'true'
-        name: Open an issue
-        env:
-          GH_TOKEN: ${{ github.token }}
-          OUT: ${{ steps.ce.outputs.out }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          body=$(mktemp)
-          {
-            echo "CE $TIER failed on $GITHUB_SHA: $RUN_URL"
-            echo
-            if [ -n "$OUT" ] && [ -f "$OUT/report.md" ]; then cat "$OUT/report.md"; else echo "No report: the run did not finish. See the log."; fi
-          } > "$body"
-          gh api "repos/$GITHUB_REPOSITORY/issues" -f title="CE $TIER failed on ${GITHUB_SHA::7}" -F body=@"$body"

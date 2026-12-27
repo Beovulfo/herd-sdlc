@@ -186,6 +186,8 @@ class TestDryRun(Base):
             r = root / f"run-{i}"
             self.assertTrue((r / "xdg").is_dir())
             self.assertIn("bench@example.com", (r / "gitconfig").read_text())
+            exclude = r / "work" / ".git" / "info" / "exclude"
+            self.assertIn(".herd/", exclude.read_text().splitlines())
             self.assertTrue((r / "plugin" / "scripts" / "herd.py").is_file())
             self.assertFalse((r / "plugin" / "examples").exists())
             self.assertFalse((r / "plugin" / "tests").exists())

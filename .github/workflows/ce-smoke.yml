@@ -29,6 +29,9 @@ jobs:
     timeout-minutes: 355
     env:
       TIER: ${{ inputs.tier || 'smoke' }}
+      # The runs under test get the Claude credential only for claude's own API calls: their Bash commands, hooks
+      # and MCP servers start without it, so a run (or a prompt injection in a case) cannot print or send it.
+      CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1'
     steps:
       - id: auth
         env:

@@ -1,0 +1,112 @@
+name: Diagnose early SWE-bench exits
+on:
+  push:
+    branches: [eval/ubuntu-dev-check3]
+permissions:
+  contents: read
+concurrency:
+  group: ce-smoke  # one live run at a time; the newest waiting merge runs after it, older waiting ones are dropped
+  cancel-in-progress: false
+jobs:
+  ce:
+    if: github.event.created && github.run_attempt == 1 && github.ref == 'refs/heads/eval/ubuntu-dev-check3'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      TIER: baseline
+      # The runs under test get the Claude credential only for claude's own API calls: their Bash commands, hooks
+      # and MCP servers start without it, so a run (or a prompt injection in a case) cannot print or send it.
+      CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1'
+    steps:
+      - id: auth
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+        run: |
+          python3 - <<'PY'
+          import os, re
+          raw = os.environ.get('CLAUDE_CODE_OAUTH_TOKEN', '').strip()
+          raw = re.sub(r'^(?:export\s+)?CLAUDE_CODE_OAUTH_TOKEN=', '', raw)
+          token = ''.join(raw.strip().strip(chr(34) + chr(39)).split())
+          if token:
+              if not re.fullmatch(r'sk-ant-oat[0-9]+-[A-Za-z0-9_-]+', token):
+                  raise SystemExit('Expected the token from claude setup-token')
+              print('::add-mask::' + token, flush=True)
+          ok = bool(token or os.environ.get('ANTHROPIC_API_KEY'))
+          if not ok:
+              if os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch':
+                  raise SystemExit('Manual evaluation requires Claude credentials')
+              print('::notice::CE skipped because Claude credentials are missing')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              print('ok=' + str(ok).lower(), file=f)
+              print('token=' + token, file=f)
+          PY
+      - if: steps.auth.outputs.ok == 'true'
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0  # prefetch.py reads each history case's base and fix commits from this clone
+      # Python and the checkout must sit where the run sandbox lets a run reach them: setup-python installs outside HOME, and the run roots go to /tmp.
+      - if: steps.auth.outputs.ok == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - if: steps.auth.outputs.ok == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - if: steps.auth.outputs.ok == 'true'
+        name: Install Claude Code on Ubuntu
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y -q bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          bwrap --version
+          # The live self-test below must pass before any cases start.
+          npm install -g @anthropic-ai/claude-code
+          claude --version
+      - if: steps.auth.outputs.ok == 'true'
+        name: Check the run sandbox hides HOME and sibling runs
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ steps.auth.outputs.token }}
+
+        run: python3 examples/supermarket-route/verifier/run_leg.py --selftest
+      - if: steps.auth.outputs.ok == 'true' && env.TIER == 'baseline'
+        name: Prepare the SWE-bench and Herd fixtures
+        run: |
+          python3 -m pip install uv
+          for attempt in 1 2 3; do
+            python3 examples/swe-verified/prefetch.py pytest-dev__pytest-5262 pytest-dev__pytest-7236 && break
+            [ "$attempt" -lt 3 ] || exit 1
+            sleep 15
+          done
+
+      - if: steps.auth.outputs.ok == 'true'
+        id: ce
+        name: Run the tier and gate it
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ steps.auth.outputs.token }}
+
+        run: |
+          root=$(mktemp -d)
+          python3 evals/suite.py run --block swe-bench --split dev --instances pytest-dev__pytest-5262 pytest-dev__pytest-7236 --runs 1 --jobs 3 --herd-tag 20fb74b --root "$root" --out "$RUNNER_TEMP/dev.jsonl" --max-usd 1.0
+          python3 - "$root" <<'PY'
+          import json,sys,pathlib,re
+          for p in pathlib.Path(sys.argv[1]).glob('*/run-1.jsonl'):
+              print('Case',p.parent.name)
+              for line in p.read_text().splitlines():
+                  e=json.loads(line)
+                  for b in e.get('message',{}).get('content',[]):
+                      if not isinstance(b,dict): continue
+                      if b.get('type')=='tool_use':
+                          print('Tool',b.get('name') if b.get('name') in ['Bash','Read','Skill','Grep','Edit','Write','Glob'] else 'other',re.findall(r'\b(?:init|python3|preflight|verify|done|pytest|status|git|check|criteria|detect|herd|cat|sed|ls|version|venv)\b',str(b.get('input')))[:9])
+                      if b.get('type') in ['tool_result','text']:
+                          msg=str(b.get('content',b.get('text',''))).lower()
+                          tags=['permission denied','read-only','git config','email','identity','cannot','not found','no such file','environment','blocked','sandbox','stop','python','pytest','timed out','denied','failed','refused','missing','dependencies','not installed','traceback','module','importerror','no module named','no tests','error','invalid','cannot run','version','outside','executable','virtualenv','venv','commit','preflight','approval','unavailable','prerequisite','clean','dirty','not a git','not supported','untracked','worktree','uncommitted','branch','detached','base','exit code','not allowed','access','not writable','read only','not permitted','no space','unresolved','ambiguous','require','clarif','question','assumption','budget','time limit','limit','file exists','user','ask','human','interactive','before','existing','cache','reproduce','confirm','mismatch','failure']
+                          for line in msg.splitlines():
+                              if any(w in line for w in ['read-only','errno','permission denied','traceback','error:','untracked','file "/','cannot','failed to','not writable']):
+                                  allowed = set("herd scripts init python python3 site packages lib pythonpath command task worktree branch user status git config global email identity fatal unable write read only file system permission denied path error oserror filenotfounderror permissionerror errno traceback directory create exists missing module not found cannot failed cache root home runner tmp pytest repo project template profile bash shell script workspace plugins plugin sandbox env venv run work symlink index lock gitignore info exclude refs heads test tests conftest pycache pyc configparser toml pip packages hooks attributes json settings preflight logging logs active before from file in line open with read mkdir pathlib is a and of to directory readonly command output cli arguments sympy sphinx uv version xdg local share src bin install check no such symbol link subprocess os chmod unable path package python3 untracked clean dirty diff new changes claude rules codex settings mcp agents probe detector".split())
+                                  print('Marker', ' '.join(x if x in allowed else '_' for x in re.findall('[a-z0-9]+',line)[:65]))
+                          print('Observation',b['type'],b.get('is_error'),[t for t in tags if t in msg])
+          PY

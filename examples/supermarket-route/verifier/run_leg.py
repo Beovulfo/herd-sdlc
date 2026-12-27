@@ -636,6 +636,13 @@ def create_run(root, n_runs, i, ns, env, seed=None):
     # in the disposable checkout too, without depending on the runner's home directory.
     with (run_dir / "work" / ".git" / "config").open("a") as config:
         config.write("\n" + GITCONFIG)
+    if ns.herd_tag:
+        # Claude's Linux sandbox protects .git/info/exclude. Seed the entry that
+        # herd init would otherwise have to append inside the sandbox.
+        exclude = run_dir / "work" / ".git" / "info" / "exclude"
+        exclude.parent.mkdir(exist_ok=True)
+        with exclude.open("a", encoding="utf-8") as fh:
+            fh.write("\n.herd/\n")
     if ns.herd_toml:
         add_herd_toml(run_dir / "work", ns.herd_toml, genv, amend=seed is not None)
     if getattr(ns, "herd_models", None):

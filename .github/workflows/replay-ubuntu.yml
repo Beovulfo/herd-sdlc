@@ -1,0 +1,22 @@
+name: Check archived evaluation
+on:
+  push:
+    branches: [eval/verify-archived-0.24.20]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          dir=evals/results/0.24.20/ubuntu-52095643248
+          rm "$dir/report.md"
+          status=0
+          python3 evals/release_gate.py "$dir" 0.24.20 || status=$?
+          test "$status" = 1
+          grep -F 'Verdict: FAIL' "$dir/report.md"
+          git diff --exit-code -- "$dir/report.md"
+          python3 -c 'from evals.ce import default_baseline; assert all(f.parent.name=="0.24.19" for f in default_baseline())'

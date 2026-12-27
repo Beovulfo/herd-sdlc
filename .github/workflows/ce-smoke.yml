@@ -1,7 +1,7 @@
 name: Herd 0.24.20 baseline
 on:
   push:
-    branches: [eval/0.24.20-20fb74b]
+    branches: [eval/0.24.20-20fb74b-r5]
 permissions:
   contents: read
 concurrency:
@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   ce:
-    if: github.event.created && github.run_attempt == 1 && github.ref == 'refs/heads/eval/0.24.20-20fb74b'
+    if: github.event.created && github.run_attempt == 1 && github.ref == 'refs/heads/eval/0.24.20-20fb74b-r5'
     runs-on: ubuntu-latest
     timeout-minutes: 355
     env:
@@ -18,14 +18,26 @@ jobs:
       - id: auth
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
-          if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] || [ -n "$ANTHROPIC_API_KEY" ]; then
-            echo "ok=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::error::Baseline requires Claude credentials"
-            exit 1
-          fi
+          python3 - <<'PYTHON'
+          import os, re
+          raw = os.environ.get('CLAUDE_CODE_OAUTH_TOKEN','')
+          if raw.startswith('sk-ant-oat') and not re.search(r'\s',raw):
+              raise SystemExit('OAuth-shaped value without whitespace was already rejected by Claude with 401')
+          if raw.strip().startswith('sk-ant-api'):
+              raise SystemExit('An API key was supplied instead of a setup token')
+          token = raw.strip().strip(chr(34)+chr(39))
+          if token.startswith('CLAUDE_CODE_OAUTH_TOKEN=') or token.startswith('export CLAUDE_CODE_OAUTH_TOKEN='):
+              token = token.split('=',1)[1].strip().strip(chr(34)+chr(39))
+          token = ''.join(token.split())
+          if not re.fullmatch(r'sk-ant-oat[0-9]+-[A-Za-z0-9_-]+',token):
+              raise SystemExit('Unrecognized setup-token format')
+          print('Normalizing pasted whitespace, quotes or variable assignment for this job only')
+          print('::add-mask::'+token)
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              print('clean='+token,file=f)
+          PYTHON
+          echo "ok=true" >> "$GITHUB_OUTPUT"
       - if: steps.auth.outputs.ok == 'true'
         uses: actions/checkout@v4
         with:
@@ -51,24 +63,46 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           npm install -g @anthropic-ai/claude-code
           claude --version
+      - if: steps.auth.outputs.ok == 'true'
+        name: Check the run sandbox hides HOME and sibling runs
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ steps.auth.outputs.clean }}
+        run: |
+          if ! python3 examples/supermarket-route/verifier/run_leg.py --selftest; then
+            python3 - <<'PYTHON'
+          import json, pathlib, re
+          for path in pathlib.Path('/tmp/herd-bench').glob('selftest-*/run-1.jsonl'):
+              print('probe log bytes',path.stat().st_size)
+              for line in path.read_text().splitlines():
+                  try:
+                      event=json.loads(line)
+                  except ValueError:
+                      continue
+                  if event.get('type') in ('result','assistant','user','system','rate_limit_event'):
+                      print('event',event['type'], 'error',bool(event.get('is_error')), 'cost',float(event.get('total_cost_usd') or 0))
+                      if event['type']=='user':
+                          words=set('error failed denied permission sandbox bash sh command not found file directory no such read write operation permitted mount bwrap creating new namespace setting up user runtime cannot execute open proc dev run home runner bin tmp etc usr opt github work shell access config git blocked unable to the was system root filesystem path policy allowed code tool use settings prevent rules this requested outside working cwd directory sandboxed blocked using request permissions ask mode restricted sandboxing network could process exited with status exit signal socket socat seccomp apparmor setup failed script probe cannot change current directory chdir executable zsh initialize initialization service shell bashrc profile denied command failed spawning spawn permission denied read only device null line sandbox violation python3 python node env syntax unexpected argument output returned stderr stdout'.split())
+                          for item in event['message']['content']:
+                              if item.get('type')=='tool_result':
+                                  print('tool status',bool(item.get('is_error')), ' '.join(x if x in words else '_' for x in re.findall('[a-z]+',str(item.get('content')).lower())[:90]))
+          PYTHON
+            exit 1
+          fi
       - if: steps.auth.outputs.ok == 'true' && env.TIER == 'baseline'
         name: Prepare the SWE-bench and Herd fixtures
         run: |
           python3 -m pip install uv
-          python3 examples/swe-verified/prefetch.py
+          for attempt in 1 2 3; do
+            python3 examples/swe-verified/prefetch.py && break
+            [ "$attempt" -lt 3 ] || exit 1
+            sleep 15
+          done
           python3 examples/herd-history/prefetch.py
-      - if: steps.auth.outputs.ok == 'true'
-        name: Check the run sandbox hides HOME and sibling runs
-        env:
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: python3 examples/supermarket-route/verifier/run_leg.py --selftest
       - if: steps.auth.outputs.ok == 'true'
         id: ce
         name: Run the tier and gate it
         env:
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ steps.auth.outputs.clean }}
         run: |
           set -o pipefail
           version=$(python3 -c 'import json; print(json.load(open("plugin/.claude-plugin/plugin.json"))["version"])')
@@ -76,7 +110,7 @@ jobs:
           echo "out=$out" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           git diff --exit-code 20fb74b34a00cd7719224ef0a5c828eff0ad72be HEAD -- plugin/
-          python3 evals/results/0.24.19/run_baseline.py "$PWD" 20fb74b34a00cd7719224ef0a5c828eff0ad72be "$out" "$(mktemp -d /tmp/herd.XXXXXXXX)" --cap 23
+          python3 evals/results/0.24.19/run_baseline.py "$PWD" 20fb74b34a00cd7719224ef0a5c828eff0ad72be "$out" "$(mktemp -d /tmp/herd.XXXXXXXX)" --cap 21.95
           python3 evals/release_gate.py "$out" "$version"
       - if: always() && steps.auth.outputs.ok == 'true'
         name: Report

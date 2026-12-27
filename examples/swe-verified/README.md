@@ -120,8 +120,9 @@ interpreter on disk.
     python3 swe_verify.py ROOT/run-1/work ID
 
 Prints one line, `ID resolved=yes|no FAIL_TO_PASS p/n PASS_TO_PASS p/n`, and exits 0. `resolved=yes` needs both
-counts full. Failing test ids go to stderr. The scorer copies the work folder (its `.git` is not copied, and the
-working tree counts, committed or not), restores the test files the test patch names to their base contents,
+counts full. Failing test ids go to stderr. The scorer copies committed and uncommitted files except the
+top-level `.git` and all `__pycache__` and `.pytest_cache` directories. Old pytest can otherwise import
+`conftest.py` from the original workspace and exit before collecting tests. The scorer restores the test files the test patch names to their base contents,
 applies the test patch, and runs the listed tests with the venv's pytest. The work folder is never changed.
 A refused call (unknown id, missing cache, broken row, folder without the package) exits 2 with one line.
 

@@ -84,11 +84,15 @@ def inside(path, root):
 
 
 def copy_work(run_work, dest):
-    """A copy of RUN_WORK without its top-level .git, made a git repository so git apply works."""
+    """Copy source without the top-level .git or runtime caches, then initialize Git for git apply."""
     top = os.path.realpath(run_work)
 
     def ignore(folder, names):
-        return {".git"} if os.path.realpath(folder) == top else set()
+        # Old pytest can reuse rewritten conftest bytecode tied to the original workspace.
+        skip = {"__pycache__", ".pytest_cache"}
+        if os.path.realpath(folder) == top:
+            skip.add(".git")
+        return skip
 
     shutil.copytree(run_work, dest, symlinks=True, ignore=ignore)
     if subprocess.run(["git", "init", "-q", str(dest)], capture_output=True).returncode:

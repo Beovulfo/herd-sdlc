@@ -1,7 +1,7 @@
 name: Herd 0.24.20 baseline
 on:
   push:
-    branches: [eval/0.24.20-20fb74b]
+    branches: [eval/0.24.20-20fb74b-r3]
 permissions:
   contents: read
 concurrency:
@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   ce:
-    if: github.event.created && github.run_attempt == 1 && github.ref == 'refs/heads/eval/0.24.20-20fb74b'
+    if: github.event.created && github.run_attempt == 1 && github.ref == 'refs/heads/eval/0.24.20-20fb74b-r3'
     runs-on: ubuntu-latest
     timeout-minutes: 355
     env:
@@ -18,9 +18,8 @@ jobs:
       - id: auth
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
-          if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] || [ -n "$ANTHROPIC_API_KEY" ]; then
+          if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
             echo "ok=true" >> "$GITHUB_OUTPUT"
           else
             echo "::error::Baseline requires Claude credentials"
@@ -51,24 +50,44 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           npm install -g @anthropic-ai/claude-code
           claude --version
-      - if: steps.auth.outputs.ok == 'true' && env.TIER == 'baseline'
-        name: Prepare the SWE-bench and Herd fixtures
-        run: |
-          python3 -m pip install uv
-          python3 examples/swe-verified/prefetch.py
-          python3 examples/herd-history/prefetch.py
       - if: steps.auth.outputs.ok == 'true'
         name: Check the run sandbox hides HOME and sibling runs
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: python3 examples/supermarket-route/verifier/run_leg.py --selftest
+        run: |
+          if ! python3 examples/supermarket-route/verifier/run_leg.py --selftest; then
+            python3 - <<'PYTHON'
+          import json, pathlib, re
+          for path in pathlib.Path('/tmp/herd-bench').glob('selftest-*/run-1.jsonl'):
+              print('probe log bytes',path.stat().st_size)
+              for line in path.read_text().splitlines():
+                  try:
+                      event=json.loads(line)
+                  except ValueError:
+                      continue
+                  if event.get('type') in ('result','assistant','user','system','rate_limit_event'):
+                      print('event',event['type'], 'error',bool(event.get('is_error')), 'cost',float(event.get('total_cost_usd') or 0))
+                      for marker in ('invalid','401','403','429','400','404','authentication','expired','login','log in','usage limit','not logged','not allowed','not available','permission denied','sandbox','bwrap','operation not permitted','not found','rate limit','oauth','organization','quota','credit','unsupported','model_not_found','unauthorized','invalid_request_error','network error','connection error','api_error','access denied','not supported','overloaded','refuse','tool_use','tool_result','denied','could not','failed','error_max_budget_usd','api key','subscription','policy'):
+                          if marker in line.lower():
+                              print('matched',marker)
+          PYTHON
+            exit 1
+          fi
+      - if: steps.auth.outputs.ok == 'true' && env.TIER == 'baseline'
+        name: Prepare the SWE-bench and Herd fixtures
+        run: |
+          python3 -m pip install uv
+          for attempt in 1 2 3; do
+            python3 examples/swe-verified/prefetch.py && break
+            [ "$attempt" -lt 3 ] || exit 1
+            sleep 15
+          done
+          python3 examples/herd-history/prefetch.py
       - if: steps.auth.outputs.ok == 'true'
         id: ce
         name: Run the tier and gate it
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           set -o pipefail
           version=$(python3 -c 'import json; print(json.load(open("plugin/.claude-plugin/plugin.json"))["version"])')
@@ -76,7 +95,7 @@ jobs:
           echo "out=$out" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           git diff --exit-code 20fb74b34a00cd7719224ef0a5c828eff0ad72be HEAD -- plugin/
-          python3 evals/results/0.24.19/run_baseline.py "$PWD" 20fb74b34a00cd7719224ef0a5c828eff0ad72be "$out" "$(mktemp -d /tmp/herd.XXXXXXXX)" --cap 23
+          python3 evals/results/0.24.19/run_baseline.py "$PWD" 20fb74b34a00cd7719224ef0a5c828eff0ad72be "$out" "$(mktemp -d /tmp/herd.XXXXXXXX)" --cap 22
           python3 evals/release_gate.py "$out" "$version"
       - if: always() && steps.auth.outputs.ok == 'true'
         name: Report

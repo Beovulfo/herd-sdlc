@@ -1,0 +1,152 @@
+name: Resume only aborted acceptance reviews
+on:
+  push:
+    branches: [eval/finish-review-14]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ce-smoke  # one live run at a time; the newest waiting merge runs after it, older waiting ones are dropped
+  cancel-in-progress: false
+jobs:
+  ce:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    env:
+      TIER: baseline
+      # The runs under test get the Claude credential only for claude's own API calls: their Bash commands, hooks
+      # and MCP servers start without it, so a run (or a prompt injection in a case) cannot print or send it.
+      CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1'
+    steps:
+      - id: auth
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import os, re
+          raw = os.environ.get('CLAUDE_CODE_OAUTH_TOKEN', '').strip()
+          raw = re.sub(r'^(?:export\s+)?CLAUDE_CODE_OAUTH_TOKEN=', '', raw)
+          token = ''.join(raw.strip().strip(chr(34) + chr(39)).split())
+          if token:
+              if not re.fullmatch(r'sk-ant-oat[0-9]+-[A-Za-z0-9_-]+', token):
+                  raise SystemExit('Expected the token from claude setup-token')
+              print('::add-mask::' + token, flush=True)
+          ok = bool(token or os.environ.get('ANTHROPIC_API_KEY'))
+          if not ok:
+              if os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch':
+                  raise SystemExit('Manual evaluation requires Claude credentials')
+              print('::notice::CE skipped because Claude credentials are missing')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              print('ok=' + str(ok).lower(), file=f)
+              print('token=' + token, file=f)
+          PY
+      - if: steps.auth.outputs.ok == 'true'
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0  # prefetch.py reads each history case's base and fix commits from this clone
+      # Python and the checkout must sit where the run sandbox lets a run reach them: setup-python installs outside HOME, and the run roots go to /tmp.
+      - if: steps.auth.outputs.ok == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - if: steps.auth.outputs.ok == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - if: steps.auth.outputs.ok == 'true'
+        name: Install Claude Code on Ubuntu
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y -q bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          bwrap --version
+          # The live self-test below must pass before any cases start.
+          npm install -g @anthropic-ai/claude-code
+          claude --version
+      - if: steps.auth.outputs.ok == 'true'
+        name: Check the run sandbox hides HOME and sibling runs
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ steps.auth.outputs.token }}
+          ANTHROPIC_API_KEY: ${{ steps.auth.outputs.token == '' && secrets.ANTHROPIC_API_KEY || '' }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import runpy
+          import os, sys
+          path=Path("examples/supermarket-route/verifier/run_leg.py")
+          sys.path.insert(0,str(path.resolve().parent))
+          import run_leg as leg
+          build=leg.build_command
+          def bounded(ns,*args):
+              ns.budget=0.1
+              return build(ns,*args)
+          leg.build_command=bounded
+          if leg.selftest(os.environ):
+              import re
+              for f in Path("/tmp/herd-bench").glob("selftest-*/run-1.jsonl"):
+                  t=f.read_text().lower()
+                  print("error markers",[x for x in ["limit","rate","usage","401","429","resets","expired","overloaded","quota","budget"] if x in t])
+                  print(re.findall(r"resets? [a-z0-9 ,:()/-]{1,48}",t)[:2])
+              sys.exit(1)
+          PY
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52158069485
+          name: ce-baseline-0.24.22-24b667daab2017ff28da0ef3ee5710c8e87dcecd
+          path: ${{ runner.temp }}/ce-baseline
+      - name: Retain every completed attempt
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, json
+          root=Path(os.environ["RUNNER_TEMP"])/"ce-baseline"
+          rows=list(root.glob("pass-*/*/*.jsonl"))
+          assert len(rows)==129
+          failed=[p for p in rows if json.loads(p.read_text())["ended"]!="model"]
+          assert len(failed)==14
+          for p in failed: p.unlink()
+          PY
+      - if: steps.auth.outputs.ok == 'true' && env.TIER == 'baseline'
+        name: Prepare the SWE-bench and Herd fixtures
+        run: |
+          python3 examples/herd-history/prefetch.py
+      - if: steps.auth.outputs.ok == 'true'
+        id: ce
+        name: Run the tier and gate it
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ steps.auth.outputs.token }}
+          ANTHROPIC_API_KEY: ${{ steps.auth.outputs.token == '' && secrets.ANTHROPIC_API_KEY || '' }}
+        run: |
+          set -o pipefail
+          version=$(python3 -c 'import json; print(json.load(open("plugin/.claude-plugin/plugin.json"))["version"])')
+          out="$RUNNER_TEMP/ce-$TIER"
+          echo "out=$out" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$TIER" = baseline ]; then
+            python3 evals/results/0.24.19/run_baseline.py "$PWD" "$GITHUB_SHA" "$out" "$(mktemp -d /tmp/herd.XXXXXXXX)" --cap 18.80 --jobs 3
+            python3 evals/release_gate.py "$out" "$version"
+          else
+            python3 evals/ce.py run --tier "$TIER" --herd-tag HEAD --out-dir "$out"
+          fi
+      - if: always() && steps.auth.outputs.ok == 'true'
+        name: Report
+        env:
+          OUT: ${{ steps.ce.outputs.out }}
+        run: |
+          if [ -n "$OUT" ] && [ -f "$OUT/report.md" ]; then
+            cat "$OUT/report.md"
+            { echo "# CE $TIER on Herd ${{ steps.ce.outputs.version }} ($GITHUB_SHA)"; echo; cat "$OUT/report.md"; } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "CE $TIER did not write a report; see the log." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - if: always() && steps.ce.outputs.out != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ce-${{ env.TIER }}-${{ steps.ce.outputs.version }}-${{ github.sha }}
+          path: ${{ steps.ce.outputs.out }}
+          if-no-files-found: ignore

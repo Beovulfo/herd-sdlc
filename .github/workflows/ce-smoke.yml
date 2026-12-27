@@ -1,7 +1,7 @@
 name: Herd 0.24.20 baseline
 on:
   push:
-    branches: [eval/0.24.20-20fb74b]
+    branches: [eval/0.24.20-20fb74b-r2]
 permissions:
   contents: read
 concurrency:
@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   ce:
-    if: github.event.created && github.run_attempt == 1 && github.ref == 'refs/heads/eval/0.24.20-20fb74b'
+    if: github.event.created && github.run_attempt == 1 && github.ref == 'refs/heads/eval/0.24.20-20fb74b-r2'
     runs-on: ubuntu-latest
     timeout-minutes: 355
     env:
@@ -18,9 +18,8 @@ jobs:
       - id: auth
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
-          if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] || [ -n "$ANTHROPIC_API_KEY" ]; then
+          if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
             echo "ok=true" >> "$GITHUB_OUTPUT"
           else
             echo "::error::Baseline requires Claude credentials"
@@ -55,20 +54,22 @@ jobs:
         name: Prepare the SWE-bench and Herd fixtures
         run: |
           python3 -m pip install uv
-          python3 examples/swe-verified/prefetch.py
+          for attempt in 1 2 3; do
+            python3 examples/swe-verified/prefetch.py && break
+            [ "$attempt" -lt 3 ] || exit 1
+            sleep 15
+          done
           python3 examples/herd-history/prefetch.py
       - if: steps.auth.outputs.ok == 'true'
         name: Check the run sandbox hides HOME and sibling runs
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: python3 examples/supermarket-route/verifier/run_leg.py --selftest
       - if: steps.auth.outputs.ok == 'true'
         id: ce
         name: Run the tier and gate it
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           set -o pipefail
           version=$(python3 -c 'import json; print(json.load(open("plugin/.claude-plugin/plugin.json"))["version"])')

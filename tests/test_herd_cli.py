@@ -737,7 +737,7 @@ class TestNotes(Base):
         run = lambda *a: run_herd(self.root, *a)
         self.task()
         for flag, kind in (("--found", "found"), ("--fixed", "fixed"), ("--open", "open"), ("--tried", "tried")):
-            p = run("note", flag, f"a {kind} note")
+            p = run("note", flag, *(["--limits", "none"] if flag == "--open" else []), f"a {kind} note")
             self.assertEqual(p.returncode, 0, p.stderr)
             self.assertIn(kind, p.stdout)
         self.assertEqual([n["kind"] for n in herd.load_notes(self.root, "t1")], ["found", "fixed", "open", "tried"])
@@ -972,6 +972,7 @@ class TestCli(Base):
     def red_task(self, check="test -f greet.txt"):
         self.run_cli("init", "t1", "Add a greeting")
         no_design(self.root)
+        unmark_owned(self.root, "t1")  # these tests log the --expect form
         (self.root / ".herd/tasks/t1/task.toml").write_text(TASK.replace("test -f greet.txt", check))
         for a in herd.ATTACKS:
             flags = dict(PROGRAMS.get(a, {}))
@@ -1433,6 +1434,11 @@ class TestAttackChecks(Base):
         self.task()
         (self.root / "greet.txt").write_text("hello")
 
+    def first_verify(self):
+        """0.24.15: the first verify refuses an other-reading note with no example, so log one before it."""
+        herd.add_note(self.root, "t1", "tried", "first", attack="other-reading", check=OK, example="expr hello", expect="hello")
+        herd.verify(self.root, "t1")
+
     def test_attack_needs_a_command(self):
         self.ready()
         for a in herd.ATTACKS:  # each of the four attacks
@@ -1498,6 +1504,7 @@ class TestAttackChecks(Base):
     def test_commandless_attack_note_does_not_count(self):
         # notes from 0.3.1, or written straight into the log, have an attack but no command
         self.ready()
+        self.first_verify()
         with open(self.root / ".herd/tasks/t1/notes.jsonl", "a") as f:
             for a in herd.ATTACKS:
                 f.write(json.dumps({"at": "2026-11-23T10:00:00Z", "kind": "tried", "text": f"old {a}", "attack": a}) + "\n")
@@ -1524,6 +1531,7 @@ class TestAttackChecks(Base):
 
     def test_report_matches_an_independent_recount(self):
         self.ready()
+        self.first_verify()
         cmds = {"bad-input": [OK, "false"], "collision": [OK], "refusal": [OK], "other-reading": [OK],
                 "recount": ["python3 -c \"print('Ran 0 tests')\""]}
         for a, cs in cmds.items():
@@ -2138,7 +2146,9 @@ class TestBudgets(Base):
     # (3) short skills, rare parts in reference files read only when needed
     def test_skill_word_budgets(self):
         # quality first: 0.3.1 raised run from 800 when the break-it attacks moved back into it
-        budget = {"run": 1100, "criteria": 680, "evidence": 555}  # 0.4.0: rules the CLI enforces left the skill;
+        budget = {"run": 1166, "criteria": 710, "evidence": 560}  # 0.4.0: rules the CLI enforces left the skill;
+        # 0.24.11: run +25 and evidence +5 for `--open --limits`, criteria +30 for the kept case the change touches
+        # (herd-173 and herd-184 false dones in the 0.24.10 smoke)
         # 0.5.0: +10 for resuming from the stop record; 0.6.0: +15 for the guard rule; 0.9.0: criteria +30 for `inputs`;
         # 0.10.0: criteria +20 for the top-level [[inputs]] example (a Haiku run put `inputs` inside [[criteria]])
         # 0.12.9: criteria +45 for `readings` (a sentence and an example line)
@@ -2155,6 +2165,8 @@ class TestBudgets(Base):
         # docs route (issue #227): run +10 for the docs route's line and reference file
         # 0.24.4: criteria +35 for boundary cases as given and expected values (issue #425); evidence +105 for
         # critical journeys (issue #424) and real services and stable end-to-end tests (issue #427)
+        # 0.24.9: run +20: never run the whole suite yourself, herd done runs it (issue 451, herd-173 ran it twice)
+        # 0.24.20: run +21: a test-change note explains the test (the one false done of the 0.24.19 baseline)
         for name, limit in budget.items():
             self.assertLessEqual(words((SKILLS / name / "SKILL.md").read_text()), limit, name)
 
@@ -2398,6 +2410,8 @@ class TestCoveredBy(Base):
         return run_herd(self.root, *args)
 
     def note(self, attack, cid="C1", *more):
+        if attack == "other-reading" and not more:  # 0.24.15: the first verify refuses it without an example
+            more = ("--example", "expr hello", "--expect", "hello")
         return self.cli("note", "--tried", "--attack", attack, "--covered-by", cid, *more, "covers it")
 
     def real_check(self, check=OK + " && test -f greet.txt"):
@@ -2465,11 +2479,10 @@ class TestCoveredBy(Base):
         (self.root / ".herd/tasks/t2/task.toml").write_text(toml)
         unmark_owned(self.root, "t2")  # 0.15.0: this test logs the --expect form at high risk
         herd.add_note(self.root, "t2", "tried", "no example", attack="other-reading", covered_by="C1")
-        ev = herd.verify(self.root, "t2")
-        self.assertTrue(herd.full_rules(ev))
-        missing = " ".join(herd.missing_programs(ev))
-        self.assertIn("other-reading has no --example", missing)
-        self.assertIn("--covered-by C1", missing)
+        with self.assertRaises(ValueError) as e:  # 0.24.15: refused at the first verify, before the note freezes
+            herd.verify(self.root, "t2")
+        self.assertIn("other-reading has no --example", str(e.exception))
+        self.assertIn("--covered-by C1", str(e.exception))
         herd.add_note(self.root, "t2", "tried", "broken", attack="other-reading", covered_by="C1", example="exit 3")
         ev = herd.verify(self.root, "t2")
         self.assertEqual(self.states(herd.verify(self.root, "t2"))["other-reading"], "failing")

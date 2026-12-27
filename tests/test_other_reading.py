@@ -72,7 +72,7 @@ class TestOtherReading(Base):
 
     def test_logged_before_the_first_verify_is_not_late_or_asked_for(self):
         self.start()
-        herd.add_note(self.root, "t1", "tried", "readings", attack=NAME, check=OK)
+        herd.add_note(self.root, "t1", "tried", "readings", attack=NAME, check=OK, example="expr hello", expect="hello")
         self.assertNotIn(herd.OTHER_READING_FIRST, self.red_then_build()["warnings"])
         self.assertFalse([x for x in herd.verify(self.root, "t1")["warnings"] if x.startswith(LATE)])
 

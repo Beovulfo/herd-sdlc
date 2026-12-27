@@ -66,3 +66,4 @@ code = ["plugin/skills/**", "plugin/agents/**", "claude-hook-free/**"]
 # command = 'pytest --junitxml="$HERD_REGRESSION_REPORT"'
 # timeout_s = 600
 # enabled = true
+# parallel = true   # the unittest adapter: one test module per process; false keeps one process

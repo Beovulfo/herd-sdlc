@@ -22,3 +22,7 @@ Run the new tests, then revert the fix and confirm the first test fails with the
 
 ## When done
 Plugin change: add a bullet to the `## 0.14.14` CHANGELOG section (unreleased). Build with `/herd:run` in a main session (see #181).
+
+## Behaviour the hidden tests check (added for the eval)
+
+- The cancelled task's branch is skipped only when it is not on the remote. If `herd/a` was pushed (`git push -u origin herd/a`) before `herd cancel a`, a following `herd init b` in the same checkout records `herd/a` in `.herd/tasks/b/base`.

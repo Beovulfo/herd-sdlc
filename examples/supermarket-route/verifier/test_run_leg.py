@@ -77,6 +77,11 @@ class TestSettings(Base):
         self.assertIn("WebFetch", perms)
         self.assertIn("WebSearch", perms)
         self.assertEqual(set(s), {"sandbox", "permissions"})
+        fs = s["sandbox"]["filesystem"]
+        self.assertEqual(fs["allowWrite"], [os.path.realpath(tempfile.gettempdir())])
+        own = [str(root / "run-2" / x) for x in ("plugin", "settings.json", "py", "venv", "gitconfig")]
+        self.assertEqual(sorted(fs["denyWrite"]), sorted([*deny[1:], *own, f"{run2}.jsonl", f"{run2}.err"]))
+        self.assertNotIn(str(root / "run-2" / "work"), fs["denyWrite"])
 
     def test_root_parent_is_created_lazily_so_siblings_are_listed_when_present(self):
         root = self.tmpdir / "herd-bench" / "leg"
@@ -917,7 +922,14 @@ class TestRepoVenv(VenvBase):
         self.assertIn('version = "1.2.3"', (work / "src" / "_version.py").read_text())
         self.assertIn("/src/_version.py", (work / ".git" / "info" / "exclude").read_text())
         self.assert_baseline(work, self.base)
-        self.assertIn(str(work / "src"), (site_of(self.run_dir() / "venv") / "zz_run_work.pth").read_text())
+        pth = (site_of(self.run_dir() / "venv") / "zz_run_work.pth").read_text()
+        self.assertIn(str(work / "src"), pth)
+        for given in ("", "/start", os.pathsep.join(["/start", "/start/src"])):  # after PYTHONPATH, before the rest:
+            n = len([p for p in given.split(os.pathsep) if p])  # herd done runs the start commit's code first
+            path = [*given.split(os.pathsep)[:n], "/site-packages"]
+            with mock.patch.dict(os.environ, {"PYTHONPATH": given}), mock.patch.object(sys, "path", path):
+                exec(pth, {})
+                self.assertEqual(path.index(str(work / "src")), n)
 
 
 class TestRepoVenvHerdPython(VenvBase):
@@ -1130,6 +1142,31 @@ class TestRepoVenvRefusal(VenvBase):
                     rl.find_venv(self.TASK, {"id": "demo"}, env)
 
 
+class TestPackedPlugin(RepoBase):
+    """A herd-history case is a past bug of Herd: the installed Herd holds the fix, so a run must not be shown it."""
+
+    def plugin(self, task):
+        run_dir = self.tmp / f"root-{task}" / "run-1"
+        ns = rl.parse(["--task", task, "--herd-tag", "HEAD"])
+        rl.create_run(run_dir.parent, 1, 1, ns, self.env)
+        return run_dir / "plugin"
+
+    def test_history_runs_get_scripts_that_run_and_show_no_code(self):
+        packed, plain = self.plugin("herd-history"), self.plugin("swe-verified")
+        for script in sorted((plain / "scripts").glob("*.py")):
+            with self.subTest(script.name):
+                shown = (packed / "scripts" / script.name).read_text()
+                self.assertNotIn("def ", shown)
+                self.assertEqual(set(shown.splitlines()) & set(script.read_text().splitlines()), set())
+        for args in (["--help"], ["rules", "--names"], ["triage", "fix a typo"]):
+            with self.subTest(args):
+                a, b = (subprocess.run([sys.executable, str(p / "scripts" / "herd.py"), *args], cwd=self.tmp,
+                                       capture_output=True, text=True) for p in (packed, plain))
+                self.assertEqual((a.returncode, a.stdout, a.stderr), (b.returncode, b.stdout, b.stderr))
+                self.assertTrue(a.stdout.strip())
+        self.assertEqual(*((p / "skills/run/SKILL.md").read_text() for p in (packed, plain)))
+
+
 class TestHerdToml(RepoBase):
     TOML = b'# a leg setting\r\n[models]\r\ndesign = "haiku"\r\n'
 
@@ -1159,6 +1196,45 @@ class TestHerdToml(RepoBase):
         self.assertEqual(self.git(work, "rev-list", "--all", "--count"), "1")
         self.assertEqual(self.first_commit_files(work), ["herd.toml"])
         self.assertEqual(self.git(work, "status", "--porcelain"), "")
+
+    def test_herd_models_names_the_model_and_keeps_the_other_tables(self):
+        self.toml.write_text('[models]\ndesign = "sonnet"\nbuild = "haiku"\n\n[floor]\nhigh = ["auth/**"]\n')
+        code, out = self.leg("demo", "--herd-tag", "HEAD", "--herd-toml", str(self.toml), "--herd-models", "qwen4")
+        self.assertEqual(code, 0, out)
+        work = self.work(1)
+        cfg = rl.tomllib.loads((work / "herd.toml").read_text())
+        self.assertEqual(cfg, {"models": {"design": "qwen4", "build": "qwen4"}, "floor": {"high": ["auth/**"]}})
+        self.assertEqual(self.git(work, "rev-list", "--all", "--count"), "1")
+        self.assertEqual(self.git(work, "log", "--format=%s"), "baseline")
+        self.assertEqual(self.git(work, "status", "--porcelain"), "")
+        code, out = run_main(["--name", "plain", "--runs", "1", "--model", "m", "--prompt", str(self.prompt), "--dry-run",
+                              "--herd-tag", "HEAD", "--herd-models", "qwen4"], self.env, [str(self.tmpdir)])
+        self.assertEqual(code, 0, out)
+        work = self.work(1, "plain")
+        self.assertEqual(rl.tomllib.loads((work / "herd.toml").read_text()), {"models": {"design": "qwen4", "build": "qwen4"}})
+        self.assertEqual(self.git(work, "rev-list", "--all", "--count"), "1")
+        self.assertEqual(self.git(work, "status", "--porcelain"), "")
+
+    def test_herd_models_keeps_top_level_keys_out_of_models(self):
+        text = ('path_extensions = ["py"]\n\n[models]\ndesign = "sonnet"  # tier\nbuild = "haiku"\n\n'
+                '[[hooks]]\nname = "a"\n\n[floor]\nhigh = ["auth/**"]\n')
+        cfg = rl.tomllib.loads(rl.with_models(text, "qwen4"))
+        self.assertEqual(cfg, {"path_extensions": ["py"], "models": {"design": "qwen4", "build": "qwen4"},
+                               "hooks": [{"name": "a"}], "floor": {"high": ["auth/**"]}})
+        repo = rl.tomllib.loads(rl.with_models((Path(rl.__file__).parents[3] / "herd.toml").read_text(), "q"))
+        self.assertEqual(repo["models"], {"design": "q", "build": "q"})
+        self.assertIn("path_extensions", repo)
+        self.assertEqual(rl.tomllib.loads(rl.with_models("", "q")), {"models": {"design": "q", "build": "q"}})
+
+    def test_every_run_starts_without_mcp_servers(self):
+        base = ["--name", "x", "--runs", "1", "--model", "m", "--prompt", "p"]
+        for extra in ([], ["--herd-tag", "HEAD"], ["--herd-tag", "HEAD", "--herd-models", "q"]):
+            self.assertIn("--strict-mcp-config", rl.build_command(rl.parse(base + extra), "p", self.tmp), extra)
+
+    def test_herd_models_refusals(self):
+        self.assert_refused(self.leg("demo", "--herd-models", "qwen4"), "--herd-tag")
+        self.assert_refused(self.leg("demo", "--herd-tag", "HEAD", "--herd-models", " "), "one model name")
+        self.assert_refused(self.leg("demo", "--herd-tag", "HEAD", "--herd-models", 'a"b'), "one model name")
 
     def test_default_has_no_toml(self):
         self.assertEqual(self.leg()[0], 0)

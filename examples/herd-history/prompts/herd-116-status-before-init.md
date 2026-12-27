@@ -33,3 +33,4 @@ PR with --milestone "Launch: free marketing", Closes this issue; tag and release
   repository's `.git/info/exclude` (the common git dir, shared by linked worktrees) when the line is not there yet,
   so `git status --porcelain` and `git add -A` never show `.herd`. The line is never written twice, also when an init
   is refused or the line was added by hand.
+- Several tasks with none active, or tasks in other worktrees, still exit 1 with the existing stderr message (`pass one of: t1, t2`, `t9 in PATH`) and no hint. `herd status SLUG` for an unknown slug keeps its own error, never the hint.

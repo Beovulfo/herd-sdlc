@@ -34,4 +34,4 @@ On Codex, see [CLI invocation](../run/codex.md).
 7. **Red first.** Run `herd verify` before any work. Checks should fail.
 8. **Show the evidence** after the work: the command, exit code and output of `herd verify --verbose`. Offer `herd lint --suggest` if the project has a per-file linter.
 
-Record problems with `herd note --found|--fixed|--open|--tried "..."` (`--tried --attack <name> --check "<command>"` for a run-skill attack). Never reword or weaken human criteria.
+Record problems with `herd note --found|--fixed|--open --limits <id or none>|--tried "..."` (`--tried --attack <name> --check "<command>"` for a run-skill attack). Never reword or weaken human criteria.

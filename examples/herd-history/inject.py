@@ -8,7 +8,8 @@ SPEC.json: {"id", "file", "old", "new", "modules": ["tests.test_x", ...], "promp
 temporary worktree of the fix commit (the clean code), inject.py
 
   1. runs the modules on the clean code,
-  2. replaces "old" by "new" in "file" (old must occur once): the bug,
+  2. replaces "old" by "new" in "file" (a path under plugin/; old must occur once) and in its generated copy under
+     claude-hook-free/: the bug,
   3. runs the modules again: FAIL_TO_PASS is every test that passed clean and does not pass now (none: refused,
      the tests do not see the bug),
   4. removes those test methods from their files, checks that every remaining test passes (the base looks green),
@@ -87,6 +88,9 @@ def main(argv=None):
         if text.count(spec["old"]) != 1:
             raise SystemExit(f"{spec['id']}: 'old' occurs {text.count(spec['old'])} times in {spec['file']}")
         target.write_text(text.replace(spec["old"], spec["new"]))
+        copy = tree / "claude-hook-free" / Path(spec["file"]).relative_to("plugin")
+        if copy.is_file():  # the generated copy of the plugin would show the clean line
+            copy.write_text(copy.read_text().replace(spec["old"], spec["new"]))
         bugged = run_modules(tree, modules, scratch, "bugged")
         f2p = sorted(t for t, o in clean.items() if o == "pass" and bugged.get(t) != "pass")
         if not f2p:

@@ -61,11 +61,11 @@ class TestDocsSync(unittest.TestCase):
         self.assertIn(f"version {VERSION},", read("docs/PRD.md"))
 
     def test_readme_is_short(self):
-        self.assertLessEqual(len(read("README.md").splitlines()), 233)  # 150, the architecture diagram (0.23.0), eval results, 0.23.0 and 0.23.1 rows
+        self.assertLessEqual(len(read("README.md").splitlines()), 130)  # cut for new users; detail in docs/
         self.assertIn("6 attacks", read("README.md"))
 
-    def test_readme_settings_have_the_real_defaults(self):
-        self.check_defaults(read("README.md"))
+    def test_settings_have_the_real_defaults(self):
+        self.check_defaults(read("docs/how-it-works.md"))
 
     def check_defaults(self, text):
         floor = row(text, "| `[floor]`")
@@ -156,7 +156,7 @@ class SubagentSpawnDocs(unittest.TestCase):
     def test_spawn_lines_and_descriptions_say_what_to_do_without_the_parameter(self):
         lines = read("plugin/skills/run/SKILL.md").splitlines()
         texts = [next(x for x in lines if x.startswith(s)) for s in ("- `Design: spawn", "- `Build: spawn")]
-        for name in ("herd-designer", "herd-builder"):
+        for name in ("herd-designer", "herd-builder", "herd-judge"):
             texts.append(re.search(r"^description: (.*)$", read(f"plugin/agents/{name}.md"), re.M).group(1))
         for text in texts:
             self.assertIn("`run_in_background: false`", text)

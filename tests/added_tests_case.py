@@ -32,7 +32,7 @@ def _write(root, path, text):
     p.write_bytes(text if isinstance(text, bytes) else text.encode())
 
 
-def problems(base, added, committed=None):
+def problems(base, added, committed=None, defer=None):
     """herd.added_tests_failing in a private repository: `base` files are committed before the task (`head`),
     `committed` files are committed by the task, `added` files are written and not committed. Each value is text
     or bytes. Returns the problem lines."""
@@ -50,7 +50,7 @@ def problems(base, added, committed=None):
             git(tmp, "commit", "-q", "-m", "task")
         for path, text in added.items():
             _write(tmp, path, text)
-        return herd.added_tests_failing(tmp, {"head": head})
+        return herd.added_tests_failing(tmp, {"head": head}, defer)
 
 
 def named(lines):

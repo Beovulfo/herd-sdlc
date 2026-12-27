@@ -14,4 +14,4 @@ Four bugs found in the 0.14.14 release review of plugin/scripts/herd.py
 
 ## Exact output (added for the eval: the hidden tests check this wording)
 - Bug 2: the line says `code already existed before the first verify: FILE` (FILE is the file that existed).
-- Bug 3: the line says `` `--only` cannot be used with `--red` ``.
+- Bug 3: the line says `` `--only` cannot be used with `--red` ``, on stderr.

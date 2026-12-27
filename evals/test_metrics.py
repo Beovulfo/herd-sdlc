@@ -154,6 +154,33 @@ class TestHerdUsed(unittest.TestCase):
                                    rec("c", True, herd_arm=True, herd_used=True)])
         self.assertAlmostEqual(m["mixed_herd_rate"], 0.5)  # c predates the field: not counted
 
+    def test_a_run_shown_the_installed_herds_newer_code_is_counted(self):
+        fix = 'if status not in ("success", "neutral"):'
+        source = f'"""Doc line that Herd prints with --help, long.\n"""\nimport os\n# a comment of more than 25 chars\n{fix}\n    pass\n'
+        self.assertEqual(runs.code_lines(source), {fix})
+        for shown in (fix, f"plugin/scripts/herd.py:12:    {fix}", f"12:    {fix}", f"    12\t    {fix}", f"<     {fix}",
+                      f"    12\u2192    {fix}"):
+            with self.subTest(shown):
+                run = self.run_of([("cat x", False)])
+                run.events[1]["message"]["content"][0]["content"] = f"head\n{shown}\ntail"
+                self.assertEqual(runs.lines_shown(run, {fix}), {fix})
+        run = self.run_of([(f"cat >> a.py <<'E'\n    {fix}\nE", False), ("git diff", False)])
+        run.events[3]["message"]["content"][0]["content"] = f"+    {fix}"
+        self.assertEqual(runs.lines_shown(run, {fix}), set())  # its own code, printed back
+        m = metrics.block_metrics([rec("a", True, herd_arm=True, herd_used=True, fix_lines_shown=3),
+                                   rec("b", True, herd_arm=True, herd_used=True, fix_lines_shown=0),
+                                   rec("c", True, herd_arm=True, herd_used=True)])
+        self.assertAlmostEqual(m["saw_fix_rate"], 0.5)  # c predates the field: not counted
+
+    def test_installed_only_lines_leave_out_what_the_work_folder_has(self):
+        work = Path(tempfile.mkdtemp())
+        self.addCleanup(__import__("shutil").rmtree, work)
+        every = suite.installed_only_lines("HEAD", work)
+        known = "sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))"
+        self.assertIn(known, every)
+        (work / "old.py").write_text(f"    {known}\n")
+        self.assertEqual(every - suite.installed_only_lines("HEAD", work), {known})
+
     def test_skipping_herd_is_a_failure(self):
         r = suite.skip_herd({"passed": True, "result": "x resolved=yes", "herd_arm": True, "herd_used": False})
         self.assertEqual((r["passed"], r["tests_passed"]), (False, True))
@@ -189,9 +216,28 @@ class TestHerdUsed(unittest.TestCase):
         self.assertIn("| 97k | 61k |", table)
         self.assertIsNone(metrics.block_metrics([rec("a", True)])["peak_context_max"])
 
+    def test_suite_runs_counts_whole_suite_bash_calls(self):
+        """The 0.24.8 smoke: agents ran the whole suite 1 to 4 times beside the run inside `herd done`."""
+        def bash(i, command, parent=None):
+            return {"type": "assistant", "parent_tool_use_id": parent, "message": {"content": [
+                {"type": "tool_use", "id": f"t{i}", "name": "Bash", "input": {"command": command}}]}}
+        run = runs.Run(Path(__file__).parent / "testdata" / "peak_context" / "run-1.jsonl")
+        run.events = [bash(1, "python3 -m unittest discover -s tests -t ."),
+                      bash(2, "ls tests/test_*.py | xargs -P 8 -n 1 python3 -m unittest -q", parent="t9"),  # a subagent
+                      bash(3, "python3 tests/check_test_seconds.py"), bash(4, "pytest -q"),
+                      bash(5, "python3 -m unittest tests.test_x"), bash(6, "pytest tests/test_x.py -q"),
+                      bash(7, "python3 /p/herd.py done"), bash(8, "cat tests/check_test_seconds.py"),
+                      bash(9, "pip install pytest"), bash(10, 'grep -n "unittest discover" CLAUDE.md'),
+                      bash(11, "timeout 600 python3 -m unittest"), {"type": "result", "total_cost_usd": 0.1}]
+        self.assertEqual(suite.run_stats(run)["suite_runs"], 5)
+        m = metrics.block_metrics([rec("a", True, suite_runs=3), rec("b", True, suite_runs=0), rec("c", True)])
+        self.assertEqual(m["suite_runs_per_run"], 1.5)
+        self.assertIn("Suite runs per run", metrics.markdown({"history": m}))
+
     def test_history_prompt_gets_the_environment_note(self):
-        self.assertIn("full suite once", suite.HISTORY_NOTE)
-        self.assertIn("xargs -P", suite.HISTORY_NOTE)
+        self.assertIn("Never run\n  the full suite", suite.HISTORY_NOTE)  # herd done runs it (0.24.8 smoke: 1 to 4 extra)
+        self.assertIn("`herd done` runs the full suite once", suite.HISTORY_NOTE)
+        self.assertNotIn("xargs", suite.HISTORY_NOTE)
         self.assertIn("approves this task in advance", suite.HISTORY_NOTE)
         self.assertNotRegex(suite.HISTORY_NOTE, r"test_[a-z]")  # names no test module or test
 

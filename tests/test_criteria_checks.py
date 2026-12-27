@@ -95,6 +95,31 @@ class Checks(Base):
             self.assertEqual("check of human criterion C3 changed" in probs, refused, check)
 
 
+    def test_the_split_of_a_check_with_a_pattern_is_accepted_end_to_end(self):
+        """sphinx-8595: accepted while the whole frozen check still runs, refused without it or for another test."""
+        (self.root / "test_app.py").write_text(
+            "import unittest\n\n\nclass T(unittest.TestCase):\n    def test_one(self):\n        import app\n"
+            "        self.assertEqual(app.f(), 1)\n\n    def test_one_more(self):\n        self.test_one()\n\n"
+            "    def test_other(self):\n        pass\n")
+        old = "python3 -m unittest test_app -k test_one"
+        whole = f'\n[[criteria]]\nid = "C4"\ntext = "the split tests pass"\nsource = "agent-proposed"\ncheck = {json.dumps(old)}\n'
+        text = SAME.replace(json.dumps(APP_CHECK), json.dumps(old))
+        self.build(text + whole)
+        self.assertIn(SHARED, " ".join(herd.problems(self.root, "t1")))
+        at = text.rindex(json.dumps(old))
+        first = text.index(json.dumps(old))
+        for one, two, tail, refused in (("T.test_one", "T.test_one_more", whole, False), ("T.test_one", "T.test_one_more", "", True),
+                                        ("T.test_one", "T.test_other", whole, True)):
+            c1, c3 = (json.dumps(f"python3 -m unittest test_app.{x}") for x in (one, two))
+            new = text[:first] + c1 + text[first + len(json.dumps(old)):at] + c3 + text[at + len(json.dumps(old)):]
+            (self.root / ".herd/tasks/t1/task.toml").write_text(new + tail)
+            herd.verify(self.root, "t1")
+            probs = " ".join(herd.problems(self.root, "t1"))
+            self.assertNotIn(SHARED, probs)
+            self.assertEqual("check of human criterion C3 changed" in probs, refused, (two, tail))
+            self.assertEqual("an agent-proposed criterion runs the whole check" in probs, refused)
+
+
 class Narrows(Base):
     def test_a_test_class_or_name_under_the_old_target_narrows_it(self):
         old = "python3 -m unittest tests.test_x"
@@ -104,6 +129,33 @@ class Narrows(Base):
         for new in ("python3 -m unittest tests.test_y", "python3 -m unittest tests.test_x tests.test_y", "true",
                     "python3 -m unittest -q tests.test_x", old):
             self.assertFalse(herd.narrows(old, new), new)
+
+
+    def test_a_check_that_picks_tests_by_pattern_can_be_narrowed_too(self):
+        """0.24.19 baseline, sphinx-8595: Herd asked for a split, then refused both forms the run tried."""
+        old = "pytest tests/test_a.py -k test_empty_all -q"
+        for new in ("pytest tests/test_a.py::test_empty_all -q", "pytest tests/test_a.py::TestX::test_empty_all_not_ignored",
+                    "pytest tests/test_a.py -k 'test_empty_all and not not_ignored' -q",
+                    "pytest tests/test_a.py -k test_empty_all_not_ignored -q"):
+            self.assertTrue(herd.narrows_k(old, new), new)
+        for new in (old, "pytest tests/test_a.py", "pytest tests/test_a.py::test_other", "pytest tests/test_a.py -k other",
+                    "pytest tests/test_b.py::test_empty_all", "pytest tests/test_b.py -k test_empty_all", "true",
+                    "pytest tests/test_a.py -k 'test_empty_all or other'", "pytest tests/test_a.py -k 'not test_empty_all'",
+                    "pytest tests/test_a.py::test_empty_all tests/test_a.py::test_other",
+                    "pytest tests/test_a.py -k test_empty_all -k other", "pytest tests/test_a.py::test_empty_all --co",
+                    "pytest tests/test_a.py::test_empty_all || true"):
+            self.assertFalse(herd.narrows_k(old, new), new)
+        both = "pytest tests/test_a.py -k 'empty and not slow'"
+        self.assertTrue(herd.narrows_k(both, "pytest tests/test_a.py::test_empty"))
+        self.assertTrue(herd.narrows_k(both, "pytest tests/test_a.py -k 'empty_all and not slow'"))
+        for new in ("pytest tests/test_a.py::test_empty_slow", "pytest tests/test_a.py -k empty_all"):
+            self.assertFalse(herd.narrows_k(both, new), new)
+        self.assertFalse(herd.narrows_k("pytest tests/test_a.py -k 'a or b'", "pytest tests/test_a.py::test_a"))
+
+    def test_the_whole_pattern_must_still_run(self):
+        old, new = "pytest tests/test_a.py -k empty", "pytest tests/test_a.py::test_empty_all"
+        self.assertFalse(herd.narrowed_ok(old, new, [{"check": new}]))
+        self.assertTrue(herd.narrowed_ok(old, new, [{"check": new}, {"check": old + " -q"}]))
 
 
 class SharedGroups(Base):

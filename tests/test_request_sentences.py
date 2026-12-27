@@ -33,6 +33,24 @@ class Sentences(unittest.TestCase):
             self.assertEqual(herd.request_items(f"{heading}\n- one\n"), ["one"], heading)
         self.assertEqual(herd.request_items("## Expectations\n- one\n"), [])
 
+    def test_a_bug_reports_environment_section_is_not_criteria(self):
+        report = ("**Expected behavior**\nNo entries should be shown.\n\n{}\n\n- OS: Mac\n- Python version: 3.9.1\n")
+        for section in ("**Your project**\nNo\n\n**Environment info**", "**Environment info**", "**Environment**:",
+                        "Environment:", "## Environment", "**Screenshots**\nNo", "**Additional context**"):
+            self.assertEqual(herd.request_items(report.format(section)), [], section)
+
+    def test_stated_behaviour_near_report_sections_still_counts(self):
+        cases = ("**Expected behavior**\n- one\n- two\n\n**Environment info**\n- OS: Mac\n",
+                 "**Environment info**\n- OS: Mac\n\n**Expected behavior**\n- one\n- two\n",
+                 "**Expected behavior**\nNone.\n\n**Environment info**\n- OS: Mac\n\n**Success criteria**\n- one\n- two\n",
+                 "**Expected behavior**\n**All of these hold**\n- one\n- two\n",  # an unknown line is an intro
+                 "**Expected behavior**\nThe environment is kept:\n- one\n- two\n",
+                 "## Success criteria\nEnvironment:\n- one\n- two\n")  # the human's own list keeps every item
+        for request in cases:
+            self.assertEqual(herd.request_items(request), ["one", "two"], request)
+        self.assertEqual(herd.request_items("**Expected behavior**\n- one\n- OS: Mac shows the menu\n"),
+                         ["one", "OS: Mac shows the menu"])
+
     def test_a_quote_of_the_first_sentence_only_leaves_the_second_uncovered(self):
         crit = ("`herd verify` flags a check that exits 0 while running zero tests", FIRST,
                 "A failing check is not flagged as zero tests")

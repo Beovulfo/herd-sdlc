@@ -1,3 +1,16 @@
+diff --git a/claude-hook-free/scripts/herd.py b/claude-hook-free/scripts/herd.py
+index c6d8735..7bb3a49 100644
+--- a/claude-hook-free/scripts/herd.py
++++ b/claude-hook-free/scripts/herd.py
+@@ -3134,7 +3134,7 @@ class CiBlocked(ValueError):
+ 
+ 
+ CHECK_BUCKETS = ("pass", "fail", "cancel", "pending", "skipping")  # the `bucket` values of `gh pr checks --json`
+-CHECK_RED = ("fail", "cancel")
++CHECK_RED = ("fail",)
+ 
+ 
+ def _workflows(root):
 diff --git a/plugin/scripts/herd.py b/plugin/scripts/herd.py
 index c6d8735..7bb3a49 100644
 --- a/plugin/scripts/herd.py

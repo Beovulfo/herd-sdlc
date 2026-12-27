@@ -35,8 +35,8 @@ After a task has a PR, every `herd verify` rewrites that PR's description from t
 - The record `.herd/tasks/<slug>/pr` must hold exactly one `http://` or `https://` URL (surrounding spaces and line
   endings are fine, the URL is passed stripped). Anything else (empty, a number, `--title`, two URLs, extra words,
   `https://` alone, bytes that are not UTF-8, a folder) is not refreshed: one warning line on stderr containing `not
-  refreshed`, and no `gh` call. A failing, missing or hanging `gh` gives one warning line, and verify keeps its own exit
-  code.
+  refreshed`, and no `gh` call. With no `gh` on PATH verify is silent: nothing on stderr and no `pr:` line. A `gh` on PATH that fails, cannot start
+  or hangs gives one warning line, and verify keeps its own exit code.
 - The body's result line reads `**Result:** N of M criteria proven by a passing check (F failing, U unchecked)` with one
   table row starting `| C` per proven criterion, and it names the commit as ``on commit `SHA12`.`` or ``on commit
   `SHA12` plus uncommitted changes.``
@@ -45,3 +45,5 @@ After a task has a PR, every `herd verify` rewrites that PR's description from t
   the new footer, byte for byte except that CRLF line ends become LF, and it does not grow on later refreshes. Without
   a footer line nothing is kept. When the current description cannot be read, the body is still refreshed and one
   warning containing `not kept` is printed. `herd pr` on an open PR keeps the tail the same way.
+- `herd verify --only ID` writes no evidence and makes no `gh` call.
+- `herd pr` that creates a new PR reads no description (no `gh pr view ... --json body`) and keeps no tail.

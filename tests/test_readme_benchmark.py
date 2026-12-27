@@ -44,7 +44,7 @@ def table(text, first):
 
 class TestNumbers(unittest.TestCase):
     def setUp(self):
-        self.text = section(read("README.md"), "Benchmark")
+        self.text = section(read("docs/how-it-works.md"), "Benchmark")  # moved out of the README for new users
         self.mine = table(self.text, "Measure")
 
     def test_table_matches_benchmark_results(self):
@@ -73,7 +73,7 @@ class TestNumbers(unittest.TestCase):
         self.assertEqual(table(unwrapped, head), source)
 
     def test_notes_link_and_end_to_end_line(self):
-        for s in ("6 runs", "emulated", "real headless", "method", "examples/supermarket-route/BENCHMARK.md",
+        for s in ("6 runs", "emulated", "real headless", "method", "../examples/supermarket-route/BENCHMARK.md",
                   "0.14.0", "39.3 of 40", "38.0", "run count", "bus-transfer", "no recorded"):
             self.assertIn(s, self.text)
         self.assertIn("Sonnet design with a Haiku build scored 39.3 of 40 stores, against 38.0 for Haiku alone",
@@ -96,8 +96,8 @@ class TestPages(unittest.TestCase):
         self.assertIn("CONTRIBUTING.md", readme)
 
     def test_use_cases(self):
-        text = section(read("README.md"), "Use cases")
-        for s in ("(examples/supermarket-route", "(examples/bus-transfer"):
+        text = read("docs/how-it-works.md").split("### Use cases")[1].split("\n## ")[0]
+        for s in ("(../examples/supermarket-route", "(../examples/bus-transfer"):
             self.assertIn(s, text)
         self.assertNotIn("poi_entry_point", text)  # private, a visitor cannot open it (#161)
 

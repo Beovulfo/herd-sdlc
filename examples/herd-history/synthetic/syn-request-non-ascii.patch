@@ -1,3 +1,16 @@
+diff --git a/claude-hook-free/scripts/herd.py b/claude-hook-free/scripts/herd.py
+index c6d8735..b227b7c 100644
+--- a/claude-hook-free/scripts/herd.py
++++ b/claude-hook-free/scripts/herd.py
+@@ -453,7 +453,7 @@ def log_request(path):
+                 if b"herd:run" not in raw:
+                     continue
+                 try:
+-                    d = json.loads(raw)
++                    d = json.loads(raw.decode("ascii", "ignore"))
+                     if d["type"] != "user" or d.get("isSidechain") or d.get("isMeta"):
+                         continue
+                     content = d["message"]["content"]
 diff --git a/plugin/scripts/herd.py b/plugin/scripts/herd.py
 index c6d8735..b227b7c 100644
 --- a/plugin/scripts/herd.py

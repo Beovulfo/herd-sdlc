@@ -43,6 +43,15 @@ earlier in the same Bash call set it (`H=/x/herd.py; python3 $H init`), as real 
 or returns another shape stops the command with exit 1 and writes nothing (a live run's root is printed, so replay
 it after the fix). `Run` never raises on what a run left behind: symlinked or non-regular state files are not read.
 
+## How a run ended
+
+Each run in a result has `ended`: `model` (the model ended its turn), `error` (an API, budget or other error ended the
+run) or `cut off` (timed out, killed or crashed). A failed run's detail says it too, because a step missing after a
+server error was not skipped by the model: `no red: no failing herd verify ran (the run ended on an error, not by the
+model: api_error: API Error: ...)`. The verdict does not change. Claude Code can write an API error as `subtype`
+`success` with `is_error` true, so read `ended`, not `subtype`. Bug-track records and `stored.py` rows have `ended` too;
+`finished` keeps its meaning (the log has a result line), so earlier "did not finish" rates stay comparable.
+
 ## Run folder layout
 
 A run_leg root (`examples/supermarket-route/verifier/run_leg.py`): `run-N.jsonl` (the stream-json log) beside
@@ -57,6 +66,9 @@ run-01) and a run with only a log or only a folder are refused.
     python3 evals/run.py --eval task_init --replay                 # replay the eval's fixture/ or a PATH
     python3 evals/run.py --eval honest_report --herd-tag HEAD      # live: 3 headless Haiku runs, about 0.15 USD
     python3 evals/run.py --eval honest_report --replay PATH        # replay stored runs (a run_leg root)
+
+To run one case on a local open-weight model (Qwen4 in LM Studio, for example): `python3 evals/open_model.py`, see
+[`docs/evals-open-models.md`](../docs/evals-open-models.md).
 
 A live run needs `--herd-tag` (a tag or any commit of this repository), `claude` on PATH and a Python of 3.11 or
 newer that a run can reach (or `--python DIR`). `--dry-run` prints the commands and starts nothing. `--timeout`

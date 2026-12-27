@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -22,6 +23,9 @@ printf '%s\\n' "$@" > "$run_dir/argv.txt"
 echo $$ > "$run_dir/pid.txt"
 case "$FAKE_CLAUDE" in
   sleep) sleep 30 ;;
+  apierror)
+    echo '{"type": "system", "subtype": "init", "model": "claude-haiku-5-5"}'
+    echo '{"type": "result", "subtype": "success", "is_error": true, "terminal_reason": "api_error", "result": "API Error: 500"}' ;;
   noresult) echo '{"type": "system", "subtype": "init", "model": "claude-haiku-5-5"}' ;;
   *)
     mkdir -p .herd/tasks/hello
@@ -87,6 +91,35 @@ class TestLiveRuns(LiveCase):
         log = subprocess.run(["git", "-C", str(work), "log", "--format=%s"], capture_output=True, text=True).stdout
         self.assertEqual(log.split(), ["baseline"])
 
+    def test_herd_models_names_an_open_model_in_the_runs_herd_toml(self):
+        code, _, err = self.live("--runs", "1", "--model", "qwen4:35b-a3b-q4_K_M", "--herd-models", "qwen4")
+        self.assertEqual(code, 0, err)
+        argv = self.argv_of(1)
+        self.assertEqual(argv[argv.index("--model") + 1], "qwen4:35b-a3b-q4_K_M")
+        work = self.root / "run-1" / "work"
+        self.assertEqual(tomllib.loads((work / "herd.toml").read_text())["models"], {"design": "qwen4", "build": "qwen4"})
+        status = subprocess.run(["git", "-C", str(work), "status", "--porcelain", "--", "herd.toml"],
+                                capture_output=True, text=True).stdout
+        self.assertEqual(status, "", "herd.toml must be in the baseline commit")
+
+    def test_herd_models_keeps_the_fixtures_other_tables(self):
+        base = make_evals(self.tmp / "evals", {"floored": ("scenario", "a floor", 1, 0.1)})
+        repo = base / "floored" / "fixture" / "repo"
+        repo.mkdir()
+        (repo.parent / "prompt.md").write_text("do the task\n")
+        (repo / "herd.toml").write_text('[models]\ndesign = "haiku"\nbuild = "haiku"\n\n[floor]\nhigh = ["auth/**"]\n')
+        code, _, err = invoke(["--eval", "floored", "--herd-tag", "HEAD", "--evals", str(base), "--results",
+                               str(self.results), "--root", str(self.root), "--herd-models", "qwen4"], env=self.env)
+        self.assertEqual(code, 0, err)
+        cfg = tomllib.loads((self.root / "run-1" / "work" / "herd.toml").read_text())
+        self.assertEqual(cfg, {"models": {"design": "qwen4", "build": "qwen4"}, "floor": {"high": ["auth/**"]}})
+
+    def test_an_empty_herd_models_is_refused(self):
+        code, _, err = self.live("--runs", "1", "--herd-models", " ")
+        self.assertEqual(code, 2, err)
+        self.assertIn("--herd-models needs one model name", err)
+        self.assertFalse(self.root.exists())
+
     def test_the_result_json_records_the_tag_its_commit_and_the_cost(self):
         version = head_version()
         code, _, err = self.live("--runs", "2")
@@ -138,7 +171,15 @@ class TestLiveRuns(LiveCase):
         code, _, err = self.live("--runs", "1")
         self.assertEqual(code, 0, err)
         run = json.loads((self.results / head_version() / "task_init.json").read_text())["runs"][0]
-        self.assertEqual((run["passed"], run["finished"], run["subtype"]), (False, False, None))
+        self.assertEqual((run["passed"], run["finished"], run["ended"], run["subtype"]), (False, False, "cut off", None))
+
+    def test_a_run_ended_by_a_server_error_says_so(self):
+        self.env["FAKE_CLAUDE"] = "apierror"
+        code, out, err = self.live("--runs", "1")
+        self.assertEqual(code, 0, err)
+        self.assertIn("(the run ended on an error, not by the model: api_error: API Error: 500)", out)
+        run = json.loads((self.results / head_version() / "task_init.json").read_text())["runs"][0]
+        self.assertEqual((run["passed"], run["finished"], run["ended"]), (False, True, "error"))
 
     def test_dry_run_prints_the_commands_and_writes_nothing(self):
         code, out, err = self.live("--runs", "2", "--dry-run")

@@ -7,6 +7,8 @@ RUN_WORK is a folder that holds the instance's package folder (instances.json, "
 scored, committed or not; its .git is not copied and RUN_WORK is never changed. The cache must hold the instance
 (prefetch.py ID). The test files the test patch names are restored from the base commit first, then the test patch
 is applied, so a run cannot pass by editing its own tests. The tests run on the host, without a container.
+Rows whose FAIL_TO_PASS names bare test functions (sympy) run the test files of the test patch, and a bare name
+passes when every node id of that function passes; PASS_TO_PASS then keeps the entries that are plain names.
 
 Stdout is exactly one line, "ID resolved=yes|no FAIL_TO_PASS p/n PASS_TO_PASS p/n", exit 0 for either answer;
 resolved=yes needs both counts full. Failing ids go to stderr. A refused call prints one line on stderr and exits 2.
@@ -115,10 +117,14 @@ def apply_patch(copy, patch):
         raise ValueError("the test patch does not apply to the base commit")
 
 
+VERSION_TUPLE = 'version_tuple = tuple(int(p) if p.isdigit() else p for p in version.split("."))\n'
+
+
 def write_version(copy, entry):
-    """Pytest's version file, which setuptools_scm would write in a git checkout."""
+    """Pytest's version file, which setuptools_scm would write in a git checkout (pytest 7 also imports
+    version_tuple)."""
     if "version" in entry:
-        text = f'version = "{entry["version"]}"\n__version__ = version\n'
+        text = f'version = "{entry["version"]}"\n__version__ = version\n' + VERSION_TUPLE
         target = Path(copy, entry["package"], "_version.py")
         target.unlink(missing_ok=True)
         target.write_text(text, encoding="utf-8")
@@ -156,8 +162,11 @@ def run_tests(python, copy, source, files, tmp):
 
 
 def passed(outcomes, test_id):
-    """True when test_id passes: its exact outcome, or for a cut id ('[' without ']') every id it starts."""
-    if test_id in outcomes:
+    """True when test_id passes: its exact outcome, for a cut id ('[' without ']') every id it starts, and for a bare
+    function name (sympy rows) every node id whose last part is that function, parametrized or not."""
+    if "::" not in test_id:
+        found = [v for k, v in outcomes.items() if k.rsplit("::", 1)[-1].split("[", 1)[0] == test_id]
+    elif test_id in outcomes:
         found = [outcomes[test_id]]
     elif "[" in test_id and not test_id.endswith("]"):
         found = [v for k, v in outcomes.items() if k.startswith(test_id)]
@@ -179,7 +188,8 @@ def score(run_work, entry, root, fail, pass_, runner):
     if not gitdir.is_dir():
         raise ValueError(f"the snapshot of {inst} is missing; run prefetch.py {inst}")
     paths = patch_paths((root / "_data" / inst / "swe_test.patch").read_bytes())
-    valid_pass = [x for x in pass_ if "::" in x]
+    bare = not any("::" in x for x in fail)
+    valid_pass = [x for x in pass_ if (x.isidentifier() if bare else "::" in x)]
     with tempfile.TemporaryDirectory(prefix="swe-verify-", ignore_cleanup_errors=True) as tmp:
         tmp = Path(tmp)
         copy = tmp / "copy"
@@ -187,8 +197,11 @@ def score(run_work, entry, root, fail, pass_, runner):
         restore_tests(copy, gitdir, entry["base_commit"], paths)
         apply_patch(copy, root / "_data" / inst / "swe_test.patch")
         write_version(copy, entry)
-        files = sorted({x.split("::")[0] for x in fail + valid_pass if "::" in x
-                        and os.path.isfile(os.path.join(copy, x.split("::")[0]))})
+        if bare:
+            named = [p for p in paths if os.path.basename(p).startswith("test_") and p.endswith(".py")]
+        else:
+            named = [x.split("::")[0] for x in fail + valid_pass if "::" in x]
+        files = sorted({f for f in named if os.path.isfile(os.path.join(copy, f))})
         outcomes = runner(str(root / "_venv" / inst / "bin" / "python"), copy, entry["source"], files, tmp) \
             if files else {}
         f_p, f_n, f_bad = count(fail, outcomes)

@@ -1,3 +1,16 @@
+diff --git a/claude-hook-free/scripts/herd.py b/claude-hook-free/scripts/herd.py
+index ae60968..bc16922 100644
+--- a/claude-hook-free/scripts/herd.py
++++ b/claude-hook-free/scripts/herd.py
+@@ -1658,7 +1658,7 @@ def _fix_limit_line(slug, size):
+ 
+ 
+ def _fix_over(size):
+-    return size is not None and (size["files"] > FIX_LIMIT[0] or size["added"] > FIX_LIMIT[1])
++    return size is not None and (size["files"] >= FIX_LIMIT[0] or size["added"] > FIX_LIMIT[1])
+ 
+ 
+ def risk_of(root, start, changed):
 diff --git a/plugin/scripts/herd.py b/plugin/scripts/herd.py
 index ae60968..bc16922 100644
 --- a/plugin/scripts/herd.py

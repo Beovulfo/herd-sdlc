@@ -171,7 +171,7 @@ def main(argv=None):
             for case, rep, run in runs:
                 passed, detail = score(ev, run)
                 rows.append({"run": len(rows) + 1, "case": case, "rep": rep, "passed": passed, "detail": detail,
-                             "finished": run.result is not None, "cost_usd": run.cost_usd,
+                             "finished": run.result is not None, "ended": run.ended, "cost_usd": run.cost_usd,
                              "subtype": (run.result or {}).get("subtype"),
                              "outcome": outcome(records.get((case, rep)))})
             results[ev.name] = rows

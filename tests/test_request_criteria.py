@@ -3,6 +3,7 @@
 Found by the eval pilot (instance herd-118-verify-red-exit): the request listed three success criteria, the plan's
 checks covered two, and `herd done` passed while the third (the skill text) was never built."""
 import json
+from unittest import mock
 
 from scripts import herd
 from tests.test_harness_rules import APP_CHECK, TASK, Base
@@ -104,7 +105,8 @@ class TestRequestCovered(Base):
 
     def test_the_fix_route_is_refused_too(self):
         fix = TASK.replace('goal = ', 'route = "fix"\ngoal = ', 1)
-        ev = self.build(fix, fix_check=APP_CHECK)
+        with mock.patch.object(herd, "suite_guards", return_value=True):  # no passing guard check here
+            ev = self.build(fix, fix_check=APP_CHECK)
         self.assertEqual(ev["route"], "fix")
         self.assertIn(MISSING, " ".join(herd.problems(self.root, "t1")))
 

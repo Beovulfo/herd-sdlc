@@ -1,3 +1,16 @@
+diff --git a/claude-hook-free/scripts/herd.py b/claude-hook-free/scripts/herd.py
+index c6d8735..a6651f5 100644
+--- a/claude-hook-free/scripts/herd.py
++++ b/claude-hook-free/scripts/herd.py
+@@ -3769,7 +3769,7 @@ def _owned_guarded(task_dir):
+ def _protected(root, cwd, path, globs):
+     """(rule, reason) when path is one of Herd's state files or folders, or matches a protected glob. Symlinks are
+     followed and case is ignored, since a case-insensitive disk writes `.ENV` to `.env`."""
+-    full = Path(os.path.realpath(os.path.join(cwd, os.path.expanduser(path))))
++    full = Path(os.path.abspath(os.path.join(cwd, os.path.expanduser(path))))
+     parts = [p.lower() for p in full.parts]
+     if ".herd" in parts:
+         at = len(parts) - parts[::-1].index(".herd")
 diff --git a/plugin/scripts/herd.py b/plugin/scripts/herd.py
 index c6d8735..a6651f5 100644
 --- a/plugin/scripts/herd.py

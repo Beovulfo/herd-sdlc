@@ -96,6 +96,8 @@ class TestRefuse(Refusal):
 
 
 class TestRecordsRed(Refusal):
+    owned = False  # 0.15.0: --expect at medium or high risk (G5 needs cases): the marker is removed
+
     def red(self):
         red = json.loads(self.path("red.json").read_text())
         return red["failed"], red["total"]
@@ -107,7 +109,7 @@ class TestRecordsRed(Refusal):
         self.note("one-bad-part", "n/a: cannot apply")
         self.note("recount", check=None, covered_by="C1")
         self.note("refusal", "N/A: nothing is refused")
-        self.note("other-reading")
+        self.note("other-reading", example="expr hello", expect="hello")  # 0.24.15: refused without an example
         ev = self.red_then_build()
         self.assertEqual(self.red(), (2, 2))
         self.assertFalse([w for w in ev["warnings"] if " attack " in w])
@@ -127,6 +129,8 @@ class TestRecordsRed(Refusal):
 
 
 class TestUnchanged(Refusal):
+    owned = False  # 0.15.0: --expect at medium or high risk (G5 needs cases): the marker is removed
+
     def test_quick_route_needs_no_attacks(self):
         self.start(QUICK)
         p = self.cli("verify")

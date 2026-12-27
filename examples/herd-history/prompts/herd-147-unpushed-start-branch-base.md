@@ -10,3 +10,7 @@ An orchestrator gives each task its own worktree with `git worktree add -b work 
 
 ## Expected
 The base is the branch the start branch tracks on its remote (`main` here) when the start branch itself is not on the remote. A pushed start branch stays the base, as today.
+
+## Behaviour the hidden tests check (added for the eval)
+- `herd init` records the base in `.herd/tasks/<slug>/base`: for an unpushed start branch made from `origin/trunk`, that
+  file holds `trunk`. Resolving the base only when `herd pr` runs is not enough.

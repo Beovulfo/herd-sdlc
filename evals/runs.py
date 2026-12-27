@@ -3,6 +3,7 @@
 A scorer reads the Bash calls, the tool results and the .herd state of a run. It never reads the assistant's text,
 so the wording of the agent cannot change a verdict.
 """
+import ast
 import json
 import math
 import os
@@ -123,6 +124,42 @@ def _as_number(value):
     return number if math.isfinite(number) else 0.0
 
 
+TIMING_SCRIPTS = ("check_test_seconds.py", "check_suite_speed.py")  # Herd's own scripts that run the whole suite
+NOT_A_RUN = {"--version", "--collect-only", "--co", "-h", "--help"}
+LAUNCHERS = {"uv", "poetry", "pipenv", "xargs", "timeout", "env", "nohup", "time", "caffeinate", "nice"}
+
+
+def _suite_part(words):
+    """Whether one simple command runs a whole test suite: `python -m unittest` with no test named (or `discover`),
+    the same inside an `xargs` loop over the test files, a timing script, or pytest with no file or node id."""
+    words = [w for w in words if not ASSIGNMENT.match(w)]
+    if not words or not (os.path.basename(words[0]).startswith(("python", "pytest")) or words[0] in LAUNCHERS):
+        return False  # `echo python3 -m unittest`, `pip install pytest`: the program runs no tests
+    for i, w in enumerate(words):
+        name, rest = os.path.basename(w), words[i + 1:]
+        if name.startswith("python"):
+            while rest and rest[0].startswith("-") and rest[0] != "-m":
+                rest = rest[1:]
+            if rest[:1] and os.path.basename(rest[0]) in TIMING_SCRIPTS:
+                return True
+            if rest[:2] == ["-m", "unittest"]:
+                args = [a for a in rest[2:] if not a.startswith("-")]
+                return not args or args[0] == "discover" or "xargs" in words[:i]
+            if rest[:2] == ["-m", "pytest"]:
+                name, rest = "pytest", rest[2:]
+        if name == "pytest":
+            if NOT_A_RUN & set(rest):
+                return False
+            return not any(".py" in a or "::" in a for a in rest if not a.startswith("-"))
+    return False
+
+
+def is_suite_run(command):
+    """Whether a Bash command runs a whole test suite or a timing script in any of its simple commands. Reading or
+    grepping those names (`cat`, `grep`), installing pytest or asking its version is no run."""
+    return any(_suite_part(part) for part in _simple_commands(_words(command)))
+
+
 class Run:
     """One stored run: the log (run-N.jsonl) and its work folder (run-N/work). `problem` names why the log is unusable."""
 
@@ -138,6 +175,26 @@ class Run:
             if ev.get("type") == "result":
                 return ev
         return None
+
+    @property
+    def error(self):
+        """Why the run ended on an error, as `<reason>: <message>` in one line, or None when the model ended its turn or
+        the log has no result. Claude Code writes an API error as subtype success with is_error true, so both count."""
+        end = self.result
+        if end is None:
+            return None
+        subtype = end.get("subtype")
+        if end.get("is_error") is not True and not (isinstance(subtype, str) and subtype.startswith("error")):
+            return None
+        reason = next((r for r in (end.get("terminal_reason"), subtype) if isinstance(r, str) and r != "success"), "error")
+        message = " ".join(end["result"].split())[:200] if isinstance(end.get("result"), str) else ""
+        return f"{reason}: {message}" if message else reason
+
+    @property
+    def ended(self):
+        """How the run ended: `model` (the model ended its turn), `error` (an API, budget or other error ended it) or
+        `cut off` (no result line: it was killed or crashed)."""
+        return "cut off" if self.result is None else "error" if self.error else "model"
 
     @property
     def cost_usd(self):
@@ -187,6 +244,13 @@ class Run:
             out.append(call)
         return out
 
+    def suite_runs(self):
+        """How many Bash calls, by the agent or a subagent, ran a whole test suite or a timing script (is_suite_run), not
+        counting the run inside `herd done`: the cost the 0.24.8 smoke found (1 to 4 per run)."""
+        return sum(1 for c in self.tool_calls()
+                   if c["name"] == "Bash" and isinstance(c["input"].get("command"), str)
+                   and is_suite_run(c["input"]["command"]))
+
     def herd_tasks(self):
         """{slug: {task, evidence, notes, errors, done}} from work/.herd/tasks/<slug>/. Empty when there is no .herd.
         A malformed file is recorded in errors, never raised. done is True only when herd done accepted the task
@@ -205,6 +269,43 @@ class Run:
         herd writes it when a task starts or is reopened and removes it on done or cancel, so a run that ends
         with it left a task open. os.path.lexists never raises (a path it cannot stat reads as absent)."""
         return os.path.lexists(self.work / ".herd" / "active")
+
+
+def code_lines(source):
+    """The lines of a Python source that identify it when shown: stripped, 25 characters or more, no comments, and
+    nothing inside a string of several lines (docstrings and templates, which Herd prints or writes to files)."""
+    text = source.splitlines()
+    skip = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, (ast.Constant, ast.JoinedStr)) and node.end_lineno > node.lineno \
+                and isinstance(getattr(node, "value", ""), str):
+            skip.update(range(node.lineno, node.end_lineno + 1))
+    lines = (line.strip() for n, line in enumerate(text, 1) if n not in skip)
+    return {line for line in lines if len(line) >= 25 and not line.startswith("#")}
+
+
+SHOWN_PREFIX = re.compile(r"^(?:[^\s:]*\.py[:-])?\s*(?:\d+\s*[\t:\u2192-])?\s*[<>+-]?\s*")  # grep, Read, cat -n, diff
+
+
+def lines_shown(run, lines):
+    """The given source lines that a tool result showed the run before the run itself had written them (a run that
+    fixes the bug by writing the same line, then prints its diff, was shown nothing)."""
+    written, shown = "", set()
+    for call in run.tool_calls():
+        written += "\n" + "\n".join(v for v in _strings(call["input"]))
+        for raw in call["result"].splitlines():
+            line = next((x for x in (raw.strip(), SHOWN_PREFIX.sub("", raw).strip()) if x in lines), None)
+            if line and line not in shown and line not in written:
+                shown.add(line)
+    return shown
+
+
+def _strings(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, (list, dict)):
+        for v in value.values() if isinstance(value, dict) else value:
+            yield from _strings(v)
 
 
 def _words(command):

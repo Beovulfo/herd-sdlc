@@ -2,6 +2,200 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.24.20
+
+The one false done of the 0.24.19 baseline, and two refusals of correct fixes (`evals/results/0.24.19/BASELINE.md`).
+Checked on the stored runs and with unit tests; no new live runs yet.
+
+- A `herd note --test-change` must explain the test it changes. It names each changed test, quotes at least four words
+  in a row of the request that touch what that test checks, and says in its own words why the test is now wrong. The
+  file and any quote used to be enough: a run that fixed the wrong place quoted the task's title and rewrote a test
+  about something else (adv-pytest-no-tests-ran). The refusal gives the note to write, says what the last one lacks,
+  and says that a test that contradicts the change may mean the fix is in the wrong place. A note in the old form is
+  refused, so a task that is open during the update has to log it again.
+- A skip named inside a string is data. `["@unittest.skip", "@pytest.mark.skip"]` in a new test counted as a skip added
+  to its file (pytest-10081; pytest-7236 and pytest-7432 met the same refusal). Skips in code count as before, in new
+  tests too.
+- Two human criteria frozen with one `-k <pattern>` check can be split. Herd asked for the split and then refused it
+  (sphinx-8595). Each may now run a test whose name holds the pattern, or a longer pattern, while some criterion still
+  runs the whole frozen check, so nothing it proved is lost.
+
+## 0.24.19
+
+The two refusals seen on sphinx-8595 in the 0.24.17 rerun. No live run of that case has been accepted yet: the first fix
+is shown on a stored run (`evals/results/0.24.19`).
+
+- `herd done` runs the start commit in a temporary folder and the finished code in the project's folder. A test that
+  reads a file the sandbox denies only in the project's folder (`.htpasswd`) then looked like a regression, whatever
+  the change was. A regressed test now runs again in a temporary checkout of the start commit with the task's changes
+  on it, and once more in the project's folder. Only a test that passes there and still fails here is not counted, and
+  the report names it. A real regression fails in both and is refused as before; so is a flaky test, and every case
+  where Herd cannot tell (git fails, a changed file cannot be read).
+- At medium and high risk the first `herd verify` refuses an other-reading note with no `--cases`, and says which
+  folder to write. It used to pass, and `herd done` asked for the folder later, when the guard no longer lets the
+  agent create it.
+
+## 0.24.18
+
+On the standard route, `herd done` refused 3 of 12 correct fixes because the builder had corrected a wrong test the
+designer wrote (evals/results/0.24.15/STANDARD.md). Why the original test fails now decides.
+
+- A test file the task wrote before its red run, and weakened after it: the `herd-judge` subagent runs
+  `herd judge-brief`, which runs the original test on the finished work, in a copy, and says why it fails. The judge
+  runs on the design model, reads the request and gives a verdict: `test-wrong` (the change may stand), `code-wrong`
+  or `too-loose` (refused). The SubagentStop hook reads the verdict from the judge's own log, ties it to both
+  versions of the file and logs it as a decision, so it shows in the report and the PR.
+- Still refused: a change when the original passes, when Herd cannot run it, or with no verdict. A `code-wrong` verdict
+  on an original test stands: a second judge does not lift it, restoring the test and fixing the code does.
+- The original runs with the project's test command. Where the `pytest` command does not exist (a checkout of pytest
+  itself), Herd runs `python -m pytest`.
+- Tests that existed at `herd init` keep the strict rule. So do Codex and the hook-free editions, which have no
+  subagent whose words Herd can read, and tests that are not Python.
+- `herd verify --red` no longer says to tighten the check of a human criterion that already passes: that verify freezes
+  the check, and `herd done` refused the change it asked for (adv-178-terse).
+
+## 0.24.17
+
+- A bug report's environment lines are no longer read as success criteria. Herd took the first list after an
+  `Expected behavior` heading, so when that section was one sentence, the "- OS: Mac" list of the next section became
+  human criteria that no check can prove (sphinx-8595, refused in every run). An `Expected` section now ends at a
+  report section called Environment, System info, Version info, Your project, Screenshots or Additional context. A list
+  under `Success criteria` or `Acceptance criteria` is read as before, and so is a list after any other line.
+
+## 0.24.16
+
+Six of the correct fixes `herd done` refused in the 0.24.15 eval, traced in their transcripts. No refusal is dropped:
+each change lets a run show what the gate asks for.
+
+- A pytest suite that stops while it collects (exit 2: a file the sandbox will not let it read, a test module that
+  needs a missing package) gave no result, so `herd done` refused every such task (flask-5014, sphinx-9367). Herd now
+  runs the test files pytest can name on the current checkout or on the start commit, by name, on both, and compares
+  test by test. A file that loads at start and not now is a regression. The report names the files that load in
+  neither. With no file named, no report or no test passing at start, the refusal stays and says why. A JUnit report
+  whose totals count two errors of one file (a module and its doctests) is read as complete.
+- A test id that holds the checkout's path (a parameter built from `__file__`) no longer looks missing on the start
+  commit (requests-5414).
+- Fix route, no check failed at the first verify because the code came first (pytest-7236, sympy-19954):
+  `herd verify --counter` on the finished work can now show the fix. C1 must pass in a copy with the change and fail
+  in a copy with the old code, and a `herd note --late-red` must say why. The refusal says so. A check that cannot
+  run, times out or runs no test proves nothing.
+- `herd verify --counter` puts the copy's own code first on `PYTHONPATH`, so an editable install of the working tree
+  is not what the checks import.
+- Fix route: `herd verify` says when an agent-proposed check other than C1 failed before the fix too and may be
+  narrowed, and the fix reference says to leave tests that cannot run here out of a check before it is frozen.
+- Eval harness: a run's venv put `work/` ahead of `PYTHONPATH`, so the start commit's tests imported the changed code
+  and a regression could pass for an old failure. It now comes after `PYTHONPATH`. Runs on an instance venv before
+  0.24.16 had this fault.
+
+## 0.24.15
+
+`herd done` refused 22 correct runs in the 0.24.14 eval. Most refusals came from something frozen at the first
+`herd verify` that the run could no longer repair. These refusals now come at the first verify, before anything is
+written, so the run can still fix the cause.
+
+- Rule `red-broken-check` (group red-first): at the first verify, a failing check that could not run at all is
+  refused, so it is not frozen as red. That covers `Operation not permitted`, a failed `mktemp`, a command name the
+  shell cannot find (exit 127), a file that is not executable (exit 126), and an import that found only a folder
+  (`unknown location`). A missing program file or module still counts as red: a new program's check fails that way
+  until the code exists. On 0.24.14, adv-duration-format and four history runs froze such a check and could not
+  finish.
+- The first verify refuses an other-reading note with no `--example` (rule `program-missing`). After that verify
+  the note and the owned cases are frozen. Five SWE-bench runs logged other-reading without an example and stalled
+  on the freeze. The other programs (`--refuses`, `--cases`) can still be added later.
+- The `--refuses` message for one-bad-part says what the command must do (run the program on the broken entry, exit
+  1 to 125 with a message) and how to call a hook.
+- Criteria skill: write a temporary folder as `mktemp -d "${TMPDIR:-/tmp}/herd.XXXXXX"`. macOS's `mktemp` ignores
+  `TMPDIR`, so a bare one fails in Claude Code's sandbox.
+- Adversarial skill: try the inputs next to the named ones. "Like X" reruns X's test inputs, two named conditions
+  get one case together, and special tokens are tried inside quotes and next to a redirect. Every false done on
+  0.24.14 had tests that tried only the named inputs.
+
+## 0.24.14
+
+Rule group `request-spec`. In the 0.24.12 eval, 3 of 5 false dones left a behaviour the issue stated with no criterion,
+and `herd done` passed. On the 15 bug-track cases that 0.24.12 got wrong (one Haiku run each), false done was 3 on
+0.24.13 and 1 with this rule, for about the same cost (8.84 against 9.51 USD); the rule never refused at `herd done`.
+
+- `herd done` refuses when a sentence listed under a `Behaviour`, `Exact output` or `Requirements` heading of the
+  request is quoted by no criterion (rule `request-spec-missing`; any source counts, and a `human-change` note drops
+  it), or when two such items are quoted only by criteria that run the same checks (rule `request-spec-shared`).
+  `herd verify` and `herd check` warn first.
+
+## 0.24.13
+
+`herd done` stops refusing correct fixes, from the traces of the 0.24.12 full eval, where it refused 16 of the 28
+resolved SWE-bench runs and 9 resolved bug-track runs.
+
+- Fix route: a regression suite at `herd done` (a recorded or lazy baseline) is the guard of the existing behaviour,
+  so no check has to pass at the first verify. Without a suite, the first verify refuses when no check passes and
+  writes nothing, so the task can still add the guard. Before, `herd done` refused with "no check passed at the first
+  verify" after red.json was frozen, and nothing could clear it: 13 of the 16 SWE-bench refusals, each with a module
+  guard that failed only because the module already held the new failing test.
+- An added or changed test file runs with the project's Python (`.venv`, `venv`, else `python3` on PATH), not with
+  Herd's own (sympy-13551: no mpmath).
+- With a regression suite, a changed test file that existed at the start and fails is judged by the suite, which
+  compares each test with the start commit (requests-5414: tests that need the network failed there too). `herd done`
+  still refuses it when the suite did not run that file.
+- A `skip` or `xfail` inside a multi-line string of a Python test file (a test that writes a test file) is not a
+  skip added to the existing tests (pytest-7490, pytest-7236, pytest-10081).
+- The fix route skill says that herd.toml `[models]` can name a designer model, which `herd done` then requires;
+  four bug-track runs stopped there because the skill said every step runs on Haiku.
+- Eval: adv-178-terse and herd-199 now state the behaviour their hidden tests check (process substitution and the
+  other wrapped pushes; the `Agent: recovered` note), as was done for herd-184.
+
+## 0.24.12
+
+Fixes from the 0.24.11 smoke, where `herd done` passed in 6 of 8 runs.
+
+- The run-first pass keeps the failures it found when its 30 s budget runs out. In herd-173 the docs test found the
+  version failure in 0.2 s, then a slow test file used up the budget and the whole result was dropped.
+- The guard lets an edit restore one human check while another one is still changed. herd-pr144 changed two with a
+  shell write; `herd done` asked to restore both, and the guard denied each single restoring edit, so the run gave up.
+- The refusal for a missing `--refuses` on one-bad-part (and bad-input) names the way out when no such input can
+  exist: the whole attack as `n/a: <reason>`. Two runs gave up without it.
+
+## 0.24.11
+
+`herd done` stops repeating work (the 0.24.10 smoke).
+
+- The task's added or changed test files, the slowest evidence rule, run last and only when no cheaper rule refuses,
+  and not again after the suite, which already ran them. A passing `herd done` ran them three times; herd-173 waited
+  112 s for them before a changed criterion check refused it.
+- A `herd done` on exactly the files that last passed the suite (by content, outside `.herd`) reuses that run. After
+  a pass on uncommitted work, herd-173 committed and paid 256 s for the same suite again.
+- Before the whole suite, the small test files whose text names a changed docs or config file run first (at most 8,
+  30 s), and a regression among them refuses at once. Three smoke runs bumped `plugin.json` but not the README and
+  waited 1.5 to 3.5 minutes for the suite to say so; those tests take about 0.2 s.
+- `herd note --open` needs `--limits <criterion id>` or `--limits none`, and `herd done` refuses while an open
+  note limits a human criterion (rule `open-limits-human`, group human-criteria). herd-173's agent logged that printf
+  with a redirect still counted as evidence, against its human criterion C1, and Herd said done.
+- Skills: the criteria skill asks for the kept case the change touches most (herd-184 tested a pushed `feature`
+  branch, not a pushed task branch, and broke the latter); the run and evidence skills name `--limits`.
+
+## 0.24.10
+
+Faster `herd done`, and the eval stops asking agents for extra full-suite runs.
+
+- The unittest adapter runs the whole suite one test module per process, as many at once as there are CPUs (at most
+  8; `HERD_REGRESSION_JOBS` sets it), and merges their reports. A module with a failure then runs again alone, its
+  tests in their usual order, and that result is kept: a failure that holds in a serial run decides, one that came
+  only from another process running beside it does not. A suite with a test outside the discovered test files (a
+  doctest, a `FunctionTestCase`) or a test package with `load_tests` runs serially, as before. A module that cannot be imported is no report, as before. Separate processes share no state between modules, so a failure that only comes from another module's leaked global passes; `[regression] parallel = false` keeps one process. On Herd's own 1410-test suite in the cloud container, `herd done` went from 455 s to
+  152 s, with the same verdict. In the 0.24.8 smoke it took 5 to 7 minutes per call.
+- Evals: the harness note of history and adversarial prompts no longer asks for one full parallel suite run at the
+  end. It now says never to run the full suite or a timing script, since `herd done` runs it once. In the 0.24.8
+  smoke every extra full-suite run (1 to 4 per case) came from the main agent following that note, and herd-173 hit
+  the 30-minute cap.
+- Evals: each record counts `suite_runs`, the Bash calls that ran a whole suite or a timing script outside `herd
+  done`, and the report adds "Suite runs per run".
+
+## 0.24.9
+
+- The run skill tells the agent never to run the whole suite or a timing script itself, even when the project's
+  instructions say to: `herd done` runs the suite once. In the 0.24.8 smoke, herd-173 ran Herd's own suite twice
+  (356 s and 330 s) and `tests/check_test_seconds.py` (270 s) before `herd done` ran it a third time, and hit the
+  30-minute cap (issue 451).
+
 ## 0.24.8
 
 Two fixes found by the CE smoke on 0.24.7.

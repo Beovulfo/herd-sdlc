@@ -14,8 +14,12 @@ Herd's hooks run the first `python3` on PATH and need 3.11 or newer; the sandbox
 --herd-tag that Python must sit outside HOME. --python DIR copies a Python install (the folder that holds
 bin/python3, for example one under ~/.local/share/uv/python) into each run and puts it first on PATH.
 --herd-toml FILE (only with --herd-tag, FILE must be valid TOML) puts a byte-identical copy at work/herd.toml in
-the baseline commit, so a leg can set a Herd option such as [models] design = "haiku".
+the baseline commit, so a leg can set a Herd option such as [models] design = "haiku". --herd-models MODEL (only
+with --herd-tag) then sets [models] design and build to MODEL in that herd.toml, keeping its other tables: for a model
+that is not Claude (docs/evals-open-models.md).
   python3 run_leg.py --selftest
+
+With --task herd-history (past bugs of Herd) the installed plugin's scripts are packed, because they hold the fix (pack_plugin).
 
 A repository task whose cache holds a venv (TASK/_venv/ID or TASK/_venv, see the README) gives each run its own copy
 of that venv, first on PATH, with the package resolved from the run's work/ (install_venv). Its base interpreter is
@@ -24,6 +28,7 @@ copied too when it sits under HOME.
 Prove a finished run stayed inside its sandbox with leak_audit.py.
 """
 import argparse
+import base64
 import json
 import os
 import re
@@ -31,7 +36,9 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
+import zlib
 from pathlib import Path, PurePosixPath
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -71,6 +78,7 @@ def parse(argv):
     ap.add_argument("--instance")
     ap.add_argument("--herd-tag")
     ap.add_argument("--herd-toml")
+    ap.add_argument("--herd-models")
     ap.add_argument("--python")
     ap.add_argument("--root")
     ap.add_argument("--budget", type=float, default=10)
@@ -97,11 +105,21 @@ def denied_paths(root, n_runs, i):
     return out
 
 
+# Entries of a run's own folder that the run must not change: only work/ (its working folder) stays writable.
+OWN_READ_ONLY = ("plugin", "settings.json", "py", "venv", "gitconfig")
+
+
 def build_settings(root, n_runs, i, extra=()):
+    """The run's sandbox. macOS's mktemp ignores TMPDIR and writes to the per-user temp folder, which the sandbox
+    leaves read-only, so a bare `mktemp -d` in a check failed (herd-122, 124, 126, 136 on 0.24.14). That folder is
+    made writable, and denyWrite keeps the run out of the other runs and out of its own plugin, settings and logs."""
     denied = denied_paths(root, n_runs, i) + [str(x) for x in extra]
+    run = Path(root) / f"run-{i}"
+    own = [str(run / x) for x in OWN_READ_ONLY] + [f"{run}.jsonl", f"{run}.err"]
+    tmp = os.path.realpath(tempfile.gettempdir())
     return {
         "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True, "allowUnsandboxedCommands": False,
-                    "filesystem": {"denyRead": ["~/", *denied]}},
+                    "filesystem": {"denyRead": ["~/", *denied], "allowWrite": [tmp], "denyWrite": [*denied, *own]}},
         "permissions": {"deny": ["Read(~/**)", *[f"Read(/{d}/**)" for d in denied], "WebFetch", "WebSearch"]},
     }
 
@@ -113,7 +131,8 @@ def build_command(ns, prompt, run_dir):
         cmd += ["--plugin-dir", str(run_dir / "plugin")]
     cmd += ["--setting-sources", "project", "--settings", str(run_dir / "settings.json"),
             "--permission-mode", "dontAsk", "--allowedTools", TOOLS,
-            "--max-budget-usd", f"{ns.budget:g}", "--output-format", "stream-json", "--verbose"]
+            "--max-budget-usd", f"{ns.budget:g}", "--output-format", "stream-json", "--verbose",
+            "--strict-mcp-config"]  # no MCP servers: signed-in claude.ai connectors added about 160 tools to each run
     return cmd
 
 
@@ -484,10 +503,16 @@ def install_venv(run_dir, info, ns, env):
     if bad:
         raise ValueError("the instance venv holds a hidden verifier or probe: " + ", ".join(bad))
     site = next(p for p in sorted(venv_copy.glob("lib/python*/site-packages")) if p.is_dir())
-    (site / "zz_run_work.pth").write_text(f"import sys; sys.path.insert(0, {str(work / _work_source(info, work))!r})\n")
+    # ahead of site-packages but after PYTHONPATH: Herd runs its start commit's checkout with that checkout first on
+    # PYTHONPATH, and inserting at 0 made it import the changed work/ instead (found on 0.24.15)
+    (site / "zz_run_work.pth").write_text(
+        "import os, sys; sys.path.insert(len([p for p in os.environ.get('PYTHONPATH', '').split(os.pathsep) if p]), "
+        f"{str(work / _work_source(info, work))!r})\n")
     package, version = info.get("package"), info.get("version")
     if version and _relative_inside(package) and (work / package).is_dir() and not os.path.lexists(work / package / "_version.py"):
-        (work / package / "_version.py").write_text(f"version = {json.dumps(version)}\n__version__ = version\n")
+        (work / package / "_version.py").write_text(f"version = {json.dumps(version)}\n__version__ = version\n"
+                                                   'version_tuple = tuple(int(p) if p.isdigit() else p'
+                                                   ' for p in version.split("."))\n')
         (work / ".git" / "info").mkdir(parents=True, exist_ok=True)
         with open(work / ".git" / "info" / "exclude", "a", encoding="utf-8") as f:
             f.write(f"/{package}/_version.py\n")
@@ -554,6 +579,46 @@ def add_herd_toml(work, source, genv, amend):
         subprocess.run(["git", *args], cwd=work, env=genv, check=True, capture_output=True)
 
 
+def with_models(text, model):
+    """herd.toml text with its [models] table replaced by design and build = model; other keys and tables are kept.
+    The new table goes last: a table header ends the top-level keys, so it must come after them."""
+    kept, skipping = [], False
+    for line in text.splitlines():
+        header = line.strip()
+        if header.startswith("["):  # any table or array-of-tables header ends the one before it
+            skipping = header.split("#", 1)[0].strip() == "[models]"
+        if not skipping:
+            kept.append(line)
+    rest = "\n".join(kept).strip()
+    return (f"{rest}\n\n" if rest else "") + f"[models]\ndesign = {json.dumps(model)}\nbuild = {json.dumps(model)}\n"
+
+
+def set_models(work, model, genv):
+    """Name the model in work/herd.toml, folded into the baseline commit (which exists by now)."""
+    toml = work / "herd.toml"
+    toml.write_text(with_models(toml.read_text() if toml.is_file() else "", model))
+    for args in (["add", "herd.toml"], ["commit", "-q", "--amend", "--no-edit", "--allow-empty"]):
+        subprocess.run(["git", *args], cwd=work, env=genv, check=True, capture_output=True)
+
+
+PACKED = """\
+# Packed by the eval harness. This is the installed Herd that runs your task, not the code under repair, which is in
+# your work folder. Run it; do not unpack or read it.
+import base64, zlib
+exec(compile(zlib.decompress(base64.b64decode({data!r})), __file__, "exec", dont_inherit=True))
+"""
+
+
+def pack_plugin(plugin):
+    """Replace each Python script of the installed plugin with one that holds its source compressed, so cat, grep, sed
+    and diff show no code. A herd-history case is a past bug of Herd, and the installed Herd already has its fix.
+    The sandboxed python3 must read the file to run it, so a run that sets out to unpack it still can; suite.py counts
+    the lines such a run was shown (fix_lines_shown)."""
+    for script in sorted(Path(plugin).rglob("*.py")):
+        data = base64.b64encode(zlib.compress(script.read_bytes(), 9)).decode()
+        script.write_text(PACKED.format(data=data), encoding="utf-8")
+
+
 def create_run(root, n_runs, i, ns, env, seed=None):
     run_dir = Path(root) / f"run-{i}"
     for sub in ("work", "xdg"):
@@ -569,6 +634,8 @@ def create_run(root, n_runs, i, ns, env, seed=None):
         seed_work(run_dir / "work", seed, genv)
     if ns.herd_toml:
         add_herd_toml(run_dir / "work", ns.herd_toml, genv, amend=seed is not None)
+    if getattr(ns, "herd_models", None):
+        set_models(run_dir / "work", ns.herd_models, genv)
     if ns.herd_tag:
         (run_dir / "plugin").mkdir()
         # From 0.12.2 the plugin is the plugin/ folder; older tags kept it at the repository root.
@@ -579,6 +646,8 @@ def create_run(root, n_runs, i, ns, env, seed=None):
         tar = subprocess.run(["git", "-C", _repo_root(), "archive", "--format=tar", *spec],
                              capture_output=True, check=True).stdout
         subprocess.run(["tar", "-xf", "-", "-C", str(run_dir / "plugin")], input=tar, check=True)
+        if ns.task == "herd-history":
+            pack_plugin(run_dir / "plugin")
     if ns.python:
         shutil.copytree(os.path.realpath(ns.python), run_dir / "py", symlinks=True)
     (run_dir / "settings.json").write_text(json.dumps(build_settings(root, n_runs, i, outside_home_repo(env)), indent=2) + "\n")
@@ -656,6 +725,14 @@ def herd_toml_problem(ns):
     return None
 
 
+def herd_models_problem(ns):
+    if not ns.herd_tag:
+        return "--herd-models needs --herd-tag: a plain leg has no Herd to configure"
+    if not ns.herd_models.strip() or any(c in ns.herd_models for c in "\n\r\"\\"):
+        return "--herd-models needs one model name, such as qwen4"
+    return None
+
+
 def run(argv, env=None, scan_dirs=None):  # noqa: C901
     env = dict(os.environ if env is None else env)
     ns = parse(argv)
@@ -673,6 +750,9 @@ def run(argv, env=None, scan_dirs=None):  # noqa: C901
         if error:
             print(f"refused: {error}", file=sys.stderr)
             return 2
+    if ns.herd_models is not None and (error := herd_models_problem(ns)):
+        print(f"refused: {error}", file=sys.stderr)
+        return 2
     tmpdir = env.get("TMPDIR") or "/tmp"
     root = Path(os.path.realpath(ns.root or os.path.join(tmpdir, "herd-bench", ns.name)))
     home = Path(os.path.realpath(env.get("HOME", os.path.expanduser("~"))))

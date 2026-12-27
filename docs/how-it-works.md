@@ -7,7 +7,7 @@ The detail behind the [README](../README.md): the problem, each step of a run, m
 Most agent workflows ask people to write long requirement lists, then trust the agent when it says "done". Herd flips that: you give a goal and, if you like, success criteria; the agent returns the code and **evidence** (command output, commit SHA, timestamps). You review evidence, not process.
 
 - **Done means proven.** `herd done` refuses to finish until every check passes, with evidence newer than the last edit and the run rules met. A session can still end before `herd done`; `herd status` says what is still open, and `herd supervise` (below) checks from outside the session. A test file the task added or changed is run by `herd done` on its own (only those files, never the suite) with the repository's test command: `[test] command` in herd.toml, else the python test command of `herd detect` (pytest). One with a failing test is refused, and the refusal names it. A runner that cannot start, such as a pytest that is not installed, is a warning on stderr, not a refusal (issue #330).
-- **Your words stay yours.** Criteria you write are quoted verbatim and never weakened. When the request lists them under a `Success criteria`, `Acceptance criteria` or `Expected` heading, `herd done` refuses while a sentence of one is in no human criterion, so the cases an item names are not dropped.
+- **Your words stay yours.** Criteria you write are quoted verbatim and never weakened. When the request lists them under a `Success criteria`, `Acceptance criteria` or `Expected` heading, `herd done` refuses while a sentence of one is in no human criterion, so the cases an item names are not dropped. An `Expected` section of a bug report ends at its next section (Environment, Your project, Screenshots, Additional context), so "- OS: Mac" is not a criterion.
 - **Caveats surface early.** The agent must try to break its own work and log what it finds.
 - **Light.** A small Python CLI on the standard library, no dependencies, plain-text task files.
 
@@ -32,7 +32,12 @@ the task being finished. The TLA+ model in `tests/tla/` checks these rules on ev
 
 Test files that existed at `herd init`, and test files written before the red run (copied to `red-tests.json` at the
 first verify), are guarded at `herd done`: a removed or changed check line or an added skip refuses unless
-`herd note --test-change` quotes the request (issues #420, #439). Every report ends with what Herd does not check:
+a `herd note --test-change` explains it (issues #420, #439). The note names each changed test, quotes at least four words in a
+row of the request that touch what that test checks, and says why the test is now wrong; repeating the task's title is not
+enough (0.24.20). A skip counts only as code, not as text in a string. A test the task wrote before red may also have been
+wrong itself: `herd done` then asks for the `herd-judge` subagent, on the design model. `herd judge-brief` runs the
+original on the finished work, in a copy; if it fails, the judge says whether the test or the code is wrong, and only
+`test-wrong` lets the change stand. The verdict is read from the judge's own log (`judged-tests.json`). Every report ends with what Herd does not check:
 whether it is worth building, UI and UX, maintainability and security, plus the changed `[floor] high` files (#426).
 A `herd note --fixed` with `--check` is run by every verify, and `herd done` refuses while it fails (#423). The
 `typecheck` and `build` commands of `herd.toml` `[environment]` run at every verify too, not red first; `herd done`
@@ -40,34 +45,29 @@ refuses while one fails (#428).
 A check whose status flips between two verifies of the same work is marked flaky, and `herd done` refuses it until a
 `herd note --fixed "<id>: <the cause>"` (#421).
 `herd verify --counter` runs every check in a copy with the task's code put back as at `herd init`; a check that still
-passes there does not show the change, and at high risk `herd done` refuses it (#422).
+passes there does not show the change, and at high risk `herd done` refuses it (#422). On the fix route it can also
+stand in for the red run when the code came first: C1 must pass in a copy with the change and fail in one without it,
+and a `--late-red` note must say why.
 
-```mermaid
-flowchart LR
-    A[Goal] --> B[Intake and risk floor<br/>branch herd/slug or --branch<br/>opt-in: own worktree]
-    B -->|standard| C[Criteria with checks]
-    B -->|trivial: quick route<br/>docs only: docs route| Q[Criteria with checks<br/>no design, no attacks]
-    C --> K[Plan 6 attacks<br/>each with a check]
-    K --> R[Red first<br/>checks fail before the work]
-    Q --> R
-    R --> D[Build: plan, tests first, code]
-    D -->|standard| X[Break it<br/>generated cases, scale<br/>6 attacks, each with a check]
-    D -->|quick or docs route| F
-    X --> F[herd verify<br/>criteria and attack commands]
-    F -->|failing| D
-    F -->|passing| G[herd done<br/>evidence report]
-    G -->|opt-in| P[herd pr<br/>PR with the evidence]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/workflow-dark.svg">
+  <img src="../assets/workflow.svg" alt="How a Herd task runs: criteria, plan attacks, red first, build, break it, herd verify, herd done; guard hooks around the agent; herd supervise around it all">
+</picture>
+
+That is the standard route. Intake (`herd init`) sets the risk floor and the branch (`herd/<slug>`, or `--branch`; opt-in: its own
+worktree). A trivial change takes the quick route and a docs-only change the docs route: criteria with checks and red
+first, but no design and no attacks. A bug fix takes the [fix route](#the-fix-route). `herd pr` (opt-in) opens the
+pull request with the evidence.
 
 `herd init <slug> "<goal>" --branch <name>` puts the task on a branch of your choice instead of `herd/<slug>` (for a repository that enforces a branch naming rule); the name is stored in the task folder and `herd pr` pushes it. `herd init` records your request itself: the text of your latest `/herd:run` message in the session log. `--request` counts only when there is none; a differing one is kept as a decision note.
 
 Every criterion has a `check`, a shell command where exit 0 means pass. Before any code, the agent also logs six standard attacks, so they shape the design. On the standard route the first `herd verify` refuses while one has no note. For `recount`, `refusal` and `other-reading`, `--covered-by <criterion id>` reuses a criterion's check instead of a second test.
 
-The agent also writes its hand-solved cases before any code: `owned/cases` holds `<name>.in` and `<name>.out` pairs (issue #190). `herd note --tried --attack other-reading --example "prog {in}" --cases <folder>` runs the program on each input and compares its whole stdout with the `.out` file, line by line; the first failing case is the fault. The folder and the other-reading note are frozen at the first `herd verify`: a change fails the attack, and `herd note --owned-changed "<reason>"` re-freezes it at the next full verify, shown first in the report. The program must not name the owned folder or a case file. At low risk, `--expect` (one expected text) still works in place of `--cases`. The checks run once before any work and should fail: `herd verify --red` exits 0 when every check fails, and 1 when one already passes, ran zero tests, or no criterion has a check. `herd done` refuses a passing check that ran zero tests or skipped every test, a task with no criterion proven, a quick task whose passing check did not fail at the first verify or changed after it (unless a `--late-red` note says why), and a `red.json` or `frozen.json` that changed or went missing after the last verify (issues #410, #411, #414). `herd status` prints `verified:` while `herd done` has not passed yet, `done:` only after it, and `not done:` with every refusal `herd done` would give except the regression suite run (issue #418). `herd verify` runs no check when the work, `task.toml` and the attack notes are unchanged since the last full run; `--fresh` runs them all.
+The agent also writes its hand-solved cases before any code: `owned/cases` holds `<name>.in` and `<name>.out` pairs (issue #190). `herd note --tried --attack other-reading --example "prog {in}" --cases <folder>` runs the program on each input and compares its whole stdout with the `.out` file, line by line; the first failing case is the fault. The folder and the other-reading note are frozen at the first `herd verify`: a change fails the attack, and `herd note --owned-changed "<reason>"` re-freezes it at the next full verify, shown first in the report. The program must not name the owned folder or a case file. At low risk, `--expect` (one expected text) still works in place of `--cases`. The checks run once before any work and should fail: `herd verify --red` exits 0 when every check fails, and 1 when one already passes, ran zero tests, or no criterion has a check. The first verify itself refuses, before anything is written, a failing check that could not run at all (`Operation not permitted`, a failed `mktemp`, a command the shell cannot find, an import that found only a folder: rule `red-broken-check`) and an other-reading note with no `--example`, or with no `--cases` at medium and high risk (0.24.19), because both are frozen from then on (0.24.15). `herd done` refuses a passing check that ran zero tests or skipped every test, a task with no criterion proven, a quick task whose passing check did not fail at the first verify or changed after it (unless a `--late-red` note says why), and a `red.json` or `frozen.json` that changed or went missing after the last verify (issues #410, #411, #414). `herd status` prints `verified:` while `herd done` has not passed yet, `done:` only after it, and `not done:` with every refusal `herd done` would give except the regression suite run (issue #418). `herd verify` runs no check when the work, `task.toml` and the attack notes are unchanged since the last full run; `--fresh` runs them all.
 
 Each verify records how long every criterion and attack check took (`seconds` in `evidence.json`). The report shows each criterion's time as `(N s)`, and `herd verify` prints the total and names any check over 60 s. The time is evidence only: it never fails a criterion.
 
-A limit logged with `herd note --open` gets a number. Once it is resolved, `herd note --fixed --closes N "text"` closes it: it leaves "Not proven" in the final report and the PR, and shows under "Caveats" as closed.
+A limit logged with `herd note --open --limits <criterion id or none>` gets a number. `herd done` refuses while an open note limits a human criterion (rule `open-limits-human`). Once it is resolved, `herd note --fixed --closes N "text"` closes it: it leaves "Not proven" in the final report and the PR, and shows under "Caveats" as closed.
 
 Untrusted input is refused, not tolerated: contradictory entries, or a broken entry that could change a requested answer, end in an error, not a warning with exit 0. The agent then builds, tries to break the result and verifies. No second model reviews the change: bugs outside the attacks and criteria are not caught.
 
@@ -109,7 +109,7 @@ All settings: [Settings](https://github.com/Beovulfo/herd-sdlc/wiki/Settings).
 
 A bug fix or a refactor of code that already exists takes the fix route (issue #288). `herd init <slug> "<goal>" --request "<message>"` picks the route itself (issue #301): it runs the same check as `herd triage`, fix when the repository tracks code and no floor rule matched, and reads the repository's structure, not the words of the request. The route line says `route: fix (from triage: ...)` or `route: standard (...)`. A fix task's C1 is written by the agent in `task.toml`: the check that must fail at the first verify; C2 is the tests of the module you change. Design and build both run on Haiku (an explicit `[models]` key in `herd.toml` still wins), and `herd status` says `(fix route)`. `--standard` is the only override: it makes a standard task, and records a decision note when triage suggested fix. `herd init --fix "<check>"` still starts a fix task with a given C1.
 
-Three refusals sit in the rule group `fix-route`. `herd done` refuses when the change has more than 5 code files or 150 added lines since `herd init` (counted by git; docs, tests, config, images, binary files and data files under `docs/` do not count), and `herd verify` warns once it is crossed. It also refuses a first verify with no failing check, or with no passing check. The limit comes from the 0.18.1 runs, where refactors touch at most 4 code files and 115 added lines. Past the limit, `herd reopen --standard <slug>` turns the fix task into a standard task in place: the criteria, red, frozen and evidence files stay, and the design model already used stays after a red run. The quick and standard routes are unchanged.
+Three refusals sit in the rule group `fix-route`. `herd done` refuses when the change has more than 5 code files or 150 added lines since `herd init` (counted by git; docs, tests, config, images, binary files and data files under `docs/` do not count), and `herd verify` warns once it is crossed. It also refuses a first verify with no failing check. A first verify with no passing check is refused by `herd verify` itself, before red.json is written, so the task can add a guard (the module's tests without the new test) and verify again; with a regression suite at `herd done` (a recorded or lazy baseline) the suite is the guard and no passing check is needed (0.24.13). The limit comes from the 0.18.1 runs, where refactors touch at most 4 code files and 115 added lines. Past the limit, `herd reopen --standard <slug>` turns the fix task into a standard task in place: the criteria, red, frozen and evidence files stay, and the design model already used stays after a red run. The quick and standard routes are unchanged.
 
 ## The docs route
 
@@ -119,7 +119,7 @@ Every `herd verify` reads the changed paths since `herd init`, deleted files inc
 
 ## Rule groups
 
-Every refusal Herd makes is named once, in a table in `herd.py`, and grouped (evidence, red first, human criteria, attacks, second look, owned cases, guard, commit, fix route, docs route). `herd rules` prints the table; `herd rules --names` prints the group names.
+Every refusal Herd makes is named once, in a table in `herd.py`, and grouped (evidence, red first, human criteria, attacks, second look, owned cases, guard, commit, fix route, docs route, request spec). `herd rules` prints the table; `herd rules --names` prints the group names.
 
 A benchmark run can turn one group off to measure what it is worth: `HERD_BENCH_RUN=1 HERD_BENCH_RULES_OFF=<group>`. `run_leg.py --rule-off <group>` sets both. Outside a benchmark run the switch is ignored, so a normal session behaves as before.
 
@@ -149,9 +149,50 @@ Measured on 2026-11-28 (10-core Mac): triage 50 s, guard 11 min, done 29 min; ve
 
 Limits: mutmut runs, for each mutant, only the tests that called the mutated function in its own process. A test that reaches the function only through a `herd.py` subprocess still sees the mutant but is not picked for it, so a mutant counted "no tests" may be caught by a subprocess test.
 
+## Benchmark
+
+Herd 0.19.0 against 0.18.1 on Claude Code 2.1.335 ([SUITE.md](../examples/SUITE.md)): correct runs 5 of 6 against 5 of 6 on supermarket-route, 6 of 6 against 6 of 6 on bus-transfer, 29 of 33 against 30 of 33 on 11 small tasks, 17 of 21 against 18 of 21 on 7 hard tasks. No significant difference.
+
+Cost per run: 79 percent lower on the small and hard tasks (fix route, Haiku only; 0.18.1 used a Sonnet designer). About the same on supermarket-route and bus-transfer: +6 and -19 percent, within noise.
+
+| Measure (strict scoring) | $\color{green}{\text{Herd 0.18.0 (Sonnet design + Haiku build, 3 runs)}}$ | Sonnet + Herd 0.14.14 (3) | Sonnet, no plugin (6) | Haiku, no plugin (3) | Opus, no plugin (3) |
+| --- | --- | --- | --- | --- | --- |
+| Valid stores, of 48 | $\color{green}{\text{48.0 ± 0.0}}$ | 48.0 ± 0.0 | 23.8 ± 26.1 | 21.7 ± 16.6 | 7.7 ± 6.6 |
+| Runs with every store valid | $\color{green}{\text{3 of 3}}$ | 3 of 3 | 2 of 6 | 0 of 3 | 0 of 3 |
+| Bad inputs handled, of 6 | $\color{green}{\text{6.0 ± 0.0}}$ | 6.0 ± 0.0 | 4.3 ± 0.8 | 5.0 ± 1.0 | 4.0 ± 1.0 |
+| Cost per run | $\color{green}{\text{\\$0.51 ± 0.05}}$ | $1.17 ± 0.24 | $0.52 ± 0.04 | $0.13 ± 0.07 | $2.51 ± 0.26 |
+| Active minutes per run | $\color{green}{\text{9.3 ± 0.3}}$ | 26.3 ± 8.3 | 9.9 ± 5.5 | 9.9 ± 4.0 | 12.6 ± 1.5 |
+
+0.18.0 is v0.15.0 plus the 0.16.1 and 0.16.2 guard fixes. v0.15.0, 9 runs: 48.0 ± 0.0 stores, 9 of 9, 6.0 ± 0.0 bad inputs, $0.50 ± 0.10, 9.5 ± 1.0 min.
+
+Mean ± sd. Fully correct: every store valid.
+Limits: 0.18.0 table: one task, 3 to 6 runs per leg, Claude Code 2.1.332. Control: six runs per cell, Claude Code 2.1.335.
+
+Per-run data: [Benchmark wiki](https://github.com/Beovulfo/herd-sdlc/wiki/Benchmark). Method: [BENCHMARK.md](../examples/supermarket-route/BENCHMARK.md).
+
+### Earlier: with and without Herd
+
+A supermarket route optimizer, 6 runs per arm, mean ± sd.
+
+| Measure | Sonnet + Herd 0.3.1 | Sonnet, no plugin | Haiku + Herd 0.12.1 (real hooks) | Haiku, no plugin |
+| --- | --- | --- | --- | --- |
+| Valid stores, of 48 | 48.0 ± 0.0 | 45.2 ± 4.8 | 47.3 ± 1.6 | 41.7 ± 2.7 |
+| Bad inputs handled, of 6 | 6.0 ± 0.0 | 3.5 ± 0.5 | 6.0 ± 0.0 | 4.3 ± 2.0 |
+| Cost per run (USD) | 0.61 ± 0.09 | 0.29 ± 0.03 | 0.35 ± 0.13 | 0.04 ± 0.02 |
+
+The 0.3.1 and no-plugin columns used emulated sessions; the 0.12.1 arm, real headless ones: the method differs.
+In 0.14.0, a Sonnet design with a Haiku build scored 39.3 of 40 stores (tiers S, M, L), against 38.0 for Haiku alone ([changelog](../CHANGELOG.md), no run count). [bus-transfer](../examples/bus-transfer) has no recorded legs here.
+
+### Use cases
+
+| Project | Task |
+| --- | --- |
+| [supermarket-route](../examples/supermarket-route) | the best route through a supermarket |
+| [bus-transfer](../examples/bus-transfer) | an earliest-arrival bus transfer planner |
+
 ## Benchmark notes
 
-The latest benchmarked release is Herd 0.19.0, compared against 0.18.1 ([SUITE.md](../examples/SUITE.md)): no significant difference in correct runs. The rest of this section is about earlier rounds. In the 0.18.0 round (Sonnet designs, Haiku 5.5 builds), on supermarket-route, with strict scoring on 48 stores and the 6-case robustness probe, over 3 runs: 48.0 ± 0.0 valid stores, 3 of 3 runs fully correct, 6.0 ± 0.0 bad inputs handled, $0.51 ± 0.05 per run, 9.3 ± 0.3 active minutes; leak audits clean. See the [README Benchmark table](../README.md#benchmark).
+The latest benchmarked release is Herd 0.19.0, compared against 0.18.1 ([SUITE.md](../examples/SUITE.md)): no significant difference in correct runs. The rest of this section is about earlier rounds. In the 0.18.0 round (Sonnet designs, Haiku 5.5 builds), on supermarket-route, with strict scoring on 48 stores and the 6-case robustness probe, over 3 runs: 48.0 ± 0.0 valid stores, 3 of 3 runs fully correct, 6.0 ± 0.0 bad inputs handled, $0.51 ± 0.05 per run, 9.3 ± 0.3 active minutes; leak audits clean. See the [Benchmark table](#benchmark).
 
 The task is a route optimizer for picking a shopping list in a supermarket, run with Claude Sonnet 5.5 and Claude Haiku 5.5, 6 runs each. The 0.3.1 round, including both no plugin columns, used emulated sessions; the 0.12.1 arm used real headless sessions, so the two differ in method.
 

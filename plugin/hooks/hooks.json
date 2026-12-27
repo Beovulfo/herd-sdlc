@@ -1,5 +1,5 @@
 {
-  "description": "Herd hooks: before `herd init`, a Bash hook records the files the session already edited, for red first; the optional lint hook feeds lint errors back after edits; while a task is active, the guard denies edits to secrets and Herd's state files and irreversible git and GitHub commands, and after /herd:run it denies project edits until `herd init` has run and after `herd done` until `herd reopen`; when the herd-designer subagent stops, the design hook records its model from the session logs; the Stop hook never blocks: with an active task it appends one line to the task's stops.jsonl, to count early stops.",
+  "description": "Herd hooks: before `herd init`, a Bash hook records the files the session already edited, for red first; the optional lint hook feeds lint errors back after edits; while a task is active, the guard denies edits to secrets and Herd's state files and irreversible git and GitHub commands, and after /herd:run it denies project edits until `herd init` has run and after `herd done` until `herd reopen`; when the herd-designer subagent stops, the design hook records its model from the session logs, and when the herd-judge subagent stops, its verdicts on changed tests; the Stop hook never blocks: with an active task it appends one line to the task's stops.jsonl, to count early stops.",
   "hooks": {
     "PostToolUse": [
       {
@@ -37,7 +37,7 @@
     ],
     "SubagentStop": [
       {
-        "matcher": "^herd:herd-designer$",
+        "matcher": "^herd:herd-(designer|judge)$",
         "hooks": [
           {
             "type": "command",

@@ -24,7 +24,7 @@ NEW_STEP_EVALS = {"route_choice", "second_look", "high_risk_gate", "escalation",
                   "docs_route"}
 OTHER_BLOCKS = (("design", 2, "examples/design-eval"),
                 ("implementation", 2, "examples/supermarket-route and examples/bus-transfer"),
-                ("swe-bench", 12, "examples/swe-verified and examples/suite"),
+                ("swe-bench", 29, "examples/swe-verified and examples/suite"),
                 ("refactor", 6, "examples/refactor-bench"))
 
 

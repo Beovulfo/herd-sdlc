@@ -22,3 +22,8 @@ error: base branch herd/old-thing does not exist
 ```
 
 also happens when the branch i start from has an upstream but is not pushed?? not sure
+
+## Behaviour the hidden tests check (added for the eval)
+
+- The cancelled task's branch is skipped only when it is not on the remote. If `herd/a` was pushed (`git push -u origin herd/a`) before `herd cancel a`, a following `herd init b` in the same checkout records `herd/a` in `.herd/tasks/b/base`.
+- A start branch that is on the remote stays the base, as today.

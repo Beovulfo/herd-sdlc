@@ -1,3 +1,16 @@
+diff --git a/claude-hook-free/scripts/herd.py b/claude-hook-free/scripts/herd.py
+index ae60968..a0f5943 100644
+--- a/claude-hook-free/scripts/herd.py
++++ b/claude-hook-free/scripts/herd.py
+@@ -284,7 +284,7 @@ def fmt_duration(secs):
+     m, s = divmod(rem, 60)
+     if h:
+         return f"{h}h {m:02d}m {s:02d}s"
+-    return f"{m}m {s:02d}s" if m else f"{s}s"
++    return f"{m}m {s}s" if m else f"{s}s"
+ 
+ 
+ def _dir(root, slug):
 diff --git a/plugin/scripts/herd.py b/plugin/scripts/herd.py
 index ae60968..a0f5943 100644
 --- a/plugin/scripts/herd.py

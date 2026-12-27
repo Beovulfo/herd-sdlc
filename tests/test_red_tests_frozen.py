@@ -65,7 +65,7 @@ class RedTests(unittest.TestCase):
     def test_note_lets_it_pass(self):
         self.task()
         self.write("tests/test_new.py", "def test_a():\n    assert f(1) == 2\n")
-        self.herd("note", "--test-change", "tests/test_new.py: f(2) is out of scope for this goal")
+        self.herd("note", "--test-change", "tests/test_new.py::test_a: f(2) is out of scope for this goal, so only f(1) stays")
         p = self.done()
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
 

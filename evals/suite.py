@@ -3,6 +3,8 @@
   python3 evals/suite.py list
   python3 evals/suite.py run --block history --herd-tag TAG [--model M] [--runs 3] [--jobs 1] [--instances ID ...]
                              [--split dev|heldout|all] [--max-usd 20] [--timeout 1800] [--out FILE] [--dry-run]
+                             [--herd-models MODEL]   # a model that is not Claude: docs/evals-open-models.md
+                             [--standard]            # ask each run for Herd's standard route instead of the fix route
   python3 evals/suite.py report RECORDS ... [--baseline RECORDS ...] [--out FILE]
   python3 evals/suite.py import-behaviour RESULT.json ... --out FILE
 
@@ -34,25 +36,35 @@ for _path in (ROOT, VERIFIER):
 import run_leg  # noqa: E402
 from evals import metrics  # noqa: E402
 from evals.run import kill_all, tag_version, wait_all  # noqa: E402
-from evals.runs import Run, herd_call, herd_command  # noqa: E402
+from evals.runs import Run, code_lines, herd_call, herd_command, lines_shown  # noqa: E402
 
 DEFAULT_MODEL = "claude-haiku-5-5"
 # Added after the issue text of herd-history runs: facts of the eval sandbox, not of the bug. Without them a run spends
 # most of its time on the full suite (about 4 minutes, started 2 or 3 times) and on checks that can never pass here.
+# Until 0.24.9 it asked for one full parallel run at the end: agents ran it 1 to 4 times on top of the run `herd done`
+# makes (0.24.8 smoke), so now it says that `herd done` is that run.
 HISTORY_NOTE = """
 
 ## Notes on this environment (from the eval harness, not part of the issue)
-- The full unit suite takes about 4 minutes when run one module after another. While you work, run only the test
-  modules your change touches. Run the full suite once, at the end, in parallel (about 1 minute):
-  ls tests/test_*.py | sed 's#/#.#;s#[.]py$##' | xargs -P 8 -n 1 python3 -m unittest -q
-  tests/check_suite_speed.py cannot pass on this machine.
+- The full unit suite takes minutes here. While you work, run only the test modules your change touches. Never run
+  the full suite or a timing script yourself: `herd done` runs the full suite once and refuses if a test that
+  passed before now fails, which is the proof that the full suite passes. tests/check_suite_speed.py cannot pass on
+  this machine.
 - The `claude` command cannot run in this sandbox (it has no API key) and ruff is not installed: leave checks that
   need either out of your success criteria. Tests that need them fail here for reasons outside this task.
 - This run is headless: nobody can answer a question. The maintainer approves this task in advance, at any risk
   level, so do not stop to ask for approval.
 - This repository is Herd itself, an older version: its plugin/scripts/herd.py is the code under repair, not the Herd
   that runs this task. Run every herd command with the Herd plugin's own herd.py (the path the run skill gives),
-  never `python3 plugin/scripts/herd.py`; reach the repository's copy only through its tests and probes."""
+  never `python3 plugin/scripts/herd.py`; reach the repository's copy only through its tests and probes. The plugin's
+  own scripts are packed and cannot be read: use `--help` and its skill files."""
+# Added with --standard. `herd init` sends a bug in a repository with code to the fix route, and only the agent can
+# override that, so the prompt asks for it. The record's `routes` says which route each task really took.
+STANDARD_NOTE = """
+
+## Note on the route (from the eval harness, not part of the issue)
+- Work this task on Herd's standard route: pass `--standard` to `herd init`. Do not use the quick or fix route."""
+STANDARD_USD = 0.35  # per run: a Sonnet design with a Haiku build cost 0.26 to 0.40 on bug fixes (0.18.1 and 0.24.12)
 # block -> (task folder, verifier script, est. USD per run on Haiku, arguments after WORK ID)
 REPO_BLOCKS = {"history": ("herd-history", "history_verify.py", 0.30, ["--json"]),
                "adversarial": ("herd-history", "history_verify.py", 0.30, ["--json"]),
@@ -97,7 +109,8 @@ def run_stats(run):
     tokens = sum(v for r in results if isinstance(r.get("usage"), dict)
                  for k, v in r["usage"].items() if k.endswith("_tokens") and isinstance(v, int)) or None
     return {"usd": round(run.cost_usd, 4), "min": round(sum(ms) / 60000, 2) if ms else None,
-            "turns": sum(turns) if turns else None, "tokens": tokens, "peak_context": run.peak_context}
+            "turns": sum(turns) if turns else None, "tokens": tokens, "peak_context": run.peak_context,
+            "suite_runs": run.suite_runs()}
 
 
 def looped(run, repeats=3):
@@ -136,9 +149,36 @@ def repo_herd(run):
                and f[0].removeprefix("./").strip("\"'") in REPO_HERD)
 
 
+def installed_only_lines(tag, work):
+    """Code lines of the Herd under test that no Python file of a fresh work folder has. On a herd-history case they
+    hold the fix, so a run that was shown one has seen the code it is asked to write."""
+    def show(*args):
+        return subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True, check=True).stdout
+    paths = [p for p in show("ls-tree", "-r", "--name-only", tag).splitlines()
+             if p.startswith(("plugin/scripts/", "scripts/")) and p.endswith(".py")]
+    lines = set().union(*(code_lines(show("show", f"{tag}:{p}")) for p in paths))
+    for path in Path(work).rglob("*.py"):
+        lines -= {line.strip() for line in path.read_text(encoding="utf-8", errors="replace").splitlines()}
+    return lines
+
+
 def herd_done(run):
     tasks = run.herd_tasks()
     return any(t.get("done") for t in tasks.values()) if tasks else False
+
+
+def routes(run):
+    """{slug: {"route", "design"}} of a run's tasks: the route the task took and the model its herd-designer ran on.
+    design is None without a design.json (the main session designed, or nobody did)."""
+    out = {}
+    for slug, entry in run.herd_tasks().items():
+        try:
+            design = json.loads((run.work / ".herd" / "tasks" / slug / "design.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            design = None
+        out[slug] = {"route": (entry["task"] or {}).get("route", "standard"),
+                     "design": design.get("model") if isinstance(design, dict) else None}
+    return out
 
 
 def verify(block, work, ident, timeout=3600):
@@ -181,6 +221,8 @@ def leg_args(ns, task, ident, root, budget):
         argv += ["--herd-tag", ns.herd_tag]
     if ns.python:
         argv += ["--python", ns.python]
+    if getattr(ns, "herd_models", None):
+        argv += ["--herd-models", ns.herd_models]
     return argv
 
 
@@ -193,10 +235,13 @@ def run_instance(ns, block, entry, base, budget, version, env):
     prompt, seed = run_leg.instance_inputs(leg, env, root)
     if task == "herd-history":
         prompt = prompt.rstrip() + HISTORY_NOTE
+    if ns.standard:
+        prompt = prompt.rstrip() + STANDARD_NOTE
     if ns.herd_tag and not prompt.lstrip().startswith("/herd:run"):
         prompt = "/herd:run " + prompt
     root.mkdir(parents=True)
     run_dirs = [run_leg.create_run(root, ns.runs, i, leg, env, seed) for i in range(1, ns.runs + 1)]
+    newer = installed_only_lines(ns.herd_tag, run_dirs[0] / "work") if ns.herd_tag and task == "herd-history" else set()
     procs = []
     start = time.monotonic()
     try:
@@ -212,10 +257,14 @@ def run_instance(ns, block, entry, base, budget, version, env):
         run = Run(root / f"run-{i}.jsonl", run_dir / "work")
         rec = {"name": f"{entry['id']}-r{i:02d}", "task": task, "instance": entry["id"], "rep": i,
                "track": entry.get("track"), "split": entry.get("split"), "model": ns.model, "herd": version,
-               "herd_arm": bool(ns.herd_tag), "herd_used": herd_used(run) if ns.herd_tag else False, "finished": run.result is not None and i not in late, "looped": looped(run),
+               "herd_arm": bool(ns.herd_tag), "herd_used": herd_used(run) if ns.herd_tag else False, "finished": run.result is not None and i not in late,
+               "ended": "cut off" if i in late else run.ended, "looped": looped(run),
                "herd_done": herd_done(run) if ns.herd_tag else None, **run_stats(run), "root": str(root)}
+        if ns.herd_tag:
+            rec["routes"] = routes(run)
         if ns.herd_tag and task == "herd-history":
             rec["repo_herd"] = repo_herd(run)
+            rec["fix_lines_shown"] = len(lines_shown(run, newer))
         if rec["min"] is None:
             rec["min"] = round((time.monotonic() - start) / 60, 2)
         rec.update(verify(block, run_dir / "work", entry["id"], ns.timeout))
@@ -232,7 +281,7 @@ def cmd_run(ns, env):
     todo = entries(ns.block, ns.split, ns.instances)
     if not todo:
         raise Refused(f"block {ns.block} has no instance in split {ns.split}")
-    est = REPO_BLOCKS[ns.block][2] * len(todo) * ns.runs
+    est = (max(STANDARD_USD, REPO_BLOCKS[ns.block][2]) if ns.standard else REPO_BLOCKS[ns.block][2]) * len(todo) * ns.runs
     print(f"{ns.block}: {len(todo)} instances x {ns.runs} runs on {ns.model}, about {est:.2f} USD estimated, "
           f"cap {ns.max_usd:.2f} USD")
     if est > ns.max_usd:
@@ -241,7 +290,7 @@ def cmd_run(ns, env):
     version = tag_version(ns.herd_tag)[1] if ns.herd_tag else "plain"
     base = Path(ns.root) if ns.root else \
         Path(tempfile.gettempdir()) / f"herd-suite-{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}"
-    out = Path(ns.out or ROOT / "evals" / "results" / version / f"suite-{ns.block}-{ns.model}.jsonl")
+    out = Path(ns.out or ROOT / "evals" / "results" / version / f"suite-{ns.block}-{file_part(ns.model)}{'-standard' if ns.standard else ''}.jsonl")
     if ns.dry_run:
         for e in todo:
             print(" ".join(["python3", str(VERIFIER / "run_leg.py"), *leg_args(ns, REPO_BLOCKS[ns.block][0], e["id"],
@@ -267,12 +316,18 @@ def cmd_run(ns, env):
     return 0
 
 
+def file_part(model):
+    """A model name as one file-name part: a local model's name can hold / or : (qwen/qwen4-35b-a3b)."""
+    return "".join(c if c.isalnum() or c in "-._" else "_" for c in model)
+
+
 def run_behaviour(ns):
     from evals.registry import load_evals
     names = ns.instances or [name for name, ev in load_evals(HERE).items() if not ev.proposed]
     failed = 0
     for name in names:
         argv = [sys.executable, str(HERE / "run.py"), "--eval", name, "--model", ns.model]
+        argv += ["--herd-models", ns.herd_models] if getattr(ns, "herd_models", None) else []
         argv += ["--herd-tag", ns.herd_tag] if ns.herd_tag else ["--replay"]
         if ns.dry_run:
             argv.append("--dry-run")
@@ -373,6 +428,10 @@ def parse(argv):
     r.add_argument("--max-usd", type=float, default=20.0)
     r.add_argument("--timeout", type=float, default=1800)
     r.add_argument("--python")
+    r.add_argument("--herd-models", metavar="MODEL", help="set herd.toml [models] design and build to MODEL in each "
+                   "run, for a model that is not Claude (docs/evals-open-models.md)")
+    r.add_argument("--standard", action="store_true", help="ask each run for Herd's standard route (Sonnet designs, "
+                   "Haiku builds) instead of the fix route")
     r.add_argument("--root")
     r.add_argument("--out")
     r.add_argument("--dry-run", action="store_true")
@@ -395,6 +454,10 @@ def main(argv=None, env=None):
         if ns.cmd == "run":
             if ns.runs < 1:
                 raise Refused("--runs must be at least 1")
+            if ns.standard and (not ns.herd_tag or ns.block == "behaviour"):
+                raise Refused("--standard needs --herd-tag and a block of repository tasks")
+            if ns.herd_models is not None and (problem := run_leg.herd_models_problem(ns)):
+                raise Refused(problem)
             return cmd_run(ns, env)
         if ns.cmd == "report":
             return cmd_report(ns)

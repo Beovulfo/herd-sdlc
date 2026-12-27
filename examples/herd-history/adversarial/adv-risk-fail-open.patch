@@ -1,3 +1,16 @@
+diff --git a/claude-hook-free/scripts/herd_triage.py b/claude-hook-free/scripts/herd_triage.py
+index e8390cb..8779199 100644
+--- a/claude-hook-free/scripts/herd_triage.py
++++ b/claude-hook-free/scripts/herd_triage.py
+@@ -87,7 +87,7 @@ def effective_of(record):
+     risk = record.get("risk", {})
+     override = risk.get("override")
+     level = override.get("to") if override else risk.get("floor")
+-    return level if level in LEVELS else "high"
++    return level if level in LEVELS else "medium"
+ 
+ 
+ def _fallback(feature, issue, cause, prior=None):
 diff --git a/plugin/scripts/herd_triage.py b/plugin/scripts/herd_triage.py
 index e8390cb..8779199 100644
 --- a/plugin/scripts/herd_triage.py

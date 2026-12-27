@@ -1,0 +1,39 @@
+name: Offline audit of clean-copy evaluation
+on:
+  push:
+    branches: [eval/replay-clean-52133254466]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52133254466
+          name: ce-baseline-0.24.20-389d12d67572c29b42a87ee9acaf41e09fcb8233
+          path: ${{ runner.temp }}/records
+      - run: |
+          cd "$GITHUB_WORKSPACE"
+          python3 - <<'PY'
+          import json, os, sys
+          from pathlib import Path
+          from evals import release_gate
+          base=Path(os.environ["RUNNER_TEMP"])/"records"
+          old=(base/"report.md").read_bytes()
+          assert release_gate.main(base,"0.24.20")==1
+          assert (base/"report.md").read_bytes()==old
+          for f in sorted(base.glob("suite-*.jsonl")):
+              for line in f.read_text().splitlines():
+                  r=json.loads(line)
+                  r.pop("root",None)
+                  print("ROW", f.name, json.dumps(r,sort_keys=True))
+          PY

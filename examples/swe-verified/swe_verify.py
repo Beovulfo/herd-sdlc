@@ -159,6 +159,10 @@ def run_tests(python, copy, source, files, tmp):
             os.killpg(proc.pid, signal.SIGKILL)
             proc.wait()
             timed_out = True
+    if proc.returncode == 4:
+        for line in (tmp / "pytest.log").read_text(errors="replace").splitlines()[:90]:
+            if re.search(r'Error|ERROR|Exception|\.py:[0-9]|unknown|usage:|not found|configfile|ImportError',line):
+                print("STARTUP", re.sub(r'[a-zA-Z0-9_-]{32,}', '[long]', line[:300]), flush=True)
     results = {} if timed_out else read_report(report)
     if os.environ.get("HERD_SWE_DIAGNOSTICS") == "1":
         counts = None

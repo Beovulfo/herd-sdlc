@@ -1,0 +1,126 @@
+name: Herd 0.24.25 publication
+on:
+  push:
+    branches: [ops/pub-02425]
+permissions:
+  contents: write
+  discussions: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha=0a88b4f876933bc94313d31d30dd2dcf1c6beaf4
+          version=0.24.25
+          tag=v$version
+          test "$(gh api repos/{owner}/{repo}/commits/main --jq .sha)" = "$sha"
+          gh auth setup-git
+          git clone --depth 1 "https://github.com/$GH_REPO.wiki.git" wiki
+          mkdir source
+          gh api "repos/{owner}/{repo}/tarball/$sha" | tar -xz --strip-components=1 -C source
+          cd source
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          for file in ['plugin/.claude-plugin/plugin.json','plugin/.codex-plugin/plugin.json','claude-hook-free/.claude-plugin/plugin.json']:
+              assert json.loads(Path(file).read_text())['version']=='0.24.25'
+          wiki=Path('../wiki')
+          base='https://github.com/Beovulfo/herd-sdlc'
+          docs=base+'/blob/v0.24.25/docs/'
+          release=base+'/releases/tag/v0.24.25'
+          def insert(page,body):
+              p=wiki/(page+'.md')
+              s=p.read_text()
+              if body not in s:
+                  title,rest=s.split('\n',1)
+                  p.write_text(title+'\n\n'+body+'\n\n'+rest.lstrip())
+          home=wiki/'Home.md'
+          home.write_text(home.read_text().replace('The review was removed in 0.13.0, and why','Independent review on Claude Code and Codex, with the history of the earlier review process'))
+          insert('Home',f'**[Herd 0.24.25]({release})** · [Independent review](Review) · [Codex setup]({docs}codex.md#independent-review) · [Smoke results](Evals)')
+          review=wiki/'Review.md'
+          old=review.read_text()
+          if not old.startswith('# Independent review in Herd 0.24.25'):
+              review.write_text(f"""# Independent review in Herd 0.24.25
+          
+          After the first failing checks on a fix or standard task, a reviewer looks for a partial solution that could pass the proposed tests. The reviewer can report up to two supported gaps. Herd decides whether the evidence is sufficient.
+          
+          ## Choose a host
+          
+          - **Claude Code.** The full plugin uses `herd:herd-reviewer`. Herd verifies the child transcript path and reads the final message from the log.
+          - **Codex.** Follow the [opt-in setup]({docs}codex.md#independent-review) and install the [reviewer profile]({base}/blob/v0.24.25/examples/codex/herd-reviewer.toml). The hooks match the parent session and child ID. Herd reads the stop event's final message. Live Codex event delivery still needs validation.
+          - **Without hooks or a reviewer.** Self-review and report that independent review was unavailable. A launch alone does not count as a completed review.
+          
+          ## Resolve a finding
+          
+          Keep the original criteria. For a finding against C1, add a separate criterion like this one to the task file. Replace the sample command with a test that exists in your project.
+          
+          ```toml
+          [[criteria]]
+          id = "R1"
+          source = "agent-proposed"
+          review_of = "C1"
+          text = "An empty name still produces a greeting."
+          check = "python3 -m unittest tests.test_greeting.TestGreeting.test_empty_name"
+          ```
+          
+          Use R2 for a second finding. Show that each check catches the partial fix. Run `herd verify` and then `herd done`. Missing, failing, reused or zero-test checks cannot resolve a finding.
+          
+          The host selects the model. The optional `review` setting under `[models]` records the intended reviewer separately from `build`. A reported mismatch appears in the final report. Changed criteria can make a completed review stale. The supported findings still need evidence.
+          
+          [Results and limits](Evals) · [Release notes]({release})
+          
+          ## Earlier review process
+          
+          The text below describes the separate review system retired in 0.13.0.
+          
+          """+old.replace('# ','### ',1))
+          insert('Settings',f'**Reviewer model in 0.24.25.** Set `review` under `[models]` independently of `build`. The host controls the actual model. See [Independent review](Review) and [Codex configuration]({docs}codex.md#independent-review).')
+          insert('Hooks-and-guard','**Reviewer hooks in 0.24.25.** Both hosts use `SubagentStart` and `SubagentStop` to bind a verdict to the original criteria. The separate session Stop hook remains nonblocking. See [Independent review](Review).')
+          insert('How-Herd-works','**Independent review in 0.24.25.** Between the first failing checks and implementation, the reviewer challenges the criteria. Each supported finding needs its own passing check. See [Independent review](Review).')
+          insert('Evals',f"""## Herd 0.24.25 smoke results
+          
+          The [post-merge Claude Code run]({base}/actions/runs/52304537370) resolved seven of eight cases. Herd accepted all seven correct solutions and withheld completion on the remaining `printf` case. All eight reviews were current. Only the two adversarial cases had matching baseline records.
+          
+          The full 129-run suite was not repeated. The Codex adapter was checked with replayed events. [Results and limitations]({docs}evals.md#11-results)""")
+          PY
+          HERD_WIKI="$PWD/../wiki" python3 -m unittest tests.test_docs_sync tests.test_readme_visual tests.test_readme_benchmark
+          cd ../wiki
+          git diff --check
+          git diff --stat
+          if ! git diff --quiet; then
+            git add Home.md Review.md Settings.md Hooks-and-guard.md How-Herd-works.md Evals.md
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Document independent review and 0.24.25 validation'
+            git push origin HEAD
+          fi
+          echo "Wiki commit $(git rev-parse HEAD)"
+          test "$(git rev-parse HEAD)" = "$(git ls-remote origin HEAD | cut -f1)"
+          cd ..
+          cat >notes.md <<'NOTES'
+          - Claude Code and Codex now share reviewer evidence checks. Codex users can opt into a [dedicated reviewer profile](https://github.com/Beovulfo/herd-sdlc/blob/v0.24.25/docs/codex.md#independent-review) and request a different model for review and build.
+          - Each supported finding needs its own passing check linked to the original criterion. The report distinguishes valid reviews from stale or missing evidence.
+          - Escaped Markdown backticks in quoted requests no longer trigger a false guard refusal.
+          
+          [Changelog](https://github.com/Beovulfo/herd-sdlc/blob/v0.24.25/CHANGELOG.md#02425) · [Reviewer guide](https://github.com/Beovulfo/herd-sdlc/wiki/Review)
+          
+          ## Validation
+          
+          The [Claude Code smoke run](https://github.com/Beovulfo/herd-sdlc/actions/runs/52304537370) resolved seven of eight cases. Herd accepted all seven correct solutions and withheld completion on the remaining case. All eight reviews matched the final criteria.
+          
+          The Codex adapter passed replay tests with simulated host events. Live Codex event delivery and model routing remain unverified. The full 129-run evaluation was not repeated for this release. [Evaluation details](https://github.com/Beovulfo/herd-sdlc/blob/v0.24.25/docs/evals.md#11-results)
+          NOTES
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            if git ls-remote --exit-code "https://github.com/$GH_REPO.git" "refs/tags/$tag"; then
+              test "$(gh api "repos/{owner}/{repo}/commits/$tag" --jq .sha)" = "$sha"
+            fi
+            gh release create "$tag" --target "$sha" --title "Herd 0.24.25" --notes-file notes.md --discussion-category Announcements
+          fi
+          test "$(gh api "repos/{owner}/{repo}/commits/$tag" --jq .sha)" = "$sha"
+          gh release view "$tag" --json url,isDraft,isPrerelease,tagName,publishedAt
+          gh api repos/{owner}/{repo}/releases/latest --jq .tag_name
+          

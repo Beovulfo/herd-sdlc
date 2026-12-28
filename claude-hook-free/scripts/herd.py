@@ -4379,7 +4379,17 @@ def _substitutions(text):
             j += 1
         out.append(text[i + 2:j - 1 if not depth else j])
         i = j
-    return out + re.findall(r"`([^`]*)`", text)
+    # Consume escape pairs together so only an odd backslash count quotes a backtick.
+    # Inside a substitution Bash removes one escape layer before parsing nested commands.
+    start = None
+    for match in re.finditer(r"\\.|`", text, re.S):
+        if match[0] == "`":
+            if start is None:
+                start = match.end()
+            else:
+                out.append(re.sub(r"\\([\\$`])", r"\1", text[start:match.start()]))
+                start = None
+    return out
 
 
 def _target_hit(token, arg, cwd):

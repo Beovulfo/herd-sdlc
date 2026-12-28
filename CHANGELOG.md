@@ -2,6 +2,11 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.24.23
+
+The guard accepts escaped Markdown backticks in a double-quoted `herd init --request` (#475).
+It still checks real command substitutions, including nested ones.
+
 ## 0.24.22
 
 The full Claude run skill requests a read-only independent review of fix and standard criteria before building.

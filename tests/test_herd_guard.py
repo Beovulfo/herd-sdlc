@@ -358,6 +358,14 @@ class TestGuardReviewFindings(Base):
         for p in (".env.example", "apps/web/.env.sample", ".env.template", ".env.dist"):
             self.assertIsNone(self.edit(self.root / p), p)
 
+    def test_request_backticks_are_literal_only_after_an_odd_number_of_backslashes(self):
+        init = 'python3 /p/scripts/herd.py init s "g" --request '
+        for request in (r'"see \`cat > x\`"', r'"see \`chmod -w .herd/active\`"', r'"\\\`cat > x\`"'):
+            self.assertEqual(herd._bash_writes(init + request, str(self.root)), [], request)
+        for request in ('"`cat > x`"', r'"\\`cat > x`"', r'"\`text\` `cat > x`"', r'"\`$(cat > x)\`"',
+                        r'"`echo \`cat > x\``"'):
+            self.assertIn(str(self.root / "x"), herd._bash_writes(init + request, str(self.root)), request)
+
     def test_wrappers_and_quoted_substitutions(self):
         for cmd in ("timeout 120 git push origin HEAD", "timeout -s KILL 5m git push", "nice git push",
                     "nice -n 10 git push", "xargs git push", "xargs -I {} git push", 'x="$(git push 2>&1)"',

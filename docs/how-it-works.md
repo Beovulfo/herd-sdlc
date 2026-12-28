@@ -87,7 +87,9 @@ build = "haiku"     # the code
 
 Each takes a tier (`haiku`, `sonnet`, `opus`) or a model name, and matches any model id that contains it. The values are read at `herd init`. `herd status` prints both and says what runs in your session and what in a subagent. When your session's model is the `design` model, it designs itself. `herd done` refuses a design that was not made on the `design` model.
 
-The split is for the full plugin on Claude Code. Codex (full or hook-free) designs and builds in the current session: there is no model split, and the model is not checked. The hook-free Claude Code edition runs design and build in one Sonnet session: new tasks record `sonnet` for both, and `[models]` is ignored. Herd cannot see the session model without hooks, so that rule is by instruction only; `herd status` says the session must run on Sonnet. The fix route runs on Haiku for both, unless an explicit `[models]` key in `herd.toml` says otherwise.
+Set `review` in the same table to request a separate reviewer model. Leave it out to use the host's default reviewer. Herd records the request at init and flags a mismatch with the model reported by the host. This is diagnostic. The same finding still requires its linked check. See [Codex review setup](codex.md#independent-review) for the corresponding host settings.
+
+The design/build split is for the full plugin on Claude Code. Codex (full or hook-free) designs and builds in the current session: there is no model split, and the model is not checked. The hook-free Claude Code edition runs design and build in one Sonnet session: new tasks record `sonnet` for both, and `[models]` is ignored. Herd cannot see the session model without hooks, so that rule is by instruction only; `herd status` says the session must run on Sonnet. The fix route runs on Haiku for both, unless an explicit `[models]` key in `herd.toml` says otherwise.
 
 ## Settings
 

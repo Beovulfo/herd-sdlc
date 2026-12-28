@@ -43,7 +43,7 @@ def details(record, task):
     for key in ("after_red", "changed_at_stop"):
         if isinstance(record.get(key), bool):
             result[key] = record[key]
-    if record.get("reason") in ("missing-model", "invalid-verdict"):
+    if record.get("reason") in ("missing-model", "invalid-verdict", "empty-transcript", "unstructured"):
         result["reason"] = record["reason"]
     if "verdict" in record:
         result.update(completed=True, findings=[g["criterion"] for g in record["verdict"]["findings"]])
@@ -107,6 +107,26 @@ def lifecycle(h, root, hook):
         complete(h, main, agent, hook, dict(record, changed_at_stop=changed), path)
 
 
+def parse_verdict(raw):
+    """Read explicit reviewer handback lines, or the original JSON protocol. Never infer approval from prose."""
+    lines = [line.strip() for line in raw.splitlines() if line.strip().startswith("REVIEW ")]
+    if lines:
+        if len(lines) == 1 and lines[0].startswith("REVIEW CLEAR "):
+            return dict(summary=lines[0][len("REVIEW CLEAR "):].strip(), findings=[])
+        findings = []
+        for line in lines:
+            match = re.fullmatch(r"REVIEW GAP (\S+) (.+)", line)
+            if not match:
+                return None
+            findings.append(dict(criterion=match[1], gap=match[2]))
+        return dict(summary="Supported gaps", findings=findings)
+    fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", raw, re.DOTALL)
+    try:
+        return json.loads(fenced[1] if fenced else raw)
+    except (ValueError, RecursionError):
+        return None
+
+
 def complete(h, main, agent, hook, record, path):
     home = Path(main).with_suffix("") / "subagents" / f"agent-{agent}.jsonl"
     if home.is_symlink() or not home.is_file() or home != Path(hook.get("agent_transcript_path") or ""):
@@ -114,15 +134,12 @@ def complete(h, main, agent, hook, record, path):
     record["stopped"] = h.now()
     models = h.log_models(home, sidechain=True)
     raw = h.herd_redtests.final_text(home, {}).strip()
-    fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", raw, re.DOTALL)
-    try:
-        verdict = json.loads(fenced[1] if fenced else raw)
-    except (ValueError, RecursionError):
-        verdict = None
+    verdict = parse_verdict(raw)
     if models and valid(verdict, record["criteria"]):
         record.update(model=models[-1], completed=record["stopped"], verdict=verdict)
     else:
-        record["reason"] = "missing-model" if not models else "invalid-verdict"
+        record["reason"] = ("missing-model" if not models else "empty-transcript" if not raw else
+                            "unstructured" if verdict is None else "invalid-verdict")
     save(path, record)
 
 
@@ -139,7 +156,7 @@ def prompt(h, root, slug):
         print("Wait for the independent review before implementing.")
     elif state != "completed":
         print(f"Independent review {state}. Now call herd:herd-reviewer on this task.toml via Agent with "
-              "run_in_background: false. Wait before editing. Follow step 5 of herd:run.")
+              "run_in_background: false. Request REVIEW CLEAR or REVIEW GAP lines. Wait before editing. Follow step 5 of herd:run.")
 
 
 def summary(h, root, slug):

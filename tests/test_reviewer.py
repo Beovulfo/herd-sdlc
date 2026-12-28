@@ -28,6 +28,16 @@ class Reviewer(Repo):
     def status(self):
         return herd.herd_review.status(herd._state(self.path, None), herd.load_task(self.root, "t1"))
 
+    def test_line_verdicts_require_explicit_unambiguous_decisions(self):
+        review = herd.herd_review
+        original = {"C1": "hash"}
+        for raw in ("REVIEW CLEAR negative numbers rejected by test_sign",
+                    "REVIEW GAP C1 negative value accepted, test -1\nREVIEW GAP C1 missing zero, test 0"):
+            self.assertTrue(review.valid(review.parse_verdict(raw), original))
+        for raw in ("Looks good", "REVIEW CLEAR", "REVIEW GAP C2 unknown",
+                    "REVIEW CLEAR all covered\nREVIEW GAP C1 missed case", "REVIEW GAP C1 missing\nREVIEW GAP C2"):
+            self.assertFalse(review.valid(review.parse_verdict(raw), original))
+
     def test_red_prompt_waits_for_current_verdict(self):
         from unittest.mock import patch
         with patch("builtins.print") as output:

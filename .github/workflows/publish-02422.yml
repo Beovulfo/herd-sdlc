@@ -1,0 +1,53 @@
+name: Publish Herd 0.24.22
+on:
+  push:
+    branches: [release/publish-02422]
+permissions:
+  contents: write
+  discussions: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    if: github.run_attempt == 1
+    env:
+      TARGET: 9c6c9861ea42d686bef9316af455d5d1c16a8751
+      REVIEWED: b4e44787a33043215532858b51147b199589e80d
+      TAG: v0.24.22
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify reviewed tree and version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TARGET"
+          test "$(git rev-parse HEAD^{tree})" = "$(gh api "repos/$GH_REPO/git/commits/$REVIEWED" --jq .tree.sha)"
+          test "$(git rev-parse origin/main)" = "$TARGET"
+          if git rev-parse -q --verify "refs/tags/$TAG"; then exit 1; fi
+          python3 - <<'PY'
+          import json, pathlib
+          for p in ["plugin/.claude-plugin/plugin.json","plugin/.codex-plugin/plugin.json","claude-hook-free/.claude-plugin/plugin.json"]:
+              assert json.loads(pathlib.Path(p).read_text())["version"]=="0.24.22"
+          PY
+          python3 scripts/package_hook_free.py dist
+          for f in dist/*.zip; do unzip -tq "$f"; done
+      - name: Publish release and verify tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
+          - The full Claude plugin asks a separate read-only reviewer to challenge acceptance criteria before implementation. Other hosts identify self-review.
+          - Evaluation records now retain failing test IDs, bounded Python diffs and regression evidence for accepted solutions that fail independent checks.
+          - SWE-bench scoring now excludes stale import caches and distinguishes incomplete test reports from failed checks.
+
+          [Changelog](https://github.com/Beovulfo/herd-sdlc/blob/v0.24.22/CHANGELOG.md#02422) · [Evaluation results and limitations](https://github.com/Beovulfo/herd-sdlc/blob/v0.24.22/evals/results/0.24.22/ubuntu-52182750914/README.md)
+          NOTES
+          gh release create "$TAG" dist/*.zip --target "$TARGET" --title "Herd 0.24.22" --notes-file "$RUNNER_TEMP/notes.md" --discussion-category Announcements
+          test "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$TARGET"
+          gh release view "$TAG" --json tagName,isDraft,isPrerelease,url,assets --jq '[.tagName,.isDraft,.isPrerelease,.url,(.assets[].name)]'

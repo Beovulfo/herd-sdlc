@@ -2,6 +2,11 @@
 
 All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`.
 
+## 0.24.24
+
+- Record independent reviewer starts and completed verdicts against the reviewed criteria. Supported findings need distinct passing checks at completion.
+- Separate reviewer calls from completed reviews, repository command attempts by shell outcome, and newer-code matches from matches to the benchmark fix.
+
 ## 0.24.23
 
 The guard accepts escaped Markdown backticks in a double-quoted `herd init --request` (#475).

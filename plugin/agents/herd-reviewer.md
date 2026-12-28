@@ -15,3 +15,8 @@ contradicts the code, say which step changes the starting state.
 Now read task.toml and the tests its checks actually select. Would a partial fix pass them? Return at most two gaps,
 each with the supporting request phrase, input, expected result and a runnable test idea. Flag assumptions separately.
 If there is no supported gap, name the counterexample and which existing check rejects it. Stay within the request.
+
+End with one raw JSON object, without Markdown. Use exact task.toml criterion IDs. Include only supported gaps in
+findings, in priority order. Put assumptions and any no-gap explanation in summary. Use an empty array for no gaps.
+Example format
+{"summary":"Boundary checked","findings":[{"criterion":"C1","gap":"Request phrase, input, expected result and test idea"}]}

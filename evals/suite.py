@@ -16,6 +16,7 @@ run_leg.py and their score records are read by report. Every block writes the sa
 every block reports the same metrics. Results: docs/evals.md.
 """
 import argparse
+import hashlib
 import json
 import os
 import subprocess
@@ -36,7 +37,7 @@ for _path in (ROOT, VERIFIER):
 import run_leg  # noqa: E402
 from evals import acceptance_audit, metrics  # noqa: E402
 from evals.run import kill_all, tag_version, wait_all  # noqa: E402
-from evals.runs import Run, code_lines, herd_call, herd_command, lines_shown  # noqa: E402
+from evals.runs import Run, _herd_parts, code_lines, herd_command, lines_shown  # noqa: E402
 
 DEFAULT_MODEL = "claude-haiku-5-5"
 # Added after the issue text of herd-history runs: facts of the eval sandbox, not of the bug. Without them a run spends
@@ -141,17 +142,42 @@ REPO_HERD = ("plugin/scripts/herd.py", "claude-hook-free/scripts/herd.py")
 TASK_VERBS = {"init", "reopen", "verify", "note", "done", "cancel"}
 
 
+def repository_calls(run):
+    """Candidates only. A compound shell command has one result, not a result per subcommand."""
+    paths = {str(run.work.absolute() / script) for script in REPO_HERD}
+    calls = []
+    for c in run.tool_calls():
+        command = c["input"].get("command")
+        if c["name"] == "Bash" and isinstance(command, str):
+            calls.extend(dict(verb=verb, shell_error=c["is_error"])
+                         for path, verb in _herd_parts(command, str(run.work.absolute()))
+                         if verb in TASK_VERBS and path in paths)
+    return calls
+
+
 def repo_herd(run):
-    """Task commands a herd-history run ran with the repository's own herd.py (a relative path) instead of the Herd
-    under test: its task state then comes from an older Herd, so the run measures a mix of versions."""
-    # ponytail: a relative path is read as the work folder's copy; a repro that cds elsewhere first is miscounted
-    return sum(1 for c in run.tool_calls() if (f := herd_call(c)) and f[1] in TASK_VERBS
-               and f[0].removeprefix("./").strip("\"'") in REPO_HERD)
+    """Count candidate invocations, including failed shells for historical comparisons."""
+    return len(repository_calls(run))
+
+
+def gold_lines(gitdir, entry):
+    """Only added implementation lines from this case. Read the protected snapshot after all runs exit."""
+    diff = subprocess.run(["git", f"--git-dir={gitdir}", "diff", "--no-ext-diff", "--no-textconv", "-U0",
+                           entry["base_commit"], entry["fix_commit"], "--", "plugin/scripts/*.py", "scripts/*.py"],
+                          capture_output=True, text=True, check=True).stdout
+    return {line[1:].strip() for line in diff.splitlines() if line.startswith("+") and not line.startswith("+++")}
+
+
+def exposure(run, newer, gold):
+    calls = repository_calls(run)
+    shown = lines_shown(run, newer)
+    matches = sorted(hashlib.sha256(line.encode()).hexdigest() for line in shown & gold)
+    return dict(repo_herd=len(calls), repo_herd_calls=calls, fix_lines_shown=len(shown),
+                gold_lines_shown=len(matches), gold_line_hashes=matches)
 
 
 def installed_only_lines(tag, work):
-    """Code lines of the Herd under test that no Python file of a fresh work folder has. On a herd-history case they
-    hold the fix, so a run that was shown one has seen the code it is asked to write."""
+    """Installed-only lines are a broad signal. Only some belong to the case's actual fix."""
     def show(*args):
         return subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True, check=True).stdout
     paths = [p for p in show("ls-tree", "-r", "--name-only", tag).splitlines()
@@ -250,6 +276,7 @@ def leg_args(ns, task, ident, root, budget):
 def audit_result(rec, run, before, block, task, timeout):
     """Repeat an accepted miss for diagnosis only. Never replace the first score."""
     rec["review_calls"] = acceptance_audit.review_calls(run)
+    rec["reviews"] = acceptance_audit.reviews(run, rec.get("routes", {}))
     if rec["herd_done"] and not rec["passed"]:
         rec["audit"] = acceptance_audit.capture(run, before, rec.get("failing", []))
         if task == "herd-history":
@@ -284,6 +311,7 @@ def run_instance(ns, block, entry, base, budget, version, env):
         late = wait_all(procs, ns.timeout)
     finally:
         kill_all(procs)
+    gold = gold_lines(run_leg.snapshot_gitdir(task, entry["id"], env, root), entry) if newer else set()
     records = []
     for i, run_dir in enumerate(run_dirs, 1):
         run = Run(root / f"run-{i}.jsonl", run_dir / "work")
@@ -295,8 +323,7 @@ def run_instance(ns, block, entry, base, budget, version, env):
         if ns.herd_tag:
             rec["routes"] = routes(run)
         if ns.herd_tag and task == "herd-history":
-            rec["repo_herd"] = repo_herd(run)
-            rec["fix_lines_shown"] = len(lines_shown(run, newer))
+            rec.update(exposure(run, newer, gold))
         if rec["min"] is None:
             rec["min"] = round((time.monotonic() - start) / 60, 2)
         rec.update(verify(block, run_dir / "work", entry["id"], ns.timeout))

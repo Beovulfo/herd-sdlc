@@ -59,11 +59,13 @@ Herd 0.24.19 on 43 bug-fix cases, three runs each, on Claude Haiku (Sonnet plans
 
 1. **You write the goal and criteria.** `herd init` opens a task on its own branch. Each criterion has a check: a shell command where exit 0 means pass. Your words are quoted verbatim and never weakened.
 
-2. **The agent works in steps.** Checks must fail before any code. It plans 6 attacks on its own work, builds with tests first, then tries to break the result.
+2. **The agent works in steps.** Checks must fail before any code. It plans 6 attacks, builds tests first, then challenges the result.
 
 3. **`herd done` decides.** It refuses until every check passes on the current code, the existing test suite shows no regression, and the evidence is newer than the last edit.
 
 4. **The harness keeps it honest.** Guard hooks stop the agent from skipping steps or editing Herd's records. For unattended runs, `herd supervise` adds limits, retries and hidden acceptance tests, and judges done from outside the session.
+
+Independent Claude review findings require distinct passing checks.
 
 Small fixes and docs-only changes take shorter routes. Detail: [how it works](docs/how-it-works.md).
 
@@ -105,7 +107,7 @@ The strategy, metrics and every result: [evals](docs/evals.md). Herd against bar
 
 ## Status
 
-Version 0.24.23 ([changelog](CHANGELOG.md)). CI tests Python 3.11, 3.12 and 3.13.
+Version 0.24.24 ([changelog](CHANGELOG.md)). CI tests Python 3.11, 3.12 and 3.13.
 Not yet done: many live runs across project types, and issue-to-pull-request automation on GitHub.
 Checks run as shell commands with your permissions: read a task file as you read code. Settings: [herd.toml](docs/how-it-works.md#settings).
 

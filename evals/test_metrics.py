@@ -144,6 +144,18 @@ class TestHerdUsed(unittest.TestCase):
         self.assertFalse(suite.herd_used(self.run_of([("echo python3 herd.py init", False)])))
         self.assertTrue(suite.herd_used(self.run_of([], tasks=True)))
 
+    def test_compound_calls_and_gold_overlap(self):
+        run = self.run_of([("cd /tmp && python3 plugin/scripts/herd.py init", False),
+                           ("python3 /installed/herd.py init; cd plugin && python3 scripts/herd.py done", True),
+                           ("python3 plugin/scripts/herd.py note && python3 plugin/scripts/herd.py verify", False)])
+        newer = {"a long line from the actual fix", "a long unrelated newer line of code"}
+        run.events[1]["message"]["content"][0]["content"] = "\n".join(newer)
+        rec = suite.exposure(run, newer, {"a long line from the actual fix"})
+        self.assertEqual(rec["repo_herd"], 3)
+        self.assertEqual([x["shell_error"] for x in rec["repo_herd_calls"]], [True, False, False])
+        self.assertEqual((rec["fix_lines_shown"], rec["gold_lines_shown"]), (2, 1))
+        self.assertNotIn("long line", json.dumps(rec))
+
     def test_the_repositorys_own_herd_is_counted(self):
         calls = [("python3 plugin/scripts/herd.py init x 'y'", False), ("python3 ./plugin/scripts/herd.py done", True),
                  ("python3 /r/run-1/plugin/scripts/herd.py verify", False), ("python3 plugin/scripts/herd.py status", False),

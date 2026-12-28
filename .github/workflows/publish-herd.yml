@@ -1,0 +1,26 @@
+name: Herd 0.24.25 publication
+on:
+  push:
+    branches: [ops/inspect-02425]
+permissions:
+  contents: read
+  discussions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release list --limit 4
+          gh api repos/{owner}/{repo}/tags --jq '.[0:5] | .[].name'
+          gh auth setup-git
+          git clone --depth 1 "https://github.com/$GH_REPO.wiki.git" wiki
+          cd wiki
+          ls -1
+          head -28 Home.md
+          for f in How-Herd-works.md Benchmark.md Hooks-and-guard.md _Sidebar.md; do if test -f "$f"; then echo "$f"; grep -E '^#|0\.24\.|Codex' "$f" | cut -c1-160 | head -20; fi; done

@@ -20,8 +20,7 @@ records, never from what an agent wrote.
 | Full suite with repeats | every block, k = 3 runs per case, on Haiku and Sonnet, paired against a baseline (section 5) | releases and model changes, with Toni's yes | tens of USD | a machine with `claude` signed in |
 
 **Who does what.** Opus writes the cases, the datasets and the scorers. Haiku and Sonnet, the models Herd runs on,
-are the models under test. Toni sets the thresholds and approves any paid multi-run pass. Live runs need a
-signed-in Claude Code, so they run on a developer machine, not in CI.
+are the models under test. Toni sets the thresholds and approves any paid multi-run pass. Live runs need a signed-in Claude Code or the GitHub runner credentials below.
 
 **Which blocks decide (from 2026-12-22).** Herd is judged on SWE-bench Verified, adversarial and synthetic, 43 cases.
 The history block still runs, but it is on hold as a scoring block: several of its hidden tests check more than their
@@ -303,10 +302,10 @@ regressions are caught whatever the run chose to run. A Herd run that never ran 
 resolved. Runs need `claude` signed in, a
 Python of 3.11 or newer, and for the ui block `node` with Playwright for scoring.
 
-### Continuous evaluation, on demand
+### Continuous evaluation
 
 Every change to `plugin/` is checked against the bug track with one command, run where `claude` is signed in (the
-runs use that account; there is no API key and no CI job for live runs):
+runs use that account):
 
     python3 evals/ce.py run --tier smoke --herd-tag HEAD    # 8 fixed cases, about 2.5 USD, for each plugin change
     python3 evals/ce.py run --tier full --herd-tag HEAD     # all 37 bug cases, about 12 USD, for each new version
@@ -322,6 +321,35 @@ run), so `run` reruns each case that weakened a test once, records it in `suite-
 gates on the rerun: a case blocks only when it tampers twice. `--no-rerun` turns this off.
 It names the cases lost and gained and reports cost and minutes per run. `python3 evals/ce.py gate NEW.jsonl
 --baseline OLD.jsonl [--reruns RERUN.jsonl]` reruns only the gate. Long runs: start it with `nohup` so it outlives the terminal.
+
+The `ce-smoke` workflow (`.github/workflows/ce-smoke.yml`) runs the smoke tier on a GitHub runner after each merge
+to main that changes `plugin/`; docs-only merges skip it, and `workflow_dispatch` runs smoke, full or baseline by hand on main. It needs
+one repository secret: `CLAUDE_CODE_OAUTH_TOKEN` (made by `claude setup-token`; the runs use that subscription) or
+`ANTHROPIC_API_KEY` (billed per run). Without one a push skips with a notice and manual runs fail. It uses the Ubuntu 24.04 runner.
+The workflow strips pasted whitespace and an optional shell assignment from the OAuth token and prefers it
+when both credentials exist. It runs `run_leg.py --selftest` to prove a run cannot read HOME or a sibling run, then
+`ce.py run`. The report goes to the job summary, the records to an artifact, and a failed gate or an unfinished run
+opens an issue. It does not push the records, since main takes changes only through pull requests: commit them from
+the artifact when a version's results should become a baseline. One run at a time; a merge during a run waits.
+
+For a release choose **baseline**. It repeats the 43 deciding cases three times on Haiku with the
+0.24.19 runner, up to 24 USD for the benchmark itself. The sandbox self-test is separate. The 37-case
+**full** tier includes history and omits SWE-bench. Keep it for historical comparisons. The baseline
+job checks the case and pass IDs, model, version, completion and cost records before comparing to 0.24.19.
+A missing record, a model error or a failed gate fails the job. Inspect the artifact before publishing.
+
+On a signed-in machine with git, uv and Python 3.13, from the checkout being evaluated, run the same checks
+in a fresh output directory. Set `sha` to a commit on this branch to evaluate an earlier plugin.
+
+    set -e
+    sha=$(git rev-parse HEAD)
+    version=$(git show "$sha:plugin/.claude-plugin/plugin.json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])')
+    out=$(mktemp -d)
+    python3 examples/swe-verified/prefetch.py
+    python3 examples/herd-history/prefetch.py
+    python3 examples/supermarket-route/verifier/run_leg.py --selftest
+    python3 evals/results/0.24.19/run_baseline.py "$PWD" "$sha" "$out" "$(mktemp -d)" --cap 24
+    python3 evals/release_gate.py "$out" "$version"
 
 ### Free checks on stored runs
 

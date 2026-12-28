@@ -154,6 +154,17 @@ class RuleOffTests(Base):
 
 
 class TestDryRun(Base):
+    def test_commit_with_subprocess_environment_scrubbed(self):
+        code, out = run_main(self.args("--dry-run"), self.env, [str(self.tmpdir)])
+        self.assertEqual(code, 0, out)
+        work = self.tmpdir / "herd-bench" / "leg" / "run-1" / "work"
+        env = {"PATH": os.environ["PATH"], "HOME": str(self.tmpdir / "missing"), "GIT_CONFIG_NOSYSTEM": "1"}
+        result = subprocess.run(["git", "commit", "--allow-empty", "-m", "probe"], cwd=work, env=env,
+                                text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(subprocess.check_output(["git", "log", "-1", "--format=%an <%ae>"], cwd=work,
+                                                 env=env, text=True).strip(), "bench <bench@example.com>")
+
     def test_old_layout_tag_is_archived_from_the_root(self):
         old = "685d69a"  # 0.12.1: the plugin sat at the repository root
         if not rl.tag_exists(old):
@@ -175,6 +186,8 @@ class TestDryRun(Base):
             r = root / f"run-{i}"
             self.assertTrue((r / "xdg").is_dir())
             self.assertIn("bench@example.com", (r / "gitconfig").read_text())
+            exclude = r / "work" / ".git" / "info" / "exclude"
+            self.assertIn(".herd/", exclude.read_text().splitlines())
             self.assertTrue((r / "plugin" / "scripts" / "herd.py").is_file())
             self.assertFalse((r / "plugin" / "examples").exists())
             self.assertFalse((r / "plugin" / "tests").exists())

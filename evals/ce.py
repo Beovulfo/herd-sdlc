@@ -4,7 +4,8 @@
   python3 evals/ce.py run --tier smoke|full --herd-tag HEAD [--out-dir DIR] [--baseline FILE ...] [--dry-run]
   python3 evals/ce.py gate CANDIDATE.jsonl ... --baseline BASELINE.jsonl ... [--out FILE]
 
-It runs on demand on a machine where `claude` is signed in (no API key, no CI job): the runs use that account.
+It runs where `claude` is signed in, and the runs use that account: on demand on your machine, or on a GitHub runner
+through .github/workflows/ce-smoke.yml, which runs the smoke tier after each merge to main that changes plugin/.
 The tiers are in evals/ce.json: smoke is a fixed set of cases (about 2.5 USD on Haiku) for each change to plugin/,
 full is every history, adversarial and synthetic case (about 12 USD) for each new version. Each case runs once.
 `run` writes the records and report.md to DIR and exits 1 when the gate fails. DIR defaults to
@@ -25,6 +26,7 @@ import json
 import shutil
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -137,6 +139,24 @@ def shown(path):
     return str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else path.name
 
 
+def swe_evidence(records):
+    """A diagnostic breakdown. All attempts still count in the release gate."""
+    rows = [r for r in records if r["block"] == "swe-bench"]
+    if not any("verifier" in r for r in rows):
+        return ""
+    counts = Counter(r.get("verifier", {}).get("status", "unknown") for r in rows)
+    reported = [r for r in rows if r.get("verifier", {}).get("status") == "reported"]
+    accepted = [r for r in reported if r.get("herd_done")]
+    uncertain = sum(bool(r.get("herd_done")) for r in rows) - len(accepted)
+    return ("\n## SWE-bench verifier evidence\n\n"
+            f"- Resolved with a complete report: {sum(r['passed'] for r in reported)}/{len(reported)} runs.\n"
+            f"- Accepted but unresolved with a complete report: {sum(not r['passed'] for r in accepted)}"
+            f" of {len(accepted)} accepted runs with a complete report.\n"
+            f"- Incomplete or unknown evidence: {len(rows)-len(reported)}/{len(rows)} runs "
+            f"({uncertain} accepted). These still count in the gate.\n"
+            "- Verifier statuses: " + ", ".join(f"{k}={n}" for k, n in sorted(counts.items())) + ".\n")
+
+
 def gate_text(cand_files, base_files, rerun_files=()):
     cand, base = metrics.load_records(cand_files), metrics.load_records(base_files)
     reruns = metrics.load_records(rerun_files) if rerun_files else []
@@ -149,6 +169,7 @@ def gate_text(cand_files, base_files, rerun_files=()):
             again = "weakened a test again" if redo[i].get("tests_weakened") else "was clean"
             lines.append(f"- rerun: {i} weakened a test in its first run; its rerun {again} and is the run gated")
     text = "## Results\n\n" + metrics.markdown(metrics.suite_metrics(cand))
+    text += swe_evidence(cand)
     text += "\n## Against the baseline\n\nBaseline: " + ", ".join(shown(f) for f in base_files) + "\n\n"
     text += "\n".join(lines) + f"\n\nVerdict: {verdict}\n"
     return verdict, text

@@ -34,7 +34,7 @@ for _path in (ROOT, VERIFIER):
         sys.path.insert(0, str(_path))
 
 import run_leg  # noqa: E402
-from evals import metrics  # noqa: E402
+from evals import acceptance_audit, metrics  # noqa: E402
 from evals.run import kill_all, tag_version, wait_all  # noqa: E402
 from evals.runs import Run, code_lines, herd_call, herd_command, lines_shown  # noqa: E402
 
@@ -181,17 +181,38 @@ def routes(run):
     return out
 
 
+def swe_result(proc):
+    """Keep the original score and a separate, structured description of the pytest run."""
+    if proc.returncode:
+        return {"passed": False, "result": "verifier refused", "verifier": {"status": "verifier_refused"}}
+    out = proc.stdout.strip()
+    data = next((line.removeprefix("SWE_DIAG ") for line in proc.stderr.splitlines()
+                 if line.startswith("SWE_DIAG ")), "null")
+    try:
+        diag = json.loads(data)
+    except ValueError:
+        diag = None
+    if not isinstance(diag, dict) or not isinstance(diag.get("status"), str):
+        diag = {"status": "missing_diagnostics"}
+    return {"passed": " resolved=yes " in f" {out} ", "result": out, "verifier": diag,
+            "failing": [line[5:] for line in proc.stderr.splitlines() if line.startswith("FAIL ")]}
+
+
 def verify(block, work, ident, timeout=3600):
     task, script, _, extra = REPO_BLOCKS[block]
     folder = ROOT / "examples" / task
-    r = subprocess.run([sys.executable, script, str(work), ident, *extra], cwd=folder, capture_output=True,
+    env = dict(os.environ, HERD_SWE_DIAGNOSTICS="1") if task == "swe-verified" else None
+    r = subprocess.run([sys.executable, script, str(work), ident, *extra], cwd=folder, capture_output=True, env=env,
                        text=True, timeout=max(timeout, 1800))
+    if task == "swe-verified":
+        return swe_result(r)
     if r.returncode:
         return {"passed": False, "result": f"verifier refused: {r.stderr.strip()[:200]}"}
     out = r.stdout.strip()
     if extra == ["--json"]:
         data = json.loads(out)
-        return {"passed": data["resolved"], "result": metrics_line(data), "target": data["fail_to_pass"],
+        return {"failing": data.get("failing", []), "weakened_ids": data["tests_weakened"],
+                "passed": data["resolved"], "result": metrics_line(data), "target": data["fail_to_pass"],
                 "kept": data["pass_to_pass"], "tests_weakened": len(data["tests_weakened"]),
                 "code_lines": data["code_lines_changed"], "gold_code_lines": data["gold_code_lines_changed"]}
     if task == "refactor-bench":
@@ -226,6 +247,16 @@ def leg_args(ns, task, ident, root, budget):
     return argv
 
 
+def audit_result(rec, run, before, block, task, timeout):
+    """Repeat an accepted miss for diagnosis only. Never replace the first score."""
+    rec["review_calls"] = acceptance_audit.review_calls(run)
+    if rec["herd_done"] and not rec["passed"]:
+        rec["audit"] = acceptance_audit.capture(run, before, rec.get("failing", []))
+        if task == "herd-history":
+            repeat = verify(block, run.work, rec["instance"], timeout)
+            rec["audit"]["repeat"] = {k: repeat.get(k) for k in ("passed", "failing", "result")}
+
+
 def run_instance(ns, block, entry, base, budget, version, env):
     """Launch K runs of one instance, wait, score each; returns its run records. With Herd the prompt is the
     instance's statement after `/herd:run `, so every Herd arm starts the run skill the same way."""
@@ -242,6 +273,7 @@ def run_instance(ns, block, entry, base, budget, version, env):
     root.mkdir(parents=True)
     run_dirs = [run_leg.create_run(root, ns.runs, i, leg, env, seed) for i in range(1, ns.runs + 1)]
     newer = installed_only_lines(ns.herd_tag, run_dirs[0] / "work") if ns.herd_tag and task == "herd-history" else set()
+    before = acceptance_audit.sources(run_dirs[0] / "work") if ns.herd_tag else {}
     procs = []
     start = time.monotonic()
     try:
@@ -268,6 +300,14 @@ def run_instance(ns, block, entry, base, budget, version, env):
         if rec["min"] is None:
             rec["min"] = round((time.monotonic() - start) / 60, 2)
         rec.update(verify(block, run_dir / "work", entry["id"], ns.timeout))
+        if "verifier" in rec:
+            calls = run.tool_calls()
+            rec["steps"] = {verb: sum(herd_command(c) == verb for c in calls)
+                            for verb in ("init", "verify", "done")}
+            rec["signals"] = [s for s in ("read-only file system", "existing-tests-changed", "test-change",
+                                           "no module named", "permission denied", "existing test regressed")
+                              if any(s in c["result"].lower() for c in calls)]
+        audit_result(rec, run, before, block, task, ns.timeout)
         skip_herd(rec)
         records.append(rec)
     return records

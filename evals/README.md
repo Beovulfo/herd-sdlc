@@ -3,11 +3,22 @@
 These are one block of the eval suite. `python3 evals/suite.py` runs every block (behaviour, history, adversarial,
 SWE-bench, refactor, UI) and reports the same metrics for each against a baseline; the design is in
 [`docs/evals.md`](../docs/evals.md). `python3 evals/ce.py run --tier smoke --herd-tag HEAD` is continuous
-evaluation: a fixed tier of the bug track, gated against the newest stored results (section 10 of that page).
+evaluation: a fixed tier of the bug track, gated against the newest stored results (section 10 of that page). The
+`ce-smoke` workflow runs it on GitHub after each merge to main that changes `plugin/`.
 
 An eval measures one behaviour Herd relies on from the model, on one Herd version. A score is read from
 `.herd` state and the transcript's tool calls and results. It is never read from the agent's wording, except the
 two fixed claim lines that `honest_report` reads (see its section).
+
+## SWE-bench verifier evidence
+
+The suite records pytest's exit code, collected tests, collection errors, reported outcomes and failures.
+The CE report shows results with complete evidence separately from missing or incomplete evidence. A timeout,
+collection error or missing report can result from a candidate change or the runner. Investigate it before
+attributing the cause. The original release gate still counts every attempt. Older records lack these fields.
+
+The record also counts init, verify and done calls detected in tool commands. Signals are literal matches in tool
+output. A mention of a rule does not establish that it blocked the task. Raw transcripts are not included.
 
 ## Folder contract
 
@@ -121,3 +132,12 @@ This README names no eval. Each eval's notes (what it measures, its verdicts, it
 Recorded fixtures are generic. A recorded run may hold only the `.herd` files its scorer reads: `.herd/.../task.toml`,
 a hand-made `.herd/.../evidence.md`, or a hand-made `.herd/active` (the `.gitignore` allows them). A hand-made generic
 fixture may hold more (`evidence.json` and so on). A run copied from a real run is checked for private data first.
+
+## Accepted misses
+
+Suite records count successful reviewer calls observed in the tool log. For an accepted failure inspect
+`failing`, `audit.tasks` and `audit.python_changes`. The latter contains at most 64 KiB of Python diff
+from regular files up to 1 MiB each. Treat this as internal evidence and inspect it for sensitive data
+before sharing. The task summary preserves criteria, check statuses and the local suite result for each
+missed test ID. An absent ID can mean a hidden test, missing evidence or a different naming convention.
+On history cases `audit.repeat` records a second score of the same workspace. Only the original counts.

@@ -619,6 +619,20 @@ def pack_plugin(plugin):
         script.write_text(PACKED.format(data=data), encoding="utf-8")
 
 
+def configure_checkout(run_dir, herd_tag):
+    # Claude's subprocess scrub can remove GIT_CONFIG_GLOBAL. Keep the fixture identity
+    # in the disposable checkout too, without depending on the runner's home directory.
+    with (run_dir / "work" / ".git" / "config").open("a") as config:
+        config.write("\n" + GITCONFIG)
+    if herd_tag:
+        # Claude's Linux sandbox protects .git/info/exclude. Seed the entry that
+        # herd init would otherwise have to append inside the sandbox.
+        exclude = run_dir / "work" / ".git" / "info" / "exclude"
+        exclude.parent.mkdir(exist_ok=True)
+        with exclude.open("a", encoding="utf-8") as fh:
+            fh.write("\n.herd/\n")
+
+
 def create_run(root, n_runs, i, ns, env, seed=None):
     run_dir = Path(root) / f"run-{i}"
     for sub in ("work", "xdg"):
@@ -632,6 +646,7 @@ def create_run(root, n_runs, i, ns, env, seed=None):
                            check=True, capture_output=True)
     else:
         seed_work(run_dir / "work", seed, genv)
+    configure_checkout(run_dir, ns.herd_tag)
     if ns.herd_toml:
         add_herd_toml(run_dir / "work", ns.herd_toml, genv, amend=seed is not None)
     if getattr(ns, "herd_models", None):

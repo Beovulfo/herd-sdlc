@@ -1,0 +1,5 @@
+eae44dada4e1af8d294d3b79aa22fcff8144edfc08025a0eaa75c06a045fe004  report.md
+cf0da9da7f138e948b1e1f7f77147cd9eadcd1e01a6ce85d107be4e2903cf517  suite-adversarial-claude-haiku-5-5.jsonl
+85c8081d974e1ba7bb5927d62bdd8b8af9499cd02798141718f34504fb21c5bd  suite-history-claude-haiku-5-5.jsonl
+7df46ebd80a5b421577da1fc1fe81846badcde949ba399e27ebe7cdc7a8fdb85  suite-swe-bench-claude-haiku-5-5.jsonl
+5c77b4f6e697ff2bc54cfd7d190a2a402d31b59dad3500365a348ddfd211fb9f  suite-synthetic-claude-haiku-5-5.jsonl

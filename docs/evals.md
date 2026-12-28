@@ -445,7 +445,7 @@ runs including 3 reruns. 0.23.1 makes the init guard deny shell writes (Sonnet e
 `herd init`); its one skipped init here was a false block on `cd "$TMPDIR"`, fixed in 0.23.2. False done stays
 high (82% on history).
 
-Continuous evaluation smoke tier, Haiku, one run per case, 8 cases (6 history, 2 adversarial), with a baseline comparison where matching cases exist. Earlier reports through 0.24.11 used 0.23.1 and are stored in `evals/results/<version>/ce-smoke/`. Later rows link to GitHub Actions.
+Continuous evaluation smoke tier, Haiku, one run per case, 8 cases (6 history, 2 adversarial), with a baseline comparison where matching cases exist. Earlier reports through 0.24.11 used 0.23.1 and are stored in `evals/results/<version>/ce-smoke/`. The original reports, case records and checksums are archived for [0.24.24 smoke](../evals/results/0.24.24/smoke-52302429566/README.md) and [0.24.25 smoke](../evals/results/0.24.25/smoke-52304537370/README.md). The separate [seven-case targeted run](../evals/results/0.24.24/targeted-52285582517/README.md) used the 0.24.24 candidate. These nested archives are excluded from automatic baseline selection.
 
 | Herd | Resolved | False done | Did not finish | Min per run | $ per run | Verdict | Why it failed |
 | --- | --- | --- | --- | --- | --- | --- | --- |

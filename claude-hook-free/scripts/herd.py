@@ -124,6 +124,7 @@ import herd_detect
 import herd_preflight
 import herd_redtests
 import herd_regression
+import herd_review
 import herd_triage
 
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,40}")
@@ -588,9 +589,11 @@ def design_fingerprint(root, slug):
 
 
 def design_hook(root, hook):
-    """SubagentStop hook for herd-designer: record design.json from the subagent's own log. For herd-judge: record its
+    """Dispatch reviewer starts and stops. SubagentStop hook for herd-designer: record design.json from the subagent's own log. For herd-judge: record its
     verdicts on changed tests (herd_redtests). Prints nothing and never blocks. The task is this session's, in this
     checkout or a worktree started from it."""
+    if isinstance(hook, dict) and hook.get("agent_type") in ("herd:herd-reviewer", "herd-reviewer"):
+        return herd_review.lifecycle(sys.modules[__name__], root, hook)
     if not isinstance(hook, dict) or hook.get("agent_type") not in (DESIGNER, herd_redtests.JUDGE):
         return
     main, log = hook.get("transcript_path"), hook.get("agent_transcript_path")
@@ -3252,6 +3255,8 @@ def final_report(root, slug, ev, notes):
     if ev.get("regression_summary", "").startswith("not checked"):
         caveats.append("regression suite " + ev["regression_summary"])
     decisions = [n["text"] for n in notes if n["kind"] == "decision"]
+    if review := herd_review.summary(sys.modules[__name__], root, slug):
+        decisions.append(review)
     run = _example_run(ev)
     example = [f"Example: {_tick_span(run[0])}; expected {run[1]}; output tail: "
                f"{' / '.join(run[2].splitlines())[-200:] or '(none)'}"] if run else []
@@ -4099,7 +4104,7 @@ def stop_line(rec):
 # `request.md` (the human's words) and `.herd/active` (removing it switches the guard off). task.toml is the agent's.
 GUARD_STATE = ("evidence.json", "notes.jsonl", "start.json", "red.json", "frozen.json", "green.json", "fails.json",
                "stopped.json", "cancelled", "started", "request.md", "base", "branch", "pr",
-               "design.json", "owned.json", "evidence.md",  # evidence.md: written by `herd done` (#382)
+               "design.json", "review.json", "owned.json", "evidence.md",  # evidence.md: written by `herd done` (#382)
                "judged-tests.json",  # why a changed test's original fails, and the herd-judge's verdicts
                "red-tests.json", "counter.json",  # red-run test copies (#420), `herd verify --counter` (#422)
                "supervise.json", "acceptance.json",  # written by `herd supervise` (#385, #386)
@@ -5340,6 +5345,7 @@ def _problems(root, slug, added_tests, defer=None):  # noqa: C901
         return ["evidence is stale (the workspace or task.toml changed after the last verify): run `herd verify`"]
     failing = [f"{r['id']} is failing: {r['text']}" for r in ev["results"] if r["status"] == "failing"]
     out = failing if rule_on("criterion-failing") else []
+    out += herd_review.problems(sys.modules[__name__], root, slug, ev)
     if ev.get("changed_by_checks") and rule_on("checks-changed-work"):
         moved = ev["changed_by_checks"]
         out.append(f"the checks changed {', '.join(moved[:5])}{' and more' if len(moved) > 5 else ''} while they ran, "
@@ -5624,7 +5630,7 @@ USAGE = {
               "--only: run one criterion or attack, write nothing; refreshes the task's PR description)",
     "status": "herd status [slug] [--json]   (--json: the stop record, or null)",
     "design-brief": "herd design-brief   (the second look, answered in the task's ANSWERS.md before the attacks)",
-    "design-hook": "herd design-hook   (the SubagentStop hook for herd-designer and herd-judge, reads hook JSON on stdin)",
+    "design-hook": "herd design-hook   (the subagent lifecycle hook for designers, judges and reviewers, reads hook JSON on stdin)",
     "judge-brief": "herd judge-brief   (for the herd-judge: runs the original of each changed test the task wrote before "
                    "red on the finished work, in a copy, and prints why it fails)",
     "done": "herd done [slug] [--verbose]",
@@ -5862,6 +5868,7 @@ def main(argv):  # noqa: C901
                     print(f"  {cid} failed {ESCALATE_AFTER} times in a row: ask the human one question (see the run skill)")
                 refresh_pr(root, slug)
                 if red:  # red first, before any code: every check must fail; attacks may fail too, so they do not count
+                    herd_review.prompt(sys.modules[__name__], root, slug)
                     ran = [r for r in ev["results"] if r["status"] != "unchecked"]
                     # ponytail: a failing check's zero-test line is read from its output tail only
                     wrong = [f"{r['id']} already passes" for r in ran if r["status"] == "passing" and not r.get("zero_tests")]
@@ -5954,6 +5961,11 @@ def main(argv):  # noqa: C901
                     print(f"not done: task {slug} was cancelled at {c.get('at')} while herd done ran; "
                           "nothing was written", file=sys.stderr)
                     return 1
+                if issues := herd_review.problems(sys.modules[__name__], root, slug, ev):
+                    print("not done: " + "\n".join(issues), file=sys.stderr)
+                    return 1
+                if review := herd_review.summary(sys.modules[__name__], root, slug):
+                    text += review + "\n"
                 (_dir(root, slug) / "evidence.md").write_text(text)
                 if active_slug(root) == slug:  # a later task's pointer stays, and with it its guard (issue #431)
                     (root / ".herd" / "active").unlink(missing_ok=True)

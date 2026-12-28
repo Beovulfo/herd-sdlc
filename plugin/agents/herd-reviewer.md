@@ -15,3 +15,13 @@ contradicts the code, say which step changes the starting state.
 Now read task.toml and the tests its checks actually select. Would a partial fix pass them? Return at most two gaps,
 each with the supporting request phrase, input, expected result and a runnable test idea. Flag assumptions separately.
 If there is no supported gap, name the counterexample and which existing check rejects it. Stay within the request.
+
+Use only the following plain text lines in your final response, including when using SubagentHandback.
+No Markdown, headings or extra commentary. For no supported gaps, give exactly one line:
+
+REVIEW CLEAR <counterexample and the existing check that rejects it>
+
+Otherwise give one line per supported gap in priority order, at most two. Replace <ID> with one exact
+criterion ID copied from task.toml. Include any assumptions in the explanation. Never combine CLEAR and GAP.
+
+REVIEW GAP <ID> <request phrase, input, expected result and runnable test idea>

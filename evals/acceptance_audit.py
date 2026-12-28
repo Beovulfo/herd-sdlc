@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 from evals.runs import _read
+from plugin.scripts import herd_review
 
 SKIP = {".git", ".herd", ".pytest_cache", "__pycache__", ".venv", "node_modules"}
 SECRET = re.compile(r"(?i)(?:sk-ant-|gh[pousr]_|github_pat_|bearer |private key|password\s*=|token\s*=).*")
@@ -46,7 +47,24 @@ def delta(before, after):
 
 def review_calls(run):
     return sum(c["name"] in ("Agent", "Task") and not c["is_error"]
-               and c["input"].get("subagent_type") == "herd:herd-reviewer" for c in run.tool_calls())
+               and c["input"].get("subagent_type") in ("herd:herd-reviewer", "herd-reviewer") for c in run.tool_calls())
+
+
+def reviews(run, routes):
+    """Report only eligible tasks. Never copy session paths or raw reviewer messages into metrics."""
+    if not routes:
+        return {}
+    out = {}
+    for slug, entry in run.herd_tasks().items():
+        if routes.get(slug, {}).get("route") not in ("fix", "standard"):
+            continue
+        path = run.work / ".herd/tasks" / slug / "review.json"
+        try:
+            record = json.loads(_read(path)) if os.path.lexists(path) else None
+            out[slug] = herd_review.details(record, entry["task"])
+        except (OSError, ValueError, RecursionError):
+            out[slug] = {"status": "invalid"}
+    return out
 
 
 def _items(data, key):

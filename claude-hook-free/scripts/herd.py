@@ -5868,6 +5868,7 @@ def main(argv):  # noqa: C901
                     print(f"  {cid} failed {ESCALATE_AFTER} times in a row: ask the human one question (see the run skill)")
                 refresh_pr(root, slug)
                 if red:  # red first, before any code: every check must fail; attacks may fail too, so they do not count
+                    herd_review.prompt(sys.modules[__name__], root, slug)
                     ran = [r for r in ev["results"] if r["status"] != "unchecked"]
                     # ponytail: a failing check's zero-test line is read from its output tail only
                     wrong = [f"{r['id']} already passes" for r in ran if r["status"] == "passing" and not r.get("zero_tests")]

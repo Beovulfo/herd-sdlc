@@ -61,10 +61,7 @@ def reviews(run, routes):
         path = run.work / ".herd/tasks" / slug / "review.json"
         try:
             record = json.loads(_read(path)) if os.path.lexists(path) else None
-            state = herd_review.status(record, entry["task"])
-            out[slug] = {"status": state}
-            if state == "completed":
-                out[slug]["findings"] = [g["criterion"] for g in record["verdict"]["findings"]]
+            out[slug] = herd_review.details(record, entry["task"])
         except (OSError, ValueError, RecursionError):
             out[slug] = {"status": "invalid"}
     return out

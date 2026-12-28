@@ -34,6 +34,22 @@ def valid(verdict, original):
         and text(g.get("gap")) and f"R{i}" not in original for i, g in enumerate(gaps, 1))
 
 
+def details(record, task):
+    """Report lifecycle and applicability separately, including changes while a reviewer was running."""
+    result = {"status": status(record, task), "completed": False}
+    if result["status"] in ("missing", "invalid"):
+        return result
+    result["stopped"] = bool(record.get("stopped"))
+    for key in ("after_red", "changed_at_stop"):
+        if isinstance(record.get(key), bool):
+            result[key] = record[key]
+    if record.get("reason") in ("missing-model", "invalid-verdict"):
+        result["reason"] = record["reason"]
+    if "verdict" in record:
+        result.update(completed=True, findings=[g["criterion"] for g in record["verdict"]["findings"]])
+    return result
+
+
 def status(record, task):
     if record is None:
         return "missing"
@@ -42,8 +58,10 @@ def status(record, task):
         current = snapshot(task)
         if not isinstance(original, dict) or not original or not record["agent_id"]:
             return "invalid"
-        stale = any(current.get(k) != v for k, v in original.items())
+        stale = record.get("changed_at_stop") or any(current.get(k) != v for k, v in original.items())
         if "verdict" not in record:
+            if record.get("stopped"):
+                return "unverified"
             return "stale" if original != current else "pending"
         if record["model"] and record["completed"] and valid(record["verdict"], original):
             return "stale" if stale else "completed"
@@ -79,25 +97,49 @@ def lifecycle(h, root, hook):
         if hook.get("hook_event_name") == "SubagentStart":
             if record.get("verdict", {}).get("findings"):  # retries cannot erase obligations
                 return
-            save(path, dict(agent_id=agent, session=main, started=h.now(), criteria=snapshot(task)))
+            save(path, dict(agent_id=agent, session=main, started=h.now(), criteria=snapshot(task),
+                            after_red=(path.parent / "red.json").is_file()))
             return
         if (hook.get("hook_event_name") != "SubagentStop" or agent != record.get("agent_id")
-                or main != record.get("session") or status(record, task) != "pending"):
+                or main != record.get("session") or record.get("stopped") or "verdict" in record):
             return
-        complete(h, main, agent, hook, record, path)
+        changed = snapshot(task) != record["criteria"]
+        complete(h, main, agent, hook, dict(record, changed_at_stop=changed), path)
 
 
 def complete(h, main, agent, hook, record, path):
     home = Path(main).with_suffix("") / "subagents" / f"agent-{agent}.jsonl"
     if home.is_symlink() or not home.is_file() or home != Path(hook.get("agent_transcript_path") or ""):
         return
+    record["stopped"] = h.now()
     models = h.log_models(home, sidechain=True)
+    raw = h.herd_redtests.final_text(home, {}).strip()
+    fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", raw, re.DOTALL)
     try:
-        verdict = json.loads(h.herd_redtests.final_text(home, {}))
-    except (ValueError, TypeError):
-        return
+        verdict = json.loads(fenced[1] if fenced else raw)
+    except (ValueError, RecursionError):
+        verdict = None
     if models and valid(verdict, record["criteria"]):
-        save(path, dict(record, model=models[-1], completed=h.now(), verdict=verdict))
+        record.update(model=models[-1], completed=record["stopped"], verdict=verdict)
+    else:
+        record["reason"] = "missing-model" if not models else "invalid-verdict"
+    save(path, record)
+
+
+def prompt(h, root, slug):
+    folder = h._dir(root, slug)
+    start = h._state(folder / "start.json", {})
+    if not start.get("session") or h._same_session(start) or h._route_of(root, slug) not in ("fix", "standard"):
+        return
+    review = h._state(folder / "review.json", None)
+    if review and review.get("verdict", {}).get("findings"):
+        return
+    state = status(review, h.load_task(root, slug))
+    if state == "pending":
+        print("Wait for the independent review before implementing.")
+    elif state != "completed":
+        print(f"Independent review {state}. Now call herd:herd-reviewer on this task.toml via Agent with "
+              "run_in_background: false. Wait before editing. Follow step 5 of herd:run.")
 
 
 def summary(h, root, slug):
@@ -117,7 +159,7 @@ def problems(h, root, slug, ev):
     record = h._state(path, {})
     task = h.load_task(root, slug)
     state = status(record, task)
-    if state == "pending":
+    if state in ("pending", "unverified"):
         return []  # telemetry only, no mandatory independent review
     if state == "invalid":
         return ["invalid review receipt: run the reviewer again"]

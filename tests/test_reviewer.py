@@ -28,6 +28,19 @@ class Reviewer(Repo):
     def status(self):
         return herd.herd_review.status(herd._state(self.path, None), herd.load_task(self.root, "t1"))
 
+    def test_red_prompt_waits_for_current_verdict(self):
+        from unittest.mock import patch
+        with patch("builtins.print") as output:
+            herd.herd_review.prompt(herd, self.root, "t1")
+            self.assertIn("herd:herd-reviewer", output.call_args.args[0])
+            self.start()
+            herd.herd_review.prompt(herd, self.root, "t1")
+            self.assertIn("Wait", output.call_args.args[0])
+            self.finish(cid=None)
+            output.reset_mock()
+            herd.herd_review.prompt(herd, self.root, "t1")
+            output.assert_not_called()
+
     def test_only_matching_agent_log_and_session_count(self):
         self.start(log=self.logs / "alien.jsonl")
         self.finish()
@@ -35,8 +48,10 @@ class Reviewer(Repo):
         self.start()
         self.finish(agent="a2")
         self.finish(agent_transcript_path=str(self.main))
-        self.finish(cid="unknown")
         self.assertEqual(self.status(), "pending")
+        self.finish(cid="unknown")
+        self.assertEqual(self.status(), "unverified")
+        self.start()
         self.finish(cid=None)
         self.assertEqual(self.status(), "completed")
         (self.dir / "task.toml").write_text(TASK.replace("it greets", "changed"))
@@ -47,7 +62,11 @@ class Reviewer(Repo):
         (self.dir / "task.toml").write_text(TASK.replace("greet.txt", "other.txt"))
         self.finish()
         self.assertEqual(self.status(), "stale")
-        self.assertNotIn("verdict", json.loads(self.path.read_text()))
+        record = json.loads(self.path.read_text())
+        data = herd.herd_review.details(record, herd.load_task(self.root, "t1"))
+        self.assertTrue(data["completed"] and data["changed_at_stop"])
+        self.assertEqual(data["findings"], ["C1"])
+        self.assertTrue(herd.herd_review.problems(herd, self.root, "t1", {"results": []}))
 
     def test_finding_needs_distinct_linked_passing_evidence(self):
         self.start()

@@ -51,3 +51,30 @@ class Audit(unittest.TestCase):
         self.assertFalse(rec["passed"])
         self.assertEqual(rec["failing"], ["original"])
         self.assertTrue(rec["audit"]["repeat"]["passed"])
+
+    def test_background_launch_is_not_completion(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            task = root / ".herd/tasks/problem"
+            task.mkdir(parents=True)
+            (task / "task.toml").write_text('[[criteria]]\nid="C1"\ntext="x"\nsource="human"\ncheck="test x"')
+            run = Run(root / "absent", root)
+            run.tool_calls = lambda: [dict(name="Agent", is_error=False,
+                                           input=dict(subagent_type="herd-reviewer", run_in_background=True))]
+            self.assertEqual(audit.review_calls(run), 1)
+            routes = {"problem": {"route": "fix"}}
+
+            def state():
+                return audit.reviews(run, routes)["problem"]["status"]
+
+            self.assertEqual(state(), "missing")
+            receipt = task / "review.json"
+            record = dict(agent_id="a", criteria=audit.herd_review.snapshot(run.herd_tasks()["problem"]["task"]))
+            receipt.write_text(json.dumps(record))
+            self.assertEqual(state(), "pending")
+            record.update(model="model", completed="now", verdict=dict(summary="tested", findings=[]))
+            receipt.write_text(json.dumps(record))
+            self.assertEqual(state(), "completed")
+            receipt.unlink()
+            receipt.symlink_to(task / "task.toml")
+            self.assertEqual(state(), "invalid")

@@ -333,7 +333,7 @@ def _simple_commands(words):
 VARIABLE = re.compile(r"\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\})")
 
 
-def _herd_parts(command):
+def _herd_parts(command, cwd=None):
     """(herd.py path as written, subcommand) of each herd command in a Bash command, in order. Python must be the
     program of a simple command (so `echo python3 herd.py init` is none), and a `--help` call runs no subcommand.
     A variable set by an assignment-only command earlier in the same Bash command is followed when a word is just
@@ -351,13 +351,16 @@ def _herd_parts(command):
             m = VARIABLE.fullmatch(w)
             name = m and (m.group(1) or m.group(2))
             words += values[name].split() if name in values else [w]
+        if cwd is not None and len(words) == 2 and words[0] == "cd":
+            cwd = os.path.normpath(os.path.join(cwd, words[1]))
         if not words or not os.path.basename(words[0]).startswith("python"):
             continue
         rest = words[1:]
         while rest and rest[0].startswith("-"):
             rest = rest[1:]
         if len(rest) > 1 and rest[0].endswith("herd.py") and not {"-h", "--help"} & set(rest):
-            yield rest[0], rest[1]
+            path = rest[0] if cwd is None else os.path.normpath(os.path.join(cwd, rest[0]))
+            yield path, rest[1]
 
 
 def herd_command(call):

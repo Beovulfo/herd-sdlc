@@ -30,3 +30,17 @@ The diagrams are drawn by `assets/make_diagrams.py`: edit it and rerun it, never
   updates the pull request through `gh`, ready only when CI is green.
 
 Detail: [how it works](how-it-works.md), and [running unattended](how-it-works.md#supervising-an-unattended-run).
+
+## Independent review
+
+The host adapter matches the parent session, active task and reviewer ID. Claude Code reads the child transcript
+at its expected location. Codex uses the final message in the stop event from the opted-in reviewer profile.
+
+Herd snapshots the original criteria at launch and checks them again when the reviewer stops. The task's
+`review.json` distinguishes a pending, unverified or stale review from a completed review that still applies.
+If a criterion changes during review, the verdict becomes stale and supported findings remain obligations.
+
+For each supported finding, add a distinct agent-proposed check named `R1` or `R2` and set `review_of` to the
+original criterion ID. Run `herd verify`. A missing, reused, failing or zero-test check cannot satisfy the finding.
+Without an independent reviewer, report self-review explicitly. See [Codex setup](codex.md#independent-review)
+and [evaluation results](evals.md#11-results).

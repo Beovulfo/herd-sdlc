@@ -40,7 +40,9 @@ def details(record, task):
     if result["status"] in ("missing", "invalid"):
         return result
     result["stopped"] = bool(record.get("stopped"))
-    for key in ("after_red", "changed_at_stop"):
+    if record.get("host") in ("claude", "codex"):
+        result["host"] = record["host"]
+    for key in ("after_red", "changed_at_stop", "model_matches"):
         if isinstance(record.get(key), bool):
             result[key] = record[key]
     if record.get("reason") in ("missing-model", "invalid-verdict", "empty-transcript", "unstructured"):
@@ -76,35 +78,36 @@ def save(path, record):
     os.replace(f.name, path)
 
 
-def lifecycle(h, root, hook):
-    main, agent = hook.get("transcript_path"), hook.get("agent_id")
-    if not main or not isinstance(agent, str) or not re.fullmatch(r"[\w-]+", agent):
+def apply_event(h, root, slug, event):
+    """Apply a normalized review under the caller's ownership check and lifecycle lock."""
+    path = h._dir(root, slug) / "review.json"
+    task = h.load_task(root, slug)
+    record = h._state(path, {})
+    identity = {k: event[k] for k in ("host", "session", "agent_id")}
+    if event["phase"] == "start":
+        if record.get("verdict", {}).get("findings"):  # retries cannot erase obligations
+            return
+        save(path, dict(identity, started=h.now(), criteria=snapshot(task),
+                        after_red=(path.parent / "red.json").is_file()))
         return
-    tasks = []
-    for r in [Path(root)] + [Path(p) for p in h.elsewhere(root).values()]:
-        slug = h.active_slug(r)
-        if slug and not h.cancelled(r, slug) and h._owned_by(h._state(h._dir(r, slug) / "start.json", {}), main):
-            tasks.append((r, slug))
-    if len(tasks) != 1:
+    if event["phase"] != "stop" or record.get("stopped") or "verdict" in record:
         return
-    r, slug = tasks[0]
-    with h.lifecycle_lock(r):
-        if h.active_slug(r) != slug or h.cancelled(r, slug):
-            return
-        path = h._dir(r, slug) / "review.json"
-        task = h.load_task(r, slug)
-        record = h._state(path, {})
-        if hook.get("hook_event_name") == "SubagentStart":
-            if record.get("verdict", {}).get("findings"):  # retries cannot erase obligations
-                return
-            save(path, dict(agent_id=agent, session=main, started=h.now(), criteria=snapshot(task),
-                            after_red=(path.parent / "red.json").is_file()))
-            return
-        if (hook.get("hook_event_name") != "SubagentStop" or agent != record.get("agent_id")
-                or main != record.get("session") or record.get("stopped") or "verdict" in record):
-            return
-        changed = snapshot(task) != record["criteria"]
-        complete(h, main, agent, hook, dict(record, changed_at_stop=changed), path)
+    if any(record.get(k, "claude" if k == "host" else None) != value for k, value in identity.items()):
+        return
+    record.update(stopped=h.now(), changed_at_stop=snapshot(task) != record["criteria"])
+    model, message = event.get("model"), event.get("message")
+    raw = message.strip() if isinstance(message, str) else ""
+    verdict = parse_verdict(raw)
+    if not isinstance(model, str) or not model.strip():
+        record["reason"] = "missing-model"
+    elif valid(verdict, record["criteria"]):
+        record.update(model=model, completed=record["stopped"], verdict=verdict)
+        requested = (h.task_models(root, slug) or {}).get("review")
+        if requested:
+            record.update(requested_model=requested, model_matches=h.model_matches(requested, model))
+    else:
+        record["reason"] = "empty-transcript" if not raw else "unstructured" if verdict is None else "invalid-verdict"
+    save(path, record)
 
 
 def parse_verdict(raw):
@@ -127,26 +130,13 @@ def parse_verdict(raw):
         return None
 
 
-def complete(h, main, agent, hook, record, path):
-    home = Path(main).with_suffix("") / "subagents" / f"agent-{agent}.jsonl"
-    if home.is_symlink() or not home.is_file() or home != Path(hook.get("agent_transcript_path") or ""):
-        return
-    record["stopped"] = h.now()
-    models = h.log_models(home, sidechain=True)
-    raw = h.herd_redtests.final_text(home, {}).strip()
-    verdict = parse_verdict(raw)
-    if models and valid(verdict, record["criteria"]):
-        record.update(model=models[-1], completed=record["stopped"], verdict=verdict)
-    else:
-        record["reason"] = ("missing-model" if not models else "empty-transcript" if not raw else
-                            "unstructured" if verdict is None else "invalid-verdict")
-    save(path, record)
-
-
 def prompt(h, root, slug):
     folder = h._dir(root, slug)
     start = h._state(folder / "start.json", {})
-    if not start.get("session") or h._same_session(start) or h._route_of(root, slug) not in ("fix", "standard"):
+    codex = start.get("host") == "codex"
+    if start.get("hook_free") or not start.get("codex_session" if codex else "session"):
+        return
+    if h._route_of(root, slug) not in ("fix", "standard"):
         return
     review = h._state(folder / "review.json", None)
     if review and review.get("verdict", {}).get("findings"):
@@ -155,8 +145,14 @@ def prompt(h, root, slug):
     if state == "pending":
         print("Wait for the independent review before implementing.")
     elif state != "completed":
-        print(f"Independent review {state}. Now call herd:herd-reviewer on this task.toml via Agent with "
-              "run_in_background: false. Request REVIEW CLEAR or REVIEW GAP lines. Wait before editing. Follow step 5 of herd:run.")
+        wanted = (start.get("models") or {}).get("review")
+        model = f" on {wanted}" if wanted else ""
+        if codex:
+            print(f"Independent review {state}. If enabled, use the herd-reviewer profile{model} per codex.md. "
+                  "Otherwise self-review and report independent review unavailable.")
+        else:
+            print(f"Independent review {state}. Call herd:herd-reviewer{model} on this task.toml via Agent with "
+                  "run_in_background: false. Request REVIEW CLEAR or REVIEW GAP lines. Wait before editing. Follow step 5 of herd:run.")
 
 
 def summary(h, root, slug):
@@ -166,6 +162,8 @@ def summary(h, root, slug):
     record = h._state(path, {})
     state = status(record, h.load_task(root, slug))
     links = [f"R{i} for {g['criterion']}" for i, g in enumerate(record.get("verdict", {}).get("findings", []), 1)]
+    if record.get("model_matches") is False:
+        state += " (reported model differs from requested review model)"
     return "Independent review " + state + (" (" + ", ".join(links) + ")" if links else "")
 
 

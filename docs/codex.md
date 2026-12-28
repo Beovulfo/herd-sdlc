@@ -21,6 +21,32 @@ Herd's own rules find the task done ([how it works](how-it-works.md#supervising-
 `turn.completed` events. The plugin's Stop hook (trusted with the others in `/hooks`) never blocks: it appends one
 line to the active task's `stops.jsonl` when a turn ends before `herd done`.
 
+## Independent review
+
+To opt in, copy [herd-reviewer.toml](../examples/codex/herd-reviewer.toml) to `.codex/agents/herd-reviewer.toml` in
+your project. Set `model` there to the reviewer model available in your client. Start the parent Codex session with
+the build model you want, enable Herd's hooks and authorize delegation to that profile. The profile instructs the
+reviewer to read only. It inherits the parent's permissions. See [Codex subagents](https://developers.openai.com/codex/concepts/subagents/)
+and [hook inputs](https://developers.openai.com/codex/hooks/).
+
+For example, with these models available, set `model = "gpt-6.2-sol"` in the reviewer profile, launch the parent
+with `codex -m gpt-6-luna`, and record your intended split in the project's `herd.toml`.
+
+```toml
+[models]
+review = "gpt-6.2-sol"
+build = "gpt-6-luna"
+```
+
+Herd does not change the active Codex model. The hook's reported model is diagnostic and may reflect the host's
+active model. Without a reviewer profile or supported hooks, continue with explicit self-review.
+
+The Codex adapter matches the parent session from init and the child ID from `SubagentStart`. `SubagentStop` supplies
+the last message. Claude Code instead verifies the child transcript path and reads the verdict from that log.
+Both use the same criterion hashes and `REVIEW CLEAR` or `REVIEW GAP` parser. Each supported gap needs a separate
+passing check (`R1`, then `R2`, with `review_of` set to the original criterion ID). A launch alone never proves review.
+No API keys are needed by Herd.
+
 ## Codex Cloud
 
 Configure the customer's repository environment in Codex Cloud before running Herd. The

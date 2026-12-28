@@ -65,7 +65,7 @@ Herd 0.24.19 on 43 bug-fix cases, three runs each, on Claude Haiku (Sonnet plans
 
 4. **The harness keeps it honest.** Guard hooks stop the agent from skipping steps or editing Herd's records. For unattended runs, `herd supervise` adds limits, retries and hidden acceptance tests, and judges done from outside the session.
 
-Independent Claude review findings require distinct passing checks.
+Claude and Codex review findings require distinct passing checks.
 
 Small fixes and docs-only changes take shorter routes. Detail: [how it works](docs/how-it-works.md).
 
@@ -107,7 +107,7 @@ The strategy, metrics and every result: [evals](docs/evals.md). Herd against bar
 
 ## Status
 
-Version 0.24.24 ([changelog](CHANGELOG.md)). CI tests Python 3.11, 3.12 and 3.13.
+Version 0.24.25 ([changelog](CHANGELOG.md)). CI tests Python 3.11, 3.12 and 3.13.
 Not yet done: many live runs across project types, and issue-to-pull-request automation on GitHub.
 Checks run as shell commands with your permissions: read a task file as you read code. Settings: [herd.toml](docs/how-it-works.md#settings).
 

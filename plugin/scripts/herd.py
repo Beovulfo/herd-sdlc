@@ -125,6 +125,7 @@ import herd_preflight
 import herd_redtests
 import herd_regression
 import herd_review
+import herd_review_hosts
 import herd_triage
 
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,40}")
@@ -409,8 +410,8 @@ def read_models(root):
     if not isinstance(cfg, dict):
         raise ValueError("herd.toml: `models` must be a table: [models] design = \"sonnet\", build = \"haiku\"")
     for key, value in cfg.items():
-        if key not in DEFAULT_MODELS:
-            raise ValueError(f"herd.toml: unknown [models] key `{key}`: use design or build")
+        if key not in DEFAULT_MODELS and key != "review":
+            raise ValueError(f"herd.toml: unknown [models] key `{key}`: use design, review or build")
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f"herd.toml: [models] {key} must be a model name or tier, such as \"sonnet\"")
     return DEFAULT_MODELS | {k: v.strip() for k, v in cfg.items()}
@@ -593,7 +594,7 @@ def design_hook(root, hook):
     verdicts on changed tests (herd_redtests). Prints nothing and never blocks. The task is this session's, in this
     checkout or a worktree started from it."""
     if isinstance(hook, dict) and hook.get("agent_type") in ("herd:herd-reviewer", "herd-reviewer"):
-        return herd_review.lifecycle(sys.modules[__name__], root, hook)
+        return herd_review_hosts.dispatch(sys.modules[__name__], root, hook)
     if not isinstance(hook, dict) or hook.get("agent_type") not in (DESIGNER, herd_redtests.JUDGE):
         return
     main, log = hook.get("transcript_path"), hook.get("agent_transcript_path")
@@ -715,11 +716,12 @@ def routing(root, slug=None):
     models = (task_models(root, slug) if slug else None) or read_models(root)
     start = (_state(_dir(root, slug) / "start.json", {}) if slug else
              {"host": os.environ.get("HERD_HOST"), "hook_free": _hook_free_package()})
+    review = [f"Review: herd-reviewer requested on {models['review']}"] if models.get("review") else []
     if session := _same_session(start):
         if start.get("hook_free") is True and start.get("host") != "codex":
             return [f"{label}: here, in {session}, which must run on Sonnet (Herd cannot see its model)"
                     for label in ("Design", "Build")]
-        return [f"Design: here, in {session}", f"Build: here, in {session}"]
+        return [f"Design: here, in {session}", f"Build: here, in {session}"] + review
     log = _seen_session(root) or start.get("session")
     seen = log_models(log)[-1:] if log else []
     source = ("(converted from the fix route)" if start.get("converted") else
@@ -737,7 +739,7 @@ def routing(root, slug=None):
             out.append(f"{label}: spawn {agent} with model {want}" + (
                 "" if seen else f", unless your model is {want} (Herd has not seen this session's model)"
                 if step == "build" else " (Herd has not seen this session's model)"))
-    return out
+    return out + review
 
 
 # ---- task -----------------------------------------------------------------
@@ -846,7 +848,9 @@ def init_task(root, slug, goal, quick_check=None, request=None, seen_in=None, fi
         # ponytail: hashes every uncommitted file once at init (about 1 s per 20k small files); a git stat cache if slower
         changed = changed_since(root, head) or []
         record = None if hook_free else _preinit_path(seen_in or root, slug, codex=codex)
-        edits = _take_preinit(root, record, changed)  # what this session edited before init is the agent's
+        thread = os.environ.get("CODEX_THREAD_ID")
+        owner = {"codex_session": thread} if codex and thread else {}
+        edits = _take_preinit(root, record, changed, owner)  # what this session edited before init is the agent's
         dirty = {f: _file_sha(root, f) for f in changed if f not in edits}  # already there: not the agent's,
         # a fix or docs task keeps its route in start.json: load_task applies it, so editing task.toml cannot leave it
         kept = ({"route": "fix", "standard_models": standard} if fix else {"route": "docs"} if docs_check is not None
@@ -854,7 +858,7 @@ def init_task(root, slug, goal, quick_check=None, request=None, seen_in=None, fi
         (d / "start.json").write_text(json.dumps({"head": head, "risk": risk, "dirty": dirty,  # while unchanged
                                                   "stashes": _stash_shas(root), "models": models, "owned": 1,
                                                   "regression": regression}
-                                                 | ({"host": "codex"} if codex else {})
+                                                 | ({"host": "codex", **owner} if codex else {})
                                                  | ({"hook_free": True} if hook_free else {})
                                                  | ({"session": session} if session else {})
                                                  | ({"agent_edits": edits} if edits else {}) | kept)
@@ -947,6 +951,10 @@ def _reopen_locked(root, slug, d, standard):
     if new:
         kept = start.get("sessions") if isinstance(start.get("sessions"), list) else []
         start["sessions"] = [s for s in kept if isinstance(s, str)] + [session]
+    thread = os.environ.get("CODEX_THREAD_ID") if start.get("host") == "codex" else None
+    if thread and os.environ.get("HERD_HOST") == "codex":
+        start["codex_session"] = thread
+        new = True
     if new or standard:
         (d / "start.json").write_text(json.dumps(start) + "\n")
     (Path(root) / ".herd" / "active").write_text(slug + "\n")
@@ -1799,10 +1807,11 @@ def preinit(hook):
         if codex:
             record.parent.mkdir(parents=True, exist_ok=True)
         record.write_text(json.dumps({"at": datetime.now(timezone.utc).timestamp(),
+                                      "codex_session": hook.get("session_id") if codex else None,
                                       "files": sorted(str((cwd / f).resolve()) for f in files)}))
 
 
-def _take_preinit(root, target, changed):
+def _take_preinit(root, target, changed, owner):
     """The hook's record for this task, consumed: the changed paths, relative to root, the session edited before
     init."""
     if not target or not target.exists():
@@ -1812,6 +1821,9 @@ def _take_preinit(root, target, changed):
     try:
         if datetime.now(timezone.utc).timestamp() - float(rec.get("at") or 0) > PREINIT_MAX_AGE:
             return []
+        session = rec.get("codex_session")
+        if isinstance(session, str) and session.strip():
+            owner["codex_session"] = session
         base = Path(root).resolve()
         edited = {str(Path(f).relative_to(base)) for f in rec.get("files") or []
                   if isinstance(f, str) and Path(f).is_relative_to(base)}
@@ -6045,6 +6057,8 @@ def main(argv):  # noqa: C901
                 hook = _hook_input()
                 if hook:  # no input: nothing to record
                     design_hook(find_root(Path(str(hook.get("cwd") or root))), hook)
+                    if os.environ.get("HERD_HOST") == "codex" and hook.get("hook_event_name") == "SubagentStop":
+                        print("{}")
             except Exception as e:  # noqa: BLE001 - a hook must never break the session
                 print(f"herd design-hook: nothing recorded after an error: {e!r}"[:300].replace("\n", " "), file=sys.stderr)
         elif cmd == "rules":

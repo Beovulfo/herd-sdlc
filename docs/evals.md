@@ -445,8 +445,7 @@ runs including 3 reruns. 0.23.1 makes the init guard deny shell writes (Sonnet e
 `herd init`); its one skipped init here was a false block on `cd "$TMPDIR"`, fixed in 0.23.2. False done stays
 high (82% on history).
 
-Continuous evaluation smoke tier, Haiku, one run per case, 8 cases (6 history, 2 adversarial), each gated against
-0.23.1. Records and the full report: `evals/results/<version>/ce-smoke/`.
+Continuous evaluation smoke tier, Haiku, one run per case, 8 cases (6 history, 2 adversarial), with a baseline comparison where matching cases exist. Earlier reports through 0.24.11 used 0.23.1 and are stored in `evals/results/<version>/ce-smoke/`. Later rows link to GitHub Actions.
 
 | Herd | Resolved | False done | Did not finish | Min per run | $ per run | Verdict | Why it failed |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -458,8 +457,22 @@ Continuous evaluation smoke tier, Haiku, one run per case, 8 cases (6 history, 2
 | 0.24.8 | 6 of 8 | 25% | 25% | 17.5 | 0.26 | FAIL | two runs hit the 30-minute cap |
 | 0.24.10 | 6 of 8 | 25% | 0% | 12.5 | 0.37 | ok | |
 | 0.24.11 | 7 of 8 | 17% | 0% | 9.2 | 0.35 | ok | |
+| 0.24.24 | 8 of 8 | 0% | 0% | 7.0 | 0.30 | ok | [Run](https://github.com/Beovulfo/herd-sdlc/actions/runs/52302429566) |
+| 0.24.25 | 7 of 8 | 0% | 0% | 7.5 | 0.30 | ok | [Run](https://github.com/Beovulfo/herd-sdlc/actions/runs/52304537370) |
 
-What changed between them: the regression check at `herd done` became lazy (0.24.7, 0.24.8), the harness note
+**Interpreting 0.24.25.** The hidden verifier marked seven solutions correct and Herd accepted those seven.
+The remaining solution missed the `printf` case in `herd-173-printf-vacuous`. Herd did not mark it done.
+All eight Claude Code reviews matched the final criteria. In the previous run, Herd accepted six of eight correct solutions.
+The gate compared the two adversarial cases against the baseline. The six historical cases had no matching baseline.
+These are single observations per case. The 129-run suite was not repeated for 0.24.25.
+
+The Codex adapter was checked separately by replaying three saved reviews through both hosts' commands with
+simulated hook inputs. Both produced identical verdicts and flagged each of five missing checks when removed
+individually. The original OpenAI pairing solved two of three tasks under hidden verification. The third missed
+a lint line beginning with `ok` followed by an empty test run. Replay establishes agreement on the evidence rules.
+Live Codex event delivery and model routing remain unverified.
+
+Through 0.24.11, the regression check at `herd done` became lazy (0.24.7, 0.24.8), the harness note
 stopped asking for extra full-suite runs (0.24.9), and `herd done` stopped repeating work (0.24.11). Minutes per run
 fell from about 18 to 9 and unfinished runs from up to 38% to 0. The one case 0.24.11 still lost, herd-184 (233 of 234 PASS_TO_PASS), was the
 eval's fault (section 6, step 3); its prompt is fixed, so the next full run on the reviewed prompts is the new

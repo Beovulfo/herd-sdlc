@@ -23,6 +23,9 @@ line to the active task's `stops.jsonl` when a turn ends before `herd done`.
 
 ## Independent review
 
+**Status in 0.24.25.** Opt-in. Simulated hook events and saved reviews passed the adapter checks.
+A live Codex session has yet to confirm delivery and model selection. [Validation details](evals.md#11-results).
+
 To opt in, copy [herd-reviewer.toml](../examples/codex/herd-reviewer.toml) to `.codex/agents/herd-reviewer.toml` in
 your project. Set `model` there to the reviewer model available in your client. Start the parent Codex session with
 the build model you want, enable Herd's hooks and authorize delegation to that profile. The profile instructs the

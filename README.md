@@ -94,16 +94,11 @@ Herd is a small Python CLI on the standard library, plus a skill and hooks for t
 
 ## How we know it works
 
-Herd holds itself to its own rule: a Herd version is better only when checks it cannot see say so.
+CI runs unit tests and checks a model of the task lifecycle. Plugin changes also trigger eight live tasks with hidden tests.
 
-- **Every push:** unit tests and a model of the task lifecycle run in CI.
+**[Latest smoke run](https://github.com/Beovulfo/herd-sdlc/actions/runs/52304537370)** · Herd 0.24.25 resolved 7 of 8, accepted all seven correct solutions and withheld completion on the remaining case. All eight Claude Code reviews were current. [Codex review](docs/codex.md#independent-review) is opt-in and awaits live validation.
 
-- **Every plugin change:** 8 real bug fixes from Herd's history run with hidden tests. The gate fails on fewer fixes, more **false done** (Herd said done, the hidden tests fail), regressions or any test tampering.
-
-- **Every version:** 43 bug cases from SWE-bench Verified, adversarial and synthetic; Herd's history cases wait for fixed hidden tests. Releases: the full suite of 96 cases.
-
-The latest 8-case gate: Herd 0.24.11 resolved 7 of 8, with 17% false done. The 43 cases: [results](#results).
-The strategy, metrics and every result: [evals](docs/evals.md). Herd against bare models: [benchmark](docs/how-it-works.md#benchmark).
+The [43-case results](#results) are from 0.24.19. See [evaluation methods and limits](docs/evals.md) and the [benchmark](docs/how-it-works.md#benchmark).
 
 ## Status
 

@@ -7,6 +7,8 @@ All notable changes to Herd. Versions follow `plugin/.claude-plugin/plugin.json`
 - Codex and Claude Code now share criterion snapshots, verdict validation and evidence checks. Codex users can opt into a dedicated [reviewer profile](docs/codex.md#independent-review).
 - Set an optional `review` model independently of `build`. A reported model mismatch is visible in the final report. Host configuration controls model selection.
 
+The [Claude Code smoke run](https://github.com/Beovulfo/herd-sdlc/actions/runs/52304537370) resolved seven of eight cases. Herd accepted only those seven. [Codex validation](docs/evals.md#11-results) used replayed events.
+
 ## 0.24.24
 
 - Record independent reviewer starts and completed verdicts against the reviewed criteria. Supported findings need distinct passing checks at completion.

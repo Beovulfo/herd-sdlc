@@ -2168,7 +2168,17 @@ class TestBudgets(Base):
         # 0.24.9: run +20: never run the whole suite yourself, herd done runs it (issue 451, herd-173 ran it twice)
         # 0.24.20: run +21: a test-change note explains the test (the one false done of the 0.24.19 baseline)
         for name, limit in budget.items():
-            self.assertLessEqual(words((SKILLS / name / "SKILL.md").read_text()), limit, name)
+            text = (SKILLS / name / "SKILL.md").read_text()
+            if name == "run":
+                # 0.24.22: budget the independent review separately from the original run steps.
+                gate = next(line for line in text.splitlines() if line.startswith("5. **Gate.** "))
+                review, risk, _ = gate.removeprefix("5. **Gate.** ").partition("Risk `high`")
+                self.assertTrue(risk)
+                self.assertIn("herd:herd-reviewer", review)
+                self.assertIn("Preserve frozen criteria", review)
+                self.assertLessEqual(words(review), 82)
+                text = text.replace(review, "", 1)
+            self.assertLessEqual(words(text), limit, name)
 
     def test_skill_reference_files_exist_and_are_linked(self):
         run = (SKILLS / "run/SKILL.md").read_text()

@@ -284,3 +284,10 @@ blocking is decided. The hook-free editions have no Stop hook; `herd supervise` 
 edits to them.
 
 How supervise, the agent, its hooks, the CLI and the state connect: [architecture](architecture.md).
+
+## Independent criteria review
+
+After design and before implementation, the full Claude run skill asks a separate read-only reviewer to test the
+criteria against a plausible partial solution. The builder adds checks for supported gaps without editing frozen
+checks. Codex and hook-free sessions report self-review. This is a workflow instruction. The CLI does not attest
+to the review or require a review to mark a task done. Evaluation records count successful reviewer tool calls.
